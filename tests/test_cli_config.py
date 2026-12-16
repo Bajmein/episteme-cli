@@ -1,0 +1,303 @@
+"""``episteme config``: global edits go through load_config; project edits use a closed list."""
+
+from __future__ import annotations
+
+import os
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+from cli_env import Env, make_env
+
+from episteme.cli import _common
+from episteme.core import project_config as pc
+from episteme.core.vault import load_config
+
+
+@pytest.fixture
+def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
+    made = make_env(tmp_path, monkeypatch)
+    assert made.run("init")[0] == 0
+    return made
+
+
+def _toml(env: Env) -> str:
+    return (env.vault / "episteme.toml").read_text(encoding="utf-8")
+
+
+def _local(env: Env) -> Path:
+    return env.project / ".episteme" / "config.toml"
+
+
+def _foreign(env: Env, text: str = 'project = "theirs"\n') -> Path:
+    """A ``.episteme/`` that came with a clone: this machine never recorded it."""
+    _local(env).parent.mkdir()
+    _local(env).write_text(text, encoding="utf-8")
+    return _local(env)
+
+
+# Global --------------------------------------------------------------------------------------
+
+
+def test_set_and_get_a_global_value(env: Env) -> None:
+    assert env.run("config", "set", "messages.enabled", "true")[0] == 0
+    assert load_config(env.vault).messages.enabled is True
+    assert env.run("config", "get", "messages.enabled") == (0, "true\n")
+
+
+def test_set_keeps_comments_and_the_rest_of_the_file(env: Env) -> None:
+    before = _toml(env)
+    env.run("config", "set", "backup.dir", str(env.home / "bk"))
+    after = _toml(env)
+    assert after.startswith(before)
+    assert after.count("# [backup]") == 1
+
+
+def test_set_of_a_foreign_table_is_kept_byte_for_byte(env: Env) -> None:
+    mine = '[docs]\n# keep me\nfoo   =   "x"   # as is\n\n'
+    (env.vault / "episteme.toml").write_text(_toml(env) + mine, encoding="utf-8")
+    assert env.run("config", "set", "messages.enabled", "true")[0] == 0
+    assert mine in _toml(env)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("session.archive_days", "0"),
+        ("session.nope", "1"),
+        ("messages.enabled", "maybe"),
+        ("backup.dir", "relative/path"),
+        ("zones.memory.mode", '"bogus"'),
+    ],
+)
+def test_a_value_load_config_rejects_is_not_written(env: Env, key: str, value: str) -> None:
+    before = _toml(env)
+    code, out = env.run("config", "set", key, value)
+    assert code == 1
+    assert "Nothing was written" in out
+    assert _toml(env) == before
+
+
+def test_backup_dir_inside_the_vault_is_rejected(env: Env) -> None:
+    before = _toml(env)
+    code, out = env.run("config", "set", "backup.dir", str(env.vault / "bk"))
+    assert code == 1
+    assert "outside the vault" in out
+    assert _toml(env) == before
+
+
+@pytest.mark.parametrize("key", ["evil.key", "backup", "memory"])
+def test_global_key_must_be_table_dot_key_in_a_known_table(env: Env, key: str) -> None:
+    before = _toml(env)
+    assert env.run("config", "set", key, "1")[0] == 1
+    assert _toml(env) == before
+
+
+def test_add_appends_without_duplicates(env: Env) -> None:
+    env.run("config", "add", "recall.private", "secret")
+    env.run("config", "add", "recall.private", "secret")
+    env.run("config", "add", "recall.private", "other")
+    assert env.run("config", "get", "recall.private") == (0, '["secret", "other"]\n')
+
+
+def test_add_to_something_that_is_not_a_list_fails(env: Env) -> None:
+    env.run("config", "set", "messages.enabled", "true")
+    code, out = env.run("config", "add", "messages.enabled", "x")
+    assert code == 1
+    assert "not a list" in out
+
+
+def test_get_of_a_missing_key_exits_1(env: Env) -> None:
+    code, out = env.run("config", "get", "backup.dir")
+    assert code == 1
+    assert "not set" in out
+
+
+def test_get_of_a_table_prints_it(env: Env) -> None:
+    env.run("config", "set", "messages.enabled", "true")
+    assert env.run("config", "get", "messages") == (0, "enabled = true\n")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_set_keeps_the_file_mode(env: Env) -> None:
+    env.run("config", "set", "messages.enabled", "true")
+    assert stat.S_IMODE((env.vault / "episteme.toml").stat().st_mode) == 0o600
+
+
+def test_config_without_a_vault_points_to_init(env: Env) -> None:
+    code, out = env.run("config", "get", "backup.dir", "--vault", str(env.home / "none"))
+    assert code == 1
+    assert "episteme init" in out
+
+
+def test_config_uses_the_vault_variable(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    other = env.home / "other"
+    env.run("init", "--vault", str(other))
+    monkeypatch.setenv("EPISTEME_VAULT", str(other))
+    env.run("config", "set", "messages.enabled", "true")
+    assert "enabled = true" in (other / "episteme.toml").read_text(encoding="utf-8")
+    assert "enabled = true" not in _toml(env)
+
+
+# Project -------------------------------------------------------------------------------------
+
+
+def test_local_set_creates_the_file_in_the_git_root_and_trusts_it(env: Env) -> None:
+    sub = env.project / "src"
+    sub.mkdir()
+    os.chdir(sub)
+    assert env.run("config", "set", "--local", "project", "demo")[0] == 0
+    assert _local(env).read_text(encoding="utf-8") == 'project = "demo"\n'
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.TRUSTED
+
+
+def test_local_values_round_trip(env: Env) -> None:
+    env.run("config", "add", "--local", "clients", "claude")
+    env.run("config", "add", "--local", "clients", "agy")
+    env.run("config", "add", "--local", "clients", "agy")
+    env.run("config", "set", "--local", "docs.hooks", "false")
+    assert env.run("config", "get", "--local", "clients") == (0, '["claude", "agy"]\n')
+    assert env.run("config", "get", "--local", "docs.hooks") == (0, "false\n")
+    assert env.run("config", "get", "--local", "docs") == (0, "hooks = false\n")
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("backup.dir", "/tmp/x"),
+        ("zones.memory.mode", '"read-write"'),
+        ("messages.isolated", '["a"]'),
+        ("recall.private", '["a"]'),
+        ("memory.nope", "1"),
+        ("project", "../evil"),
+        ("clients", '["vim"]'),
+        ("components", '"memory"'),
+        ("memory.hooks", '"yes"'),
+    ],
+)
+def test_local_keys_outside_the_closed_list_or_with_bad_values_are_rejected(
+    env: Env, key: str, value: str
+) -> None:
+    env.run("config", "set", "--local", "project", "demo")
+    before = _local(env).read_bytes()
+    code, out = env.run("config", "set", "--local", key, value)
+    assert code == 1
+    assert "Nothing was written" in out
+    assert _local(env).read_bytes() == before
+
+
+def test_local_add_rejects_an_unknown_client(env: Env) -> None:
+    code, _ = env.run("config", "add", "--local", "clients", "vim")
+    assert code == 1
+    assert not _local(env).exists()
+
+
+def test_local_set_leaves_other_tables_and_comments_untouched(env: Env) -> None:
+    mine = '# hi\n[memory]\nhooks = true  # on\n\n[tool.other]\nx = 1\n'
+    _foreign(env, mine)
+    pc.record_trust(env.vault, env.project)
+    assert env.run("config", "set", "--local", "docs.hooks", "false")[0] == 0
+    assert _local(env).read_text(encoding="utf-8").startswith(mine)
+
+
+def test_a_foreign_dot_episteme_is_not_applied_without_a_terminal(env: Env) -> None:
+    file = _foreign(env)
+    code, out = env.run("config", "get", "--local", "project")
+    assert code == 1
+    assert "not applied" in out
+    assert "theirs" not in env.run("status")[1]
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.UNKNOWN
+    assert file.read_text(encoding="utf-8") == 'project = "theirs"\n'
+
+
+def test_writing_to_a_foreign_dot_episteme_is_refused_without_a_terminal(env: Env) -> None:
+    file = _foreign(env)
+    code, out = env.run("config", "set", "--local", "project", "mine")
+    assert code == 1
+    assert "not applied" in out
+    assert file.read_text(encoding="utf-8") == 'project = "theirs"\n'
+
+
+def test_a_foreign_dot_episteme_applies_after_confirmation(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _foreign(env)
+    monkeypatch.setattr(_common, "interactive", lambda: True)
+    code, out = env.run("config", "get", "--local", "project", input="y\n")
+    assert code == 0
+    assert out.endswith('"theirs"\n')
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.TRUSTED
+
+
+def test_declining_the_confirmation_leaves_it_untrusted(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _foreign(env)
+    monkeypatch.setattr(_common, "interactive", lambda: True)
+    code, _ = env.run("config", "set", "--local", "project", "mine", input="n\n")
+    assert code == 1
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.UNKNOWN
+    assert _local(env).read_text(encoding="utf-8") == 'project = "theirs"\n'
+
+
+def test_yes_trusts_a_foreign_file_before_writing(env: Env) -> None:
+    _foreign(env)
+    code, _ = env.run("config", "set", "--local", "--yes", "project", "mine")
+    assert code == 0
+    assert _local(env).read_text(encoding="utf-8") == 'project = "mine"\n'
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.TRUSTED
+
+
+def test_an_edited_trusted_file_asks_again(env: Env) -> None:
+    env.run("config", "set", "--local", "project", "demo")
+    _local(env).write_text('project = "swapped"\n', encoding="utf-8")
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.CHANGED
+    code, out = env.run("config", "get", "--local", "project")
+    assert code == 1
+    assert "changed" in out
+
+
+def test_an_invalid_foreign_file_is_reported_before_asking(env: Env) -> None:
+    _foreign(env, 'clients = ["rm -rf"]\n')
+    code, out = env.run("config", "get", "--local", "clients")
+    assert code == 1
+    assert "clients must be a list" in out
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.UNKNOWN
+
+
+def test_trust_registry_lives_in_the_vault_and_is_owner_only(env: Env) -> None:
+    env.run("config", "set", "--local", "project", "demo")
+    registry = env.vault / ".index" / "trust.json"
+    assert registry.is_file()
+    if sys.platform != "win32":
+        assert stat.S_IMODE(registry.stat().st_mode) == 0o600
+
+
+def test_a_damaged_trust_registry_means_untrusted(env: Env) -> None:
+    env.run("config", "set", "--local", "project", "demo")
+    (env.vault / ".index" / "trust.json").write_text("{not json", encoding="utf-8")
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.UNKNOWN
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_a_symlinked_config_is_refused(env: Env, tmp_path: Path) -> None:
+    target = tmp_path / "elsewhere.toml"
+    target.write_text('project = "x"\n', encoding="utf-8")
+    (env.project / ".episteme").mkdir()
+    _local(env).symlink_to(target)
+    pc.record_trust(env.vault, env.project)
+    code, out = env.run("config", "get", "--local", "project")
+    assert code == 1
+    assert "not a link" in out
+
+
+def test_the_vault_itself_is_never_taken_for_a_project(env: Env) -> None:
+    (env.vault / "config.toml").write_text('project = "x"\n', encoding="utf-8")
+    os.chdir(env.vault)
+    assert pc.find_project_root(Path.cwd(), env.vault) is None
+
+
+def test_help_lists_the_new_commands(env: Env) -> None:
+    out = env.run("--help")[1]
+    assert all(name in out for name in ("init", "status", "config"))

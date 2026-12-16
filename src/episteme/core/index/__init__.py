@@ -10,6 +10,7 @@ from episteme.core.index.store import (
     ONLY_DOCS,
     Hit,
     Index,
+    serves,
 )
 from episteme.core.index.text import STOPWORDS_ES, locate, normalize_tag, query_terms
 from episteme.core.index.text import _term_regex as _term_regex
@@ -32,5 +33,6 @@ __all__ = [
     "locate",
     "normalize_tag",
     "query_terms",
+    "serves",
     "to_json",
 ]

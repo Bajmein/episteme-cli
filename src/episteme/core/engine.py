@@ -16,12 +16,12 @@ from episteme.core.filters import SearchFilters
 from episteme.core.index import (
     ALL_ZONES,
     DEFAULT_DB,
-    NO_DOCS,
     NOTE_MAX_BYTES,
     Index,
     jsonable,
     normalize_tag,
     query_terms,
+    serves,
     to_json,
 )
 from episteme.core.links import reachable
@@ -35,7 +35,7 @@ from episteme.core.markdown import (
     section_end,
 )
 from episteme.core.secrets import find_secrets
-from episteme.core.vault import DOCS, Vault, is_ignored
+from episteme.core.vault import READ_ONLY, Vault, Zone, is_ignored
 
 READ_CAP = 20_000
 SHOWN_CUT_MARK = "\n\n[episteme: cut here. Read the note with read to see the rest.]"
@@ -115,31 +115,42 @@ class Engine:
     def served_zones(self) -> list[str]:
         """The paths of the zones this engine's index holds, sorted."""
         return sorted(
-            z.path for z in self.vault.config.zones if self._serves_mode(z.mode)
+            z.path for z in self.vault.config.zones if serves(self.zones, z.mode)
         )
 
-    def _serves_mode(self, mode: str) -> bool:
-        if self.zones == ALL_ZONES:
-            return True
-        return (mode == DOCS) != (self.zones == NO_DOCS)
+    def _serves_zone(self, zone: Zone | None) -> bool:
+        return serves(self.zones, zone.mode if zone else READ_ONLY)
+
+    def _leaves_served(self, zone: Zone | None, *, first: bool) -> bool:
+        """Whether a path end in ``zone`` is out of what this server serves; the spelled path
+        (``first``) with no zone is not: the resolver decides."""
+        if zone is None and first:
+            return False
+        return not self._serves_zone(zone)
 
     def unserved_zone(self, note: str) -> str | None:
-        """The zone of a ``note`` path that this server does not serve (docs on ``memory``)."""
+        """Where a ``note`` path leaves what this server serves, or None: the zone it is in
+        (``""`` for no zone), by its own path or by the file a symlink points at.
+
+        A path with no zone of its own (a short name such as ``hooks-guide``) is left to the
+        resolver, which will not find it; only a symlink to a zone not served is refused here.
+        """
         if self.zones == ALL_ZONES:
             return None
         for cand in (note, note if note.lower().endswith(".md") else note + ".md"):
-            for zone in self.vault.zones_of(cand.strip()):
-                if not self._serves_mode(zone.mode):
-                    return zone.path
+            for i, zone in enumerate(self.vault.zones_of(cand.strip())):
+                if self._leaves_served(zone, first=i == 0):
+                    return zone.path if zone else ""
         return None
 
     def _reject_unserved(self, note: str) -> None:
         """``not_found`` for a path in a zone this server does not serve."""
         zone = self.unserved_zone(note)
         if zone is not None:
+            where = f"the {zone} zone" if zone else "no zone"
             raise EpistemeError(
                 NOT_FOUND,
-                f'"{note}" is in the {zone} zone, which this server does not serve. '
+                f'"{note}" is in {where}, which this server does not serve. '
                 "Use the server of that zone.",
             )
 
@@ -155,8 +166,11 @@ class Engine:
 
     def _reject_oversize(self, note: str) -> None:
         """``invalid_argument`` when ``note`` is a file on disk the index skips for its size."""
-        self._reject_unserved(note)  # a docs file is never stat-ed here
-        path = self.vault.resolve(note if note.lower().endswith(".md") else note + ".md")
+        self._reject_unserved(note)  # a file of a zone not served is never stat-ed here
+        cand = note if note.lower().endswith(".md") else note + ".md"
+        if not all(self._serves_zone(z) for z in self.vault.zones_of(cand)):
+            return  # e.g. a file outside every zone on a docs-only server: plain not_found
+        path = self.vault.resolve(cand)
         try:
             size = path.stat().st_size if path.is_file() else 0
         except OSError:

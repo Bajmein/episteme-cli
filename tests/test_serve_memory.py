@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import sys
 from contextlib import closing
@@ -11,6 +12,7 @@ import pytest
 from conftest import mcp_client
 
 from episteme.core.engine import Engine
+from episteme.core.errors import EpistemeError
 from episteme.core.index import ALL_ZONES, NO_DOCS, ONLY_DOCS, Index
 from episteme.core.vault import Vault
 
@@ -212,3 +214,98 @@ async def test_broken_link_to_a_docs_zone_is_not_reported(docs_vault: Path, targ
     targets = {b["target"] for b in review["broken_links"]}
     assert target not in targets
     assert "nowhere-at-all" in targets
+
+
+async def test_a_dotdot_wikilink_is_still_reported_as_broken(docs_vault: Path) -> None:
+    target = "docs/claude-code/../../outside"
+    note = next((docs_vault / "memory").rglob("*.md"))
+    note.write_text(note.read_text(encoding="utf-8") + f"\nSee [[{target}]].\n", encoding="utf-8")
+    async with mcp_client(docs_vault, server="memory") as c:
+        review = await c.ok("review", zone="memory")
+
+    assert target in {b["target"] for b in review["broken_links"]}
+
+
+def test_zones_of_a_refused_path_is_empty_and_touches_no_disk(
+    docs_vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(*_: object) -> bool:
+        raise AssertionError("the disk was touched")
+
+    vault = Vault(docs_vault)
+    monkeypatch.setattr(os.path, "islink", boom)
+
+    assert vault.zones_of("/etc/passwd", follow=False) == []
+    assert vault.zones_of("docs/../../x.md") == []
+
+
+MEMORY_NOTE = "memory/fabrik/ym-note.md"
+
+
+@pytest.fixture
+def linked_vault(docs_vault: Path) -> Path:
+    """``docs_vault`` with symlinks across zones, a note outside every zone and a 2 MB+ one."""
+    if sys.platform == "win32":
+        pytest.skip("symlinks need privileges on Windows")
+    secret = docs_vault / MEMORY_NOTE
+    secret.write_text("---\ntitle: Secret\n---\nsecretword\n", encoding="utf-8")
+    (docs_vault / "README.md").write_text("# Root\n\nrootword\n", encoding="utf-8")
+    docs = docs_vault / "docs" / "claude-code"
+    (docs / "sym-to-mem.md").symlink_to(secret)
+    (docs / "sym-to-root.md").symlink_to(docs_vault / "README.md")
+    (secret.parent / "sym-to-docs.md").symlink_to(docs / "hooks-guide.md")
+    (docs_vault / "root-sym-to-docs.md").symlink_to(docs / "hooks-guide.md")
+    (docs_vault / "BIG.md").write_text("# Big\n\n" + "x " * (1024 * 1024 + 10), encoding="utf-8")
+    return docs_vault
+
+
+def _held(root: Path, zones: str) -> set[str]:
+    idx = Index(Vault(root), f"{zones}.db", zones)
+    idx.refresh()
+    held = {r["path"] for r in idx.conn.execute("select path from notes")}
+    idx.close()
+    return held
+
+
+def test_only_docs_holds_docs_notes_whose_real_file_is_docs_too(linked_vault: Path) -> None:
+    held = _held(linked_vault, ONLY_DOCS)
+
+    assert "docs/claude-code/hooks-guide.md" in held
+    for leaked in (
+        "docs/claude-code/sym-to-mem.md",  # a: docs symlink to a memory
+        MEMORY_NOTE,
+        "memory/fabrik/sym-to-docs.md",  # b: memory symlink to docs
+        "docs/claude-code/sym-to-root.md",  # c: docs symlink to a note with no zone
+        "README.md",
+        "root-sym-to-docs.md",
+        "BIG.md",
+    ):
+        assert leaked not in held
+    assert all(p.startswith("docs/") for p in held)
+
+
+def test_no_docs_is_unchanged_by_the_filter_fix(linked_vault: Path) -> None:
+    every, held = _held(linked_vault, ALL_ZONES), _held(linked_vault, NO_DOCS)
+    not_served = {
+        p for p in every
+        if p.startswith("docs/") or p in ("memory/fabrik/sym-to-docs.md", "root-sym-to-docs.md")
+    }
+
+    assert held == every - not_served
+    assert {MEMORY_NOTE, "README.md"} <= held
+
+
+def test_only_docs_engine_answers_not_found_for_what_it_does_not_hold(linked_vault: Path) -> None:
+    engine = Engine(linked_vault, "fabrik", db_name="docs.db", zones=ONLY_DOCS)
+    with engine.session():
+        for note in (
+            "BIG.md", "README.md", "root-sym-to-docs.md",
+            "docs/claude-code/sym-to-root.md", "docs/claude-code/sym-to-mem.md",
+        ):
+            with pytest.raises(EpistemeError) as err:
+                engine.resolve_note(note)
+            assert err.value.code == "not_found", note
+            assert "2 MB" not in str(err.value), note
+        assert engine.resolve_note("hooks-guide") == "docs/claude-code/hooks-guide.md"
+        hits = engine.search("secretword")
+        assert hits["total"] == 0

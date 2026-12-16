@@ -25,7 +25,7 @@ from episteme.core.index.text import _fts_term, locate, query_terms
 from episteme.core.links import Resolver
 from episteme.core.markdown import ParsedNote, memory_description, parse
 from episteme.core.perms import make_private_dir, restrict_db
-from episteme.core.vault import DOCS, INDEX_DIR, MEMORY, DirListing, Vault
+from episteme.core.vault import DOCS, INDEX_DIR, MEMORY, READ_ONLY, DirListing, Vault
 
 NOTE_MAX_BYTES = 2 * 1024 * 1024
 _log = logging.getLogger(__name__)
@@ -89,6 +89,14 @@ NO_DOCS = "no-docs"
 ONLY_DOCS = "docs"
 ZONE_FILTERS = (ALL_ZONES, NO_DOCS, ONLY_DOCS)
 DEFAULT_DB = "index.db"
+
+
+def serves(zones: str, mode: str) -> bool:
+    """Whether an index with the ``zones`` filter keeps notes of zone ``mode`` (``read-only``
+    stands for no zone at all): ``docs`` only in ``ONLY_DOCS``, everything else in ``NO_DOCS``."""
+    if zones == ALL_ZONES:
+        return True
+    return (mode == DOCS) == (zones == ONLY_DOCS)
 
 
 class Index:
@@ -234,12 +242,17 @@ class Index:
         return True
 
     def holds(self, rel: str) -> bool:
-        """Whether this index keeps the note at ``rel``: it is a docs note when its zone, or the
-        zone of the file a symlink points at, has the ``docs`` mode."""
+        """Whether this index keeps the note at ``rel``: the mode of its zone, and of the file a
+        symlink points at, must both be served (see ``serves``)."""
         if self.zones == ALL_ZONES:
             return True
-        zones = self.vault.zones_of(rel, follow=False)
-        return any(z.mode == DOCS for z in zones) == (self.zones == ONLY_DOCS)
+        lexical = self.vault.zone_for(rel)
+        if not serves(self.zones, lexical.mode if lexical else READ_ONLY):
+            return False  # decided without touching the disk
+        if not os.path.islink(self.vault.root / rel):
+            return True
+        return all(serves(self.zones, z.mode if z else READ_ONLY)
+                   for z in self.vault.zones_of(rel))
 
     def _stored_signatures(self) -> dict[str, tuple[int, int]]:
         return {

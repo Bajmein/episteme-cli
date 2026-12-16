@@ -128,9 +128,9 @@ class Engine:
         if self.zones == ALL_ZONES:
             return None
         for cand in (note, note if note.lower().endswith(".md") else note + ".md"):
-            zone = self.vault.zone_for(cand.strip("/"))
-            if zone is not None and not self._serves_mode(zone.mode):
-                return zone.path
+            for zone in self.vault.zones_of(cand.strip()):
+                if not self._serves_mode(zone.mode):
+                    return zone.path
         return None
 
     def _reject_unserved(self, note: str) -> None:
@@ -155,6 +155,7 @@ class Engine:
 
     def _reject_oversize(self, note: str) -> None:
         """``invalid_argument`` when ``note`` is a file on disk the index skips for its size."""
+        self._reject_unserved(note)  # a docs file is never stat-ed here
         path = self.vault.resolve(note if note.lower().endswith(".md") else note + ".md")
         try:
             size = path.stat().st_size if path.is_file() else 0

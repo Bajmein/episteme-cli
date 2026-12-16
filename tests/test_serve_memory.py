@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import sys
 from contextlib import closing
 from pathlib import Path
 
@@ -149,16 +150,65 @@ def test_engine_defaults_keep_the_legacy_index(vault: Path) -> None:
     assert engine.index.db_path.name == "index.db" and engine.index.zones == ALL_ZONES
 
 
-async def test_broken_link_to_a_docs_zone_is_not_reported(docs_vault: Path) -> None:
+DOCS_NOTE = "docs/claude-code/hooks-guide.md"
+ODD_SPELLINGS = [
+    "docs\\claude-code\\hooks-guide.md",
+    "./docs/claude-code/hooks-guide.md",
+    "docs//claude-code/hooks-guide.md",
+]
+
+
+@pytest.mark.parametrize("spelling", ODD_SPELLINGS)
+async def test_odd_spellings_of_a_docs_path_are_not_served(docs_vault: Path, spelling: str) -> None:
+    async with mcp_client(docs_vault, server="memory") as c:
+        read = await c.error("read", note=spelling)
+        revise = await c.error("revise", note=spelling, action="archive")
+        linked = await c.error("search", linked_to=spelling)
+
+    for message in (read, revise, linked):
+        assert message.startswith("not_found:") and "does not serve" in message
+
+
+async def test_a_big_docs_file_with_an_odd_path_gets_the_zone_error(docs_vault: Path) -> None:
+    big = docs_vault / "docs" / "claude-code" / "big.md"
+    big.write_text("# Big\n\n" + "x " * (1024 * 1024 + 10), encoding="utf-8")
+    async with mcp_client(docs_vault, server="memory") as c:
+        read = await c.error("read", note=".\\docs//claude-code/big.md")
+
+    assert "does not serve" in read and "2 MB" not in read
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+async def test_a_symlink_from_memory_to_docs_is_not_served(docs_vault: Path) -> None:
+    folder = docs_vault / "memory" / "fabrik"
+    link = folder / "linked-hooks.md"
+    link.symlink_to(docs_vault / DOCS_NOTE)
+    async with mcp_client(docs_vault, server="memory") as c:
+        found = await c.ok("search", query="hooks", status="any")
+        read = await c.error("read", note="memory/fabrik/linked-hooks.md")
+
+    assert not [h for h in found["results"] if h["path"].endswith("linked-hooks.md")]
+    assert read.startswith("not_found:")
+    with closing(sqlite3.connect(docs_vault / ".index" / "memory.db")) as conn:
+        assert conn.execute(
+            "select count(*) from notes where path like '%linked-hooks.md'"
+        ).fetchone()[0] == 0
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["docs/claude-code/hooks-guide", "docs\\claude-code\\hooks-guide",
+     "./docs/claude-code/hooks-guide"],
+)
+async def test_broken_link_to_a_docs_zone_is_not_reported(docs_vault: Path, target: str) -> None:
     note = next((docs_vault / "memory").rglob("*.md"))
     note.write_text(
-        note.read_text(encoding="utf-8")
-        + "\nSee [[docs/claude-code/hooks-guide]] and [[nowhere-at-all]].\n",
+        note.read_text(encoding="utf-8") + f"\nSee [[{target}]] and [[nowhere-at-all]].\n",
         encoding="utf-8",
     )
     async with mcp_client(docs_vault, server="memory") as c:
-        review = await c.ok("review", checks=["broken_links"])
+        review = await c.ok("review", zone="memory")
 
     targets = {b["target"] for b in review["broken_links"]}
-    assert "docs/claude-code/hooks-guide" not in targets
+    assert target not in targets
     assert "nowhere-at-all" in targets

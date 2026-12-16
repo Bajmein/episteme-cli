@@ -234,10 +234,12 @@ class Index:
         return True
 
     def holds(self, rel: str) -> bool:
-        """Whether this index keeps the note at ``rel``, by the mode of its zone."""
+        """Whether this index keeps the note at ``rel``: it is a docs note when its zone, or the
+        zone of the file a symlink points at, has the ``docs`` mode."""
         if self.zones == ALL_ZONES:
             return True
-        return (self.vault.mode_for(rel) == DOCS) == (self.zones == ONLY_DOCS)
+        zones = self.vault.zones_of(rel, follow=False)
+        return any(z.mode == DOCS for z in zones) == (self.zones == ONLY_DOCS)
 
     def _stored_signatures(self) -> dict[str, tuple[int, int]]:
         return {

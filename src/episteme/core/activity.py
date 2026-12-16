@@ -10,9 +10,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from episteme.memory.secrets import redact_secrets
-from episteme.perms import make_private_dir, restrict_db
-from episteme.vault import INDEX_DIR
+from episteme.core.perms import make_private_dir, restrict_db
+from episteme.core.secrets import redact_secrets
+from episteme.core.vault import INDEX_DIR
 
 SCHEMA_VERSION = 2
 RETENTION_DAYS = 180

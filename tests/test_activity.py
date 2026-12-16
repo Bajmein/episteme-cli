@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from conftest import mcp_client
 
-from episteme.activity import Activity, extract_paths
+from episteme.core.activity import Activity, extract_paths
 
 pytestmark = pytest.mark.anyio
 
@@ -86,7 +86,7 @@ def test_extract_paths_json_and_text() -> None:
     ],
 )
 def test_call_paths_for_read_keeps_only_the_notes_read(result: object, expected: list[str]) -> None:
-    from episteme.activity import call_paths
+    from episteme.core.activity import call_paths
 
     assert call_paths("read", json.dumps(result)) == expected
     assert call_paths("read", "not json") == []

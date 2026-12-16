@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 from conftest import mcp_client
 
-from episteme import hookmode, memory
-from episteme.engine import Engine
+from episteme import memory
+from episteme.core import hookmode
+from episteme.core.engine import Engine
 from episteme.memory.scoring import entry_line
 
 pytestmark = pytest.mark.anyio

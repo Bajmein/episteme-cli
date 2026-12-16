@@ -10,10 +10,10 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from episteme.errors import invalid
+from episteme.core.errors import invalid
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 
 def resolve_project_dir(project_dir: str | None) -> Path:

@@ -99,7 +99,7 @@ def test_concurrent_feedback_keeps_every_increment(vault: Path) -> None:
 def test_write_lock_does_not_unlock_when_the_lock_was_never_taken(
     vault: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from episteme import vault as vault_module
+    from episteme.core import vault as vault_module
 
     unlocked: list[bool] = []
     monkeypatch.setattr(vault_module, "_lock_file", lambda fh: False)  # Windows timeout

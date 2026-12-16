@@ -8,8 +8,8 @@ from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
 from episteme import memory
-from episteme.engine import Engine
-from episteme.tools.args import CLIENT, READ_ONLY, NoteArg, dump
+from episteme.core.args import CLIENT, READ_ONLY, NoteArg, dump
+from episteme.core.engine import Engine
 
 _TypeArg = Annotated[
     str,

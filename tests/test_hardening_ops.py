@@ -14,10 +14,10 @@ from pathlib import Path
 import pytest
 from conftest import FIXTURES, mcp_client
 
-from episteme import backup
-from episteme.activity import Activity
-from episteme.errors import StartupError
-from episteme.vault import Vault, load_config
+from episteme.core import backup
+from episteme.core.activity import Activity
+from episteme.core.errors import StartupError
+from episteme.core.vault import Vault, load_config
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions and symlinks")
 

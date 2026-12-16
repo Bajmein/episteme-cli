@@ -19,12 +19,13 @@ from typing import Annotated, Any
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from episteme import hookmode, prompting, untrusted
 from episteme import session as sessions
-from episteme.engine import Engine
-from episteme.errors import EpistemeError, invalid
+from episteme.core import hookmode, untrusted
+from episteme.core.args import dump
+from episteme.core.engine import Engine
+from episteme.core.errors import EpistemeError, invalid
+from episteme.core.harness import HARNESS_PREFIXES
 from episteme.messages import Identity, Notice, Route, Store
-from episteme.tools.args import dump
 
 SEND = "send"
 INBOX = "inbox"
@@ -245,7 +246,7 @@ class HookCall:
 def is_human(prompt: str | None) -> bool:
     """A prompt the person typed: not empty and not one the harness or episteme generated."""
     text = (prompt or "").lstrip()
-    return bool(text) and not text.startswith(prompting.HARNESS_PREFIXES)
+    return bool(text) and not text.startswith(HARNESS_PREFIXES)
 
 
 def is_subagent(agent_id: str | None) -> bool:
@@ -308,7 +309,7 @@ def _message_block(item: dict[str, Any]) -> str:
 def _bodies_text(items: list[dict[str, Any]], address: str, more: int) -> str:
     """Copilot's hooks get the full messages, and what did not fit stays for the next one."""
     # The "episteme · messages:" prefix keeps an agentStop "block" reason, which Copilot
-    # sends back as a prompt, from passing for a human one (prompting.HARNESS_PREFIXES).
+    # sends back as a prompt, from passing for a human one (HARNESS_PREFIXES).
     lines = [f"episteme · messages: delivered to {address}:"]
     lines += [_message_block(item) for item in items]
     if more:

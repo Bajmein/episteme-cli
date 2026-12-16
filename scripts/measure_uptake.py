@@ -36,9 +36,9 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
-from episteme.errors import NOT_FOUND, EpistemeError
-from episteme.markdown import parse
-from episteme.vault import INDEX_DIR, Vault
+from episteme.core.errors import NOT_FOUND, EpistemeError
+from episteme.core.markdown import parse
+from episteme.core.vault import INDEX_DIR, Vault
 
 DELIVERY_TOOLS = ("context", "surface", "constraints")
 WRITE_TOOLS = ("remember", "revise")

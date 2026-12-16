@@ -9,9 +9,9 @@ import pytest
 from conftest import mcp_client
 
 from episteme import memory, prompting
-from episteme.engine import Engine
+from episteme.core.engine import Engine
+from episteme.core.vault import Recall
 from episteme.prompting import SessionState
-from episteme.vault import Recall
 
 pytestmark = pytest.mark.anyio
 

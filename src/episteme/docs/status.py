@@ -6,6 +6,8 @@ import json
 import os
 from typing import TYPE_CHECKING, Any
 
+from episteme.core.errors import AMBIGUOUS, NOT_FOUND, READ_ONLY_ZONE, EpistemeError, invalid
+from episteme.core.vault import Vault, Zone
 from episteme.docs.hashing import body_hash, split_note
 from episteme.docs.inbox import inbox_dir
 from episteme.docs.schema import (
@@ -16,11 +18,9 @@ from episteme.docs.schema import (
     manifest_errors,
     note_errors,
 )
-from episteme.errors import AMBIGUOUS, NOT_FOUND, READ_ONLY_ZONE, EpistemeError, invalid
-from episteme.vault import Vault, Zone
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 def _suite_name(suite: str) -> str:
     name = suite.strip().strip("/") if isinstance(suite, str) else ""

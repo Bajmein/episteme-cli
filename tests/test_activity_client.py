@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from episteme.activity import SCHEMA_VERSION, Activity
-from episteme.server import caller_identity
+from episteme.core.activity import SCHEMA_VERSION, Activity
+from episteme.core.server import caller_identity
 
 pytestmark = pytest.mark.anyio
 

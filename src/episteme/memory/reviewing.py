@@ -7,21 +7,21 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from episteme.errors import EpistemeError, invalid
-from episteme.index import is_past
-from episteme.markdown import (
+from episteme.core.errors import EpistemeError, invalid
+from episteme.core.index import is_past
+from episteme.core.markdown import (
     body_without_title,
     normalize_tag,
 )
+from episteme.core.vault import INDEX_DIR, MEMORY, READ_ONLY, TOOL_MODES, today
 from episteme.memory.schema import NoteFile, dedup_tokens, similarity, tag_key, validate
 from episteme.memory.scoring import days_since
 from episteme.memory.writing import shared_reason
-from episteme.vault import INDEX_DIR, MEMORY, READ_ONLY, TOOL_MODES, today
 
 if TYPE_CHECKING:
     from datetime import date
 
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 STALE_DAYS = 90
 REVIEW_SIMILAR = 0.4  # wider than remember's 0.5: review only reports
@@ -148,8 +148,8 @@ def _is_stale(r: Any, days: int) -> bool:
 
 def _recently_used(engine: Engine) -> set[str]:
     """Paths read or delivered as context in the last ``STALE_DAYS`` days (activity log)."""
-    # Deferred: episteme.activity imports episteme.memory.secrets, so a top-level import cycles.
-    from episteme.activity import used_paths
+    # Deferred: episteme.core.activity imports episteme.core.secrets, so a top-level import cycles.
+    from episteme.core.activity import used_paths
 
     since = datetime.now(UTC) - timedelta(days=STALE_DAYS)
     return used_paths(Path(engine.vault.root) / INDEX_DIR / "activity.db", since)

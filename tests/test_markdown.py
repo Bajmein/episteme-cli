@@ -7,7 +7,7 @@ import unicodedata
 
 import pytest
 
-from episteme.markdown import (
+from episteme.core.markdown import (
     clip,
     clip_at_newline,
     dump_frontmatter,

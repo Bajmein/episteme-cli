@@ -13,11 +13,11 @@ import pytest
 import yaml
 
 from episteme import memory
-from episteme.engine import Engine
-from episteme.errors import EpistemeError
+from episteme.core.engine import Engine
+from episteme.core.errors import EpistemeError
+from episteme.core.vault import today
 from episteme.memory import NoteFile
 from episteme.memory.schema import FILES_ENTRY_MAX
-from episteme.vault import today
 
 
 @pytest.fixture

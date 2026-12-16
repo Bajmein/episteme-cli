@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from episteme.markdown import fold, fold_with_map
-from episteme.markdown import normalize_tag as markdown_normalize_tag
+from episteme.core.markdown import fold, fold_with_map
+from episteme.core.markdown import normalize_tag as markdown_normalize_tag
 
 # Spanish function words: ignored when matching a task or comparing memories for duplicates.
 STOPWORDS_ES = frozenset(

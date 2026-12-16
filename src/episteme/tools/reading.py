@@ -7,10 +7,10 @@ from typing import Annotated
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from episteme.engine import Engine
-from episteme.errors import invalid
-from episteme.filters import SearchFilters
-from episteme.tools.args import READ_ONLY, dump
+from episteme.core.args import READ_ONLY, dump
+from episteme.core.engine import Engine
+from episteme.core.errors import invalid
+from episteme.core.filters import SearchFilters
 
 _QueryArg = Annotated[
     str | None,

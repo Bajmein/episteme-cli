@@ -11,8 +11,8 @@ import pytest
 import yaml
 from conftest import TODAY, mcp_client
 
-from episteme.engine import SHOWN_CUT_MARK
-from episteme.memory import REDACTED
+from episteme.core.engine import SHOWN_CUT_MARK
+from episteme.core.secrets import REDACTED
 from episteme.plans.store import CUT_MARK, PLAN_MAX, SLUG
 
 pytestmark = pytest.mark.anyio

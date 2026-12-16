@@ -6,7 +6,7 @@ import datetime as dt
 import re
 from typing import Any
 
-from episteme.errors import INVALID_SCHEMA, EpistemeError
+from episteme.core.errors import INVALID_SCHEMA, EpistemeError
 
 MANIFEST = "README.index.md"
 INDEX_TYPE = "index"

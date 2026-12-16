@@ -313,7 +313,7 @@ async def test_stale_keeps_a_memory_that_only_search_names(vault: Path) -> None:
 def test_used_paths_does_not_create_a_missing_log(tmp_path: Path) -> None:
     from datetime import UTC, datetime
 
-    from episteme.activity import used_paths
+    from episteme.core.activity import used_paths
 
     db = tmp_path / "activity.db"
 

@@ -11,21 +11,21 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from episteme.errors import EpistemeError
-from episteme.index.ingest import build_resolver, insert_note, relink
-from episteme.index.query import Built, build_where, extra_filters
-from episteme.index.schema import (
+from episteme.core.errors import EpistemeError
+from episteme.core.index.ingest import build_resolver, insert_note, relink
+from episteme.core.index.query import Built, build_where, extra_filters
+from episteme.core.index.schema import (
     SCHEMA,
     SCHEMA_VERSION,
     TABLES,
     WELCOMED_TTL_DAYS,
     fts_schema,
 )
-from episteme.index.text import _fts_term, locate, query_terms
-from episteme.links import Resolver
-from episteme.markdown import ParsedNote, memory_description, parse
-from episteme.perms import make_private_dir, restrict_db
-from episteme.vault import INDEX_DIR, MEMORY, DirListing, Vault
+from episteme.core.index.text import _fts_term, locate, query_terms
+from episteme.core.links import Resolver
+from episteme.core.markdown import ParsedNote, memory_description, parse
+from episteme.core.perms import make_private_dir, restrict_db
+from episteme.core.vault import INDEX_DIR, MEMORY, DirListing, Vault
 
 NOTE_MAX_BYTES = 2 * 1024 * 1024
 _log = logging.getLogger(__name__)

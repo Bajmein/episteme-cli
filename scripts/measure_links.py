@@ -33,11 +33,11 @@ from itertools import chain, combinations, islice
 from pathlib import Path
 from statistics import median
 
-from episteme.errors import INVALID_ARGUMENT, NOT_FOUND, EpistemeError
-from episteme.index import STOPWORDS_ES
-from episteme.markdown import Link, parse, tokens
+from episteme.core.errors import INVALID_ARGUMENT, NOT_FOUND, EpistemeError
+from episteme.core.index import STOPWORDS_ES
+from episteme.core.markdown import Link, parse, tokens
+from episteme.core.vault import INDEX_DIR, MEMORY, Vault
 from episteme.memory import similarity
-from episteme.vault import INDEX_DIR, MEMORY, Vault
 
 DEFAULT_EXAMPLES = 15
 SHARED = "_shared"

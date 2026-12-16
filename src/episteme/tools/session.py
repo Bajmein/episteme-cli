@@ -7,11 +7,11 @@ from typing import Annotated, Any, NamedTuple
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from episteme import hookmode
 from episteme import session as sessions
-from episteme.engine import Engine
-from episteme.errors import invalid
-from episteme.tools.args import HookEvent, ProjectArg, dump
+from episteme.core import hookmode
+from episteme.core.args import HookEvent, ProjectArg, dump
+from episteme.core.engine import Engine
+from episteme.core.errors import invalid
 
 ACTIONS = ("save", "show", "restore", "template", "archive", "capture", "end", "gate")
 

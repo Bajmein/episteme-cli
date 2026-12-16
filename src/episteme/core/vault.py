@@ -17,7 +17,7 @@ from typing import IO
 
 import tomlkit
 
-from episteme.errors import (
+from episteme.core.errors import (
     NOT_FOUND,
     OUTSIDE_VAULT,
     READ_ONLY_ZONE,
@@ -25,9 +25,9 @@ from episteme.errors import (
     StartupError,
     invalid,
 )
-from episteme.markdown import tokens
-from episteme.names import WINDOWS_NAMES_HINT, is_reserved_windows_name
-from episteme.perms import FILE_MODE, make_private_dir
+from episteme.core.markdown import tokens
+from episteme.core.names import WINDOWS_NAMES_HINT, is_reserved_windows_name
+from episteme.core.perms import FILE_MODE, make_private_dir
 
 READ_ONLY = "read-only"
 READ_WRITE = "read-write"

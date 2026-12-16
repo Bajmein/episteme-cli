@@ -15,13 +15,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from episteme.index import Index
-from episteme.perms import make_private_dir, restrict_db
-from episteme.vault import INDEX_DIR, today
+from episteme.core.index import Index
+from episteme.core.perms import make_private_dir, restrict_db
+from episteme.core.vault import INDEX_DIR, today
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
-    from episteme.vault import Config, Vault
+    from episteme.core.engine import Engine
+    from episteme.core.vault import Config, Vault
 
 SCHEMA_VERSION = 1
 LOG_RETENTION_DAYS = 365
@@ -270,7 +270,7 @@ def run(engine: Engine, store: Store, project: str) -> str:
 
 def start_backup(vault: Vault, store: Store) -> threading.Thread | None:
     """Start the due backup in a daemon thread; ``None`` if not configured or not due."""
-    from episteme import backup
+    from episteme.core import backup
 
     dest = vault.config.backup.dir
     if dest is None:

@@ -5,15 +5,15 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-from episteme import untrusted
-from episteme.errors import invalid
-from episteme.hookmode import clean_line
+from episteme.core import untrusted
+from episteme.core.errors import invalid
+from episteme.core.hookmode import clean_line
 from episteme.memory import TEMPLATES
 from episteme.session import store
 from episteme.session.capture import take_transcript, valid_transcript, without_summary
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 # The saved_at that session writes (store.now()); anything else, e.g. edited by hand, never
 # reaches the extractor's command line.

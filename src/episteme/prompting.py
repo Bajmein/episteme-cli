@@ -8,14 +8,15 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from episteme import memory
-from episteme.hookmode import clean_line
-from episteme.index import STOPWORDS_ES, is_past
-from episteme.markdown import memory_description, tokens
+from episteme.core.harness import HARNESS_PREFIXES
+from episteme.core.hookmode import clean_line
+from episteme.core.index import STOPWORDS_ES, is_past
+from episteme.core.markdown import memory_description, tokens
+from episteme.core.vault import MEMORY, today
 from episteme.memory import STOPWORDS_EN
-from episteme.vault import MEMORY, today
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 REMIND_EVERY = 10
 NUDGE_AFTER = 8
@@ -34,16 +35,6 @@ RECALL_FOREIGN_MAX = 2  # recalled memories of another project of the group, at 
 RECALL_AGAIN_AFTER = 10  # messages after which a recalled memory can be suggested again
 PROMPT_MAX = 20_000  # characters of a message or reply that recall reads; the rest is cut
 REPLY_TERMS = 20  # identifier words kept from the agent's last reply (Stop hook)
-# Messages Claude Code itself puts in ${prompt}: background task results, messages from
-# other sessions or subagents, and the summary that continues a compacted conversation.
-HARNESS_PREFIXES = (
-    "<task-notification>",
-    "Another Claude session sent a message:",
-    "This session is being continued from a previous conversation",
-    "<cross-session-message",
-    "Stop hook blocking error from command",
-    "episteme · messages:",
-)
 
 WRITES: int = 0  # memories written in this process by agent calls (remember, revise); see server
 STATE_SAVES: int = 0  # session states saved in this process by agent calls; see server

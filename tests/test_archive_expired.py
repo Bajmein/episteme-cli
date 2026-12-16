@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from episteme import memory
-from episteme.engine import Engine
+from episteme.core.engine import Engine
 
 
 def write(

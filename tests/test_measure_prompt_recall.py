@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import FIXTURES
 
-from episteme import prompting
+from episteme.core.harness import HARNESS_PREFIXES
 
 SCRIPT = Path(__file__).parents[1] / "scripts/measure_prompt_recall.py"
 # Title «Serena usa ty 0.0.89», tag pieza/serena.
@@ -145,7 +145,7 @@ def test_trigger_comes_from_the_previous_reply_when_the_message_lacks_it(
     assert d.terms == ("serena (respuesta)",)
 
 
-@pytest.mark.parametrize("prefix", prompting.HARNESS_PREFIXES[:2])
+@pytest.mark.parametrize("prefix", HARNESS_PREFIXES[:2])
 def test_recall_after_a_harness_message_is_counted_apart(
     vault: Path, tmp_path: Path, prefix: str
 ) -> None:

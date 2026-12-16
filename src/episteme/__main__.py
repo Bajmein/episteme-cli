@@ -9,7 +9,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-# episteme.errors pulls in mcp: import it (and the vault) inside the functions, so that
+# episteme.core.errors pulls in mcp: import it (and the vault) inside the functions, so that
 # ``episteme --version`` stays light.
 
 DEFAULT_TOML = """\
@@ -44,7 +44,7 @@ mode = "session"
 
 
 def _check_fts5() -> None:
-    from episteme.errors import StartupError
+    from episteme.core.errors import StartupError
 
     try:
         with contextlib.closing(sqlite3.connect(":memory:")) as conn:
@@ -70,8 +70,8 @@ def resolve_vault(arg: str | None) -> Path:
 
 def _default_vault_raw() -> str:
     """The default vault path as a string, creating it (owner-only) when missing."""
-    from episteme.perms import FILE_MODE, make_private_dir
-    from episteme.vault import CONFIG_FILE
+    from episteme.core.perms import FILE_MODE, make_private_dir
+    from episteme.core.vault import CONFIG_FILE
 
     path = default_vault()
     if not path.exists():
@@ -84,8 +84,8 @@ def _default_vault_raw() -> str:
 
 def _check_vault_path(raw: str) -> Path:
     """The vault at ``raw`` once it is absolute, an existing directory and has the config."""
-    from episteme.errors import StartupError
-    from episteme.vault import CONFIG_FILE
+    from episteme.core.errors import StartupError
+    from episteme.core.vault import CONFIG_FILE
 
     path = Path(raw)
     if not path.is_absolute():
@@ -113,7 +113,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def serve_stdio(vault_arg: str | None, project: str | None) -> None:
     """Validate the vault and run the stdio server; a startup error exits with 2."""
-    from episteme.errors import StartupError
+    from episteme.core.errors import StartupError
 
     try:
         vault = resolve_vault(vault_arg)

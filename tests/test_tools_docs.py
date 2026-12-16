@@ -11,7 +11,7 @@ import pytest
 import yaml
 from conftest import TODAY, mcp_client
 
-from episteme.index import NOTE_MAX_BYTES
+from episteme.core.index import NOTE_MAX_BYTES
 
 pytestmark = pytest.mark.anyio
 
@@ -477,8 +477,8 @@ def test_docs_write_enters_the_trail_but_not_the_write_count(
 
 
 def test_backup_leaves_docs_zones_out(suite: Path) -> None:
-    from episteme import backup
-    from episteme.vault import Vault
+    from episteme.core import backup
+    from episteme.core.vault import Vault
 
     members = [rel for rel, _ in backup._members(Vault(suite))]
 
@@ -702,7 +702,7 @@ TRASH = ".index/trash/docs-mise-2026-10-19"
 
 
 def _engine(vault: Path, monkeypatch: pytest.MonkeyPatch):
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
     monkeypatch.setenv("EPISTEME_TODAY", TODAY)
     return Engine(vault, "fabrik")
@@ -716,7 +716,7 @@ def _remove(engine, suite: str = SUITE) -> dict:
 
 
 def _error(engine, suite: str) -> str:
-    from episteme.errors import EpistemeError
+    from episteme.core.errors import EpistemeError
 
     with pytest.raises(EpistemeError) as exc:
         _remove(engine, suite)

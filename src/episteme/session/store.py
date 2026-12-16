@@ -9,20 +9,20 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from episteme import untrusted
-from episteme.engine import reject_shown_cut, shown_content
-from episteme.errors import NOT_FOUND, EpistemeError, invalid
-from episteme.markdown import body_without_title, clip_with_mark, compose, parse
+from episteme.core import untrusted
+from episteme.core.engine import reject_shown_cut, shown_content
+from episteme.core.errors import NOT_FOUND, EpistemeError, invalid
+from episteme.core.markdown import body_without_title, clip_with_mark, compose, parse
+from episteme.core.secrets import _reject_secrets
+from episteme.core.vault import SESSION, today
+from episteme.core.worktree import normalized_dir, resolve_project_dir, same_worktree
 from episteme.memory import check_files, memory_slug, template_hint
 from episteme.memory.schema import _PROJECT_NAME
-from episteme.memory.secrets import _reject_secrets
 from episteme.memory.templates import missing_sections
 from episteme.plans import SLUG, current_slug
-from episteme.vault import SESSION, today
-from episteme.worktree import normalized_dir, resolve_project_dir, same_worktree
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 STATE_TYPE = "session"
 STATE_TAG = "sesion/estado"

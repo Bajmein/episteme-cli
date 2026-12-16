@@ -12,8 +12,8 @@ import pytest
 import yaml
 from conftest import TODAY, mcp_client
 
-from episteme.errors import StartupError
-from episteme.vault import SESSION, Zone, load_config
+from episteme.core.errors import StartupError
+from episteme.core.vault import SESSION, Zone, load_config
 
 pytestmark = pytest.mark.anyio
 

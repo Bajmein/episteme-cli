@@ -5,13 +5,14 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from episteme import untrusted
-from episteme.errors import invalid
-from episteme.hookmode import clean_line
-from episteme.markdown import (
+from episteme.core import untrusted
+from episteme.core.errors import invalid
+from episteme.core.hookmode import clean_line
+from episteme.core.markdown import (
     body_without_title,
     clip,
 )
+from episteme.core.vault import MEMORY, today
 from episteme.memory.files import (
     _by_priority,
     _files_of,
@@ -20,10 +21,9 @@ from episteme.memory.files import (
     file_matches,
 )
 from episteme.memory.scoring import entry_line
-from episteme.vault import MEMORY, today
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 MENTION_MIN_PRIORITY = 4  # surface: a memory matched only by mentioning the file needs this
 MENTION_MAX = 2  # surface: most memories matched by mention in one answer

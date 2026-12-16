@@ -28,7 +28,7 @@ from test_episteme_hook import (  # noqa: F401  (fixtures: ``_no_network`` is au
     store,
 )
 
-from episteme.hookmode import clean_line
+from episteme.core.hookmode import clean_line
 
 
 @pytest.fixture(autouse=True)

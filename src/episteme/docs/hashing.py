@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from episteme.markdown import load_frontmatter, split_frontmatter
+from episteme.core.markdown import load_frontmatter, split_frontmatter
 
 HASH_LEN = 16
 PAGE_FRONTMATTER_RE = re.compile(

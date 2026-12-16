@@ -10,7 +10,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from episteme.activity import _SCHEMA
+from episteme.core.activity import _SCHEMA
 
 SCRIPT = Path(__file__).parents[1] / "scripts/measure_uptake.py"
 NOW = datetime(2026, 12, 1, tzinfo=UTC)

@@ -26,9 +26,9 @@ from pathlib import Path
 from typing import Any, NamedTuple, TextIO
 
 from episteme import memory
-from episteme.engine import Engine
-from episteme.errors import EpistemeError, StartupError
-from episteme.markdown import load_frontmatter, split_frontmatter
+from episteme.core.engine import Engine
+from episteme.core.errors import EpistemeError, StartupError
+from episteme.core.markdown import load_frontmatter, split_frontmatter
 
 TYPE_MAP = {
     "decision": "decision",

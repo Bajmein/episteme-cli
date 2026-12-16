@@ -33,11 +33,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from episteme.engine import BATCH_MAX, Engine
-from episteme.errors import EpistemeError
-from episteme.filters import SearchFilters
-from episteme.index import query_terms
-from episteme.vault import INDEX_DIR
+from episteme.core.engine import BATCH_MAX, Engine
+from episteme.core.errors import EpistemeError
+from episteme.core.filters import SearchFilters
+from episteme.core.index import query_terms
+from episteme.core.vault import INDEX_DIR
 
 REPO = Path(__file__).resolve().parents[1]
 BASELINE_CMD = "uvx --from git+https://github.com/Bajmein/episteme@v0.6.0 episteme"

@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from conftest import mcp_client
 
-from episteme.engine import READ_CAP, Engine
-from episteme.errors import EpistemeError
-from episteme.index import NOTE_MAX_BYTES
+from episteme.core.engine import READ_CAP, Engine
+from episteme.core.errors import EpistemeError
+from episteme.core.index import NOTE_MAX_BYTES
 from episteme.session.store import SESSION_MAX
 
 pytestmark = pytest.mark.anyio

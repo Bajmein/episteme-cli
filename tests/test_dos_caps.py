@@ -7,7 +7,8 @@ import time
 
 import pytest
 
-from episteme import markdown, prompting
+from episteme import prompting
+from episteme.core import markdown
 
 BIG = 200_000
 TIME_LIMIT = 0.5

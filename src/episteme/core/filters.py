@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from episteme.errors import invalid
-from episteme.vault import today
+from episteme.core.errors import invalid
+from episteme.core.vault import today
 
 PRIORITY_MAX = 5
 TAGS_MAX = 50  # tags one search takes; each one is a SQL condition and SQLite caps those

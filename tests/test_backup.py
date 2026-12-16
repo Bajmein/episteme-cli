@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from episteme import backup
-from episteme.vault import Vault
+from episteme.core import backup
+from episteme.core.vault import Vault
 
 
 def _names(path: Path) -> list[str]:

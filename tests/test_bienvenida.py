@@ -8,7 +8,7 @@ import pytest
 from conftest import mcp_client
 
 from episteme import memory
-from episteme.engine import Engine
+from episteme.core.engine import Engine
 from episteme.memory.schema import NoteFile
 
 pytestmark = pytest.mark.anyio

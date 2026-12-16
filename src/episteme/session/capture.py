@@ -11,17 +11,17 @@ import os
 import re
 from typing import TYPE_CHECKING, Any
 
-from episteme import hookmode, untrusted
-from episteme.errors import EpistemeError
-from episteme.markdown import compose
-from episteme.memory import redact_secrets
+from episteme.core import hookmode, untrusted
+from episteme.core.errors import EpistemeError
+from episteme.core.markdown import compose
+from episteme.core.secrets import redact_secrets
+from episteme.core.vault import today
+from episteme.core.worktree import resolve_project_dir
 from episteme.plans import current_slug
 from episteme.session import store
-from episteme.vault import today
-from episteme.worktree import resolve_project_dir
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 COMPACT_HEADING = "## Resumen de compactación"
 COMPACT_ORIGIN = "compact"

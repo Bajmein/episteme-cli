@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from episteme.memory.scoring import _neg_date
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 
 def project_relative(file: str, project_dir: str | None) -> str:

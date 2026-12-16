@@ -13,7 +13,7 @@ from conftest import mcp_client
 
 import episteme
 from episteme.__main__ import DEFAULT_TOML
-from episteme.vault import Session, load_config
+from episteme.core.vault import Session, load_config
 
 
 def _start(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:

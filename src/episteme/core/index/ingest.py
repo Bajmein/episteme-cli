@@ -7,10 +7,10 @@ import sqlite3
 from collections.abc import Callable
 from typing import Any
 
-from episteme.index.values import as_date, as_int, to_json
-from episteme.links import Resolver, _strip_md
-from episteme.markdown import ParsedNote, normalize_heading
-from episteme.vault import MEMORY, Vault
+from episteme.core.index.values import as_date, as_int, to_json
+from episteme.core.links import Resolver, _strip_md
+from episteme.core.markdown import ParsedNote, normalize_heading
+from episteme.core.vault import MEMORY, Vault
 
 
 def _str_field(fm: dict[str, Any], key: str) -> str | None:

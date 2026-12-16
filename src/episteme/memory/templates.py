@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-from episteme.markdown import fold
+from episteme.core.markdown import fold
 
 TEMPLATE_HINT_MIN_CHARS = 300
 _HEADING = re.compile(r"^##[ \t]+(.+?)[ \t#]*$", re.MULTILINE)

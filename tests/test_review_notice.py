@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from episteme import memory, prompting
-from episteme.engine import Engine
+from episteme.core.engine import Engine
 
 
 @pytest.fixture

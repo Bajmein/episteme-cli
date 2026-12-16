@@ -13,7 +13,7 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.types import Implementation
 
 from episteme import memory
-from episteme.engine import Engine
+from episteme.core.engine import Engine
 
 _BODY = "Use uv for every dependency change in this project, never pip install."
 _REMEMBER = {"type": "lesson", "title": "Agent field", "body": _BODY}

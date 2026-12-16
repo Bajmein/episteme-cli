@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
@@ -178,7 +179,15 @@ def config_get(key: KeyArg, local: LocalOption = False, vault: VaultOption = Non
     typer.echo(_render(node))
 
 
-def _change(key: str, raw: str, local: bool, vault: str | None, add: bool, yes: bool) -> None:
+@dataclass(frozen=True)
+class _Options:
+    local: bool
+    vault: str | None
+    add: bool
+    yes: bool
+
+
+def _change(key: str, raw: str, opts: _Options) -> None:
     from episteme.core.project_config import (
         Change,
         ProjectConfigError,
@@ -186,17 +195,17 @@ def _change(key: str, raw: str, local: bool, vault: str | None, add: bool, yes: 
         write_project_setting,
     )
 
-    root = existing_vault(vault)
-    change = Change(_parse_key(key), parse_value(raw), add)
-    if not local:
+    root = existing_vault(opts.vault)
+    change = Change(_parse_key(key), parse_value(raw), opts.add)
+    if not opts.local:
         _global_set(root, change)
     else:
         try:
-            project = _local_root(root, create=True, assume_yes=yes)
+            project = _local_root(root, create=True, assume_yes=opts.yes)
             write_project_setting(root, project, change)
         except ProjectConfigError as exc:
             fail(f"{exc} Nothing was written.")
-    typer.echo(f"{'Added to' if add else 'Set'} {key}")
+    typer.echo(f"{'Added to' if opts.add else 'Set'} {key}")
 
 
 YesOption = Annotated[
@@ -204,6 +213,7 @@ YesOption = Annotated[
 ]
 
 
+# @CodeScene(disable:"Excess Number of Function Arguments") one parameter per Typer option
 @config_app.command("set")
 def config_set(
     key: KeyArg,
@@ -213,9 +223,10 @@ def config_set(
     yes: YesOption = False,
 ) -> None:
     """Set a setting. Global changes are checked by the server's own parser before writing."""
-    _change(key, value, local, vault, add=False, yes=yes)
+    _change(key, value, _Options(local, vault, add=False, yes=yes))
 
 
+# @CodeScene(disable:"Excess Number of Function Arguments") one parameter per Typer option
 @config_app.command("add")
 def config_add(
     key: KeyArg,
@@ -225,4 +236,4 @@ def config_add(
     yes: YesOption = False,
 ) -> None:
     """Append an item to a list setting (no duplicates)."""
-    _change(key, value, local, vault, add=True, yes=yes)
+    _change(key, value, _Options(local, vault, add=True, yes=yes))

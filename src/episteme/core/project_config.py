@@ -269,18 +269,15 @@ def record_trust(vault: Path, root: Path) -> None:
 # Writing ----------------------------------------------------------------------------------
 
 
-def atomic_write(path: Path, text: str, mode: int | None = None) -> None:
+def atomic_write(path: Path, text: str) -> None:
     """Replace ``path`` with ``text`` through a temporary file in its folder.
 
-    The file keeps its mode, or gets ``mode`` (default owner-only) when new.
+    ``mkstemp`` creates the file owner-only (0600) and that is the mode the result keeps.
     """
-    if mode is None:
-        mode = (path.stat().st_mode & 0o777) if path.exists() else 0o600
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
             fh.write(text)
-        os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
@@ -350,5 +347,5 @@ def write_project_setting(vault: Path, root: Path, change: Change) -> None:
     if target.parent.is_symlink():
         raise ProjectConfigError(f"{target.parent} must be a folder, not a link.")
     target.parent.mkdir(exist_ok=True)
-    atomic_write(target, text, None if target.exists() else 0o644)
+    atomic_write(target, text)
     record_trust(vault, root)

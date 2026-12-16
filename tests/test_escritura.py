@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import FIXTURES, mcp_client
 
-from episteme.memory import REDACTED, find_secrets, redact_secrets
+from episteme.core.secrets import REDACTED, find_secrets, redact_secrets
 
 SCRIPT = Path(__file__).parents[1] / "scripts/migrate_omega.py"
 EXPORT = FIXTURES / "omega-export/omega-memories"

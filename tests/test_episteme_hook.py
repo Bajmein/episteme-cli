@@ -15,10 +15,10 @@ from pathlib import Path
 import pytest
 from conftest import TODAY
 
-from episteme import untrusted
+from episteme.core import untrusted
+from episteme.core.vault import Messages
 from episteme.messages import Identity, Route, Store
 from episteme.tools.messages import URGENT_FLAG
-from episteme.vault import Messages
 
 ROOT = Path(__file__).parents[1]
 SCRIPT = ROOT / "plugin" / "hooks" / "episteme-hook.py"

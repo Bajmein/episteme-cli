@@ -9,9 +9,9 @@ import pytest
 import yaml
 from conftest import mcp_client
 
-from episteme.engine import Engine
-from episteme.errors import EpistemeError
-from episteme.index.schema import SCHEMA_VERSION
+from episteme.core.engine import Engine
+from episteme.core.errors import EpistemeError
+from episteme.core.index.schema import SCHEMA_VERSION
 from episteme.memory.schema import validate
 from episteme.memory.scoring import entry_line
 

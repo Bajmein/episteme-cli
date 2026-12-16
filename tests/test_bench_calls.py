@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from episteme.activity import Activity
+from episteme.core.activity import Activity
 
 SCRIPT = Path(__file__).parents[1] / "scripts/bench_calls.py"
 WORDS = ("alfauno", "betados", "gammatres")

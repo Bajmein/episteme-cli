@@ -8,19 +8,21 @@ from typing import Annotated, Any, NamedTuple
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from episteme import hookmode, maintenance, memory, prompting
+from episteme import maintenance, memory, prompting
 from episteme import session as sessions
-from episteme.engine import Engine
-from episteme.errors import invalid
-from episteme.messages import Store as MessageStore
-from episteme.tools import messages as messages_tool
-from episteme.tools.args import (
+from episteme.core import hookmode
+from episteme.core.args import (
     FileArg,
     HookEvent,
     ProjectArg,
     RelativePathArg,
     dump,
 )
+from episteme.core.engine import Engine
+from episteme.core.errors import invalid
+from episteme.core.secrets import redact_secrets
+from episteme.messages import Store as MessageStore
+from episteme.tools import messages as messages_tool
 
 _ModeArg = Annotated[
     str,
@@ -211,7 +213,7 @@ def _reply(hook_event: str | None, text: str, data: Any, notice: str = "") -> st
     """Render for a hook (secrets redacted) when hook_event is set, else dump the JSON data."""
     if hook_event:
         return hookmode.render(
-            hook_event, memory.redact_secrets(text), memory.redact_secrets(notice)
+            hook_event, redact_secrets(text), redact_secrets(notice)
         )
     return dump(data)
 

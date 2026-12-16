@@ -28,9 +28,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
 
-from episteme.errors import INVALID_ARGUMENT, NOT_FOUND, EpistemeError
-from episteme.index import Index
-from episteme.vault import INDEX_DIR, Vault
+from episteme.core.errors import INVALID_ARGUMENT, NOT_FOUND, EpistemeError
+from episteme.core.index import Index
+from episteme.core.vault import INDEX_DIR, Vault
 
 DEFAULT_RUNS = 5
 CHANGED = (1, 10)

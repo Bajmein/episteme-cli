@@ -30,8 +30,9 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from episteme import prompting
-from episteme.markdown import parse, tokens
-from episteme.vault import Vault
+from episteme.core.harness import HARNESS_PREFIXES
+from episteme.core.markdown import parse, tokens
+from episteme.core.vault import Vault
 
 DEFAULT_DAYS = 30
 DEFAULT_TOP = 30
@@ -234,7 +235,7 @@ def _origin(turns: Turns, entry: dict) -> tuple[str, str, str]:
         _i, msg = turns.by_uuid.get(parent, (0, {}))
         prompt = _prompt(msg)
         if prompt is not None:
-            harness = prompt.lstrip().startswith(prompting.HARNESS_PREFIXES)
+            harness = prompt.lstrip().startswith(HARNESS_PREFIXES)
             return HARNESS if harness else PERSON, prompt, turns.replies.get(parent, "")
         if msg.get("type") != "attachment":
             break

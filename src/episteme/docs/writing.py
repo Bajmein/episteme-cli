@@ -7,18 +7,18 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
+from episteme.core.errors import NOT_FOUND, OUTSIDE_VAULT, READ_ONLY_ZONE, EpistemeError, invalid
+from episteme.core.index import NOTE_MAX_BYTES, to_json
+from episteme.core.markdown import compose
+from episteme.core.secrets import find_secrets
+from episteme.core.vault import DOCS, Zone, is_ignored, today
 from episteme.docs.hashing import body_hash, page_body, split_note
 from episteme.docs.inbox import check_ref, discard, read_body
 from episteme.docs.schema import DATE_KEYS, as_day, is_url, ordered, validate
 from episteme.docs.status import find_zone, manifest_path
-from episteme.errors import NOT_FOUND, OUTSIDE_VAULT, READ_ONLY_ZONE, EpistemeError, invalid
-from episteme.index import NOTE_MAX_BYTES, to_json
-from episteme.markdown import compose
-from episteme.memory import find_secrets
-from episteme.vault import DOCS, Zone, is_ignored, today
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 
 @dataclass(frozen=True)

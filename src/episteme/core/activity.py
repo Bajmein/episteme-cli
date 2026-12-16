@@ -10,9 +10,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from episteme.memory.secrets import redact_secrets
-from episteme.perms import make_private_dir, restrict_db
-from episteme.vault import INDEX_DIR
+from episteme.core.perms import make_private_dir, restrict_db
+from episteme.core.secrets import redact_secrets
+from episteme.core.vault import INDEX_DIR
 
 SCHEMA_VERSION = 2
 RETENTION_DAYS = 180
@@ -34,7 +34,7 @@ _SCHEMA = """
 create table calls (
     id integer primary key,
     at text, pid integer, session text, tool text, hook_event text, project text,
-    args text, paths text, chars integer, ms integer, ok integer, client text
+    args text, paths text, chars integer, ms integer, ok integer, client text, server text
 );
 create index calls_at on calls (at);
 create index calls_tool on calls (tool);
@@ -158,31 +158,62 @@ def _text(value: Any) -> str | None:
     return _clip(value)
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
-    """Bring ``calls`` to ``SCHEMA_VERSION``: v1 gains ``client`` in place, older is rebuilt."""
-    version = conn.execute("pragma user_version").fetchone()[0]
-    if version >= SCHEMA_VERSION:
+def _has_server_column(conn: sqlite3.Connection) -> bool:
+    return any(row[1] == "server" for row in conn.execute("pragma table_info(calls)"))
+
+
+def _add_server_column(conn: sqlite3.Connection) -> None:
+    """Add ``server`` to ``calls`` of a v2 log. ``user_version`` stays 2 so that v0.42, which
+    inserts by column name, keeps working on the same file; the column is found by
+    ``table_info``. Another process may add it first."""
+    if _has_server_column(conn):
         return
-    # One transaction: a crash never leaves the new column without its user_version.
-    conn.execute("begin immediate")
     try:
-        if version == 1:
-            conn.execute("alter table calls add column client text")
-        else:
-            conn.execute("drop table if exists calls")
-            for statement in filter(str.strip, _SCHEMA.split(";")):
-                conn.execute(statement)
-        conn.execute(f"pragma user_version = {SCHEMA_VERSION}")
-        conn.execute("commit")
-    except Exception:
-        conn.execute("rollback")
-        raise
+        conn.execute("alter table calls add column server text")
+    except sqlite3.OperationalError:
+        if not _has_server_column(conn):
+            raise
+
+
+def _schema_version(conn: sqlite3.Connection) -> int:
+    return conn.execute("pragma user_version").fetchone()[0]
+
+
+def _upgrade(conn: sqlite3.Connection, version: int) -> None:
+    """Bring ``calls`` from ``version`` to ``SCHEMA_VERSION``: v1 gains ``client`` in place,
+    older is rebuilt."""
+    if version == 1:
+        conn.execute("alter table calls add column client text")
+    else:
+        conn.execute("drop table if exists calls")
+        for statement in filter(str.strip, _SCHEMA.split(";")):
+            conn.execute(statement)
+    conn.execute(f"pragma user_version = {SCHEMA_VERSION}")
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Bring ``calls`` to ``SCHEMA_VERSION`` and add ``server``."""
+    if _schema_version(conn) < SCHEMA_VERSION:
+        # One transaction: a crash never leaves the new column without its user_version. The
+        # version is read again under the lock: another process may have just created or
+        # migrated the log, and rebuilding it then would drop that process's first rows.
+        conn.execute("begin immediate")
+        try:
+            version = _schema_version(conn)
+            if version < SCHEMA_VERSION:
+                _upgrade(conn, version)
+            conn.execute("commit")
+        except Exception:
+            conn.execute("rollback")
+            raise
+    _add_server_column(conn)
 
 
 class Activity:
     """Best-effort call log; ``record`` never raises."""
 
-    def __init__(self, vault_root: Path) -> None:
+    def __init__(self, vault_root: Path, server: str = "memory") -> None:
+        self.server = server
         self.db_path = Path(vault_root) / INDEX_DIR / "activity.db"
         self._conn: sqlite3.Connection | None = None
         self._pruned = False
@@ -232,7 +263,7 @@ class Activity:
             text = text or ""
             conn.execute(
                 "insert into calls (at, pid, session, tool, hook_event, project, args,"
-                " paths, chars, ms, ok, client) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+                " paths, chars, ms, ok, client, server) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     now.isoformat(timespec="seconds"),
                     os.getpid(),
@@ -246,6 +277,7 @@ class Activity:
                     int(ms),
                     1 if ok else 0,
                     _text(client),
+                    self.server,
                 ),
             )
         except Exception:  # nosec B110

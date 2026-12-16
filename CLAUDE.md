@@ -31,7 +31,7 @@ Python: el paquete pide `>=3.14` (`requires-python`, ruff `py314`); aquí y en e
 ## Invariantes
 
 - **Alcance cerrado.** El agente llega al vault solo por tools MCP o por los subcomandos administrativos de la CLI (`episteme config`, `episteme memory recall`, `episteme docs remove`), siempre con aprobación: van con `Bash(episteme <sub> *)` en `ask`, nunca en `allow` ni con `Bash(episteme *)`, y se documentan en una skill bajo demanda. Nunca toca el vault directo (ni Bash, ni Read/Edit/Write sobre `~/.episteme`); `scripts/` es de la persona, en local. Fuera de `memory/`, los tools escriben solo en zonas con tool propio (`docs`, `sesiones` con `session`, `planes` con `plan`), y `recall`, que solo escribe `[recall] groups` de `episteme.toml`. No hay mover, renombrar, borrar, sync, web, HTTP ni embeddings; única excepción: `docs(action="remove")` mueve una suite entera a `.index/trash/` y quita su zona de `episteme.toml`. (Hoy `recall` y `docs(action="remove")` son tools MCP; por P9 pasan a la CLI: `episteme memory recall list|add|remove` y `episteme docs remove <suite> [--yes]`.) Nada de tools, parámetros u opciones sin pedido.
-- **Paquetes.** `memory/`, `index/`, `docs/`, `session/` y `plans/` reexportan en `__init__.py`: `from episteme import memory`, no el módulo interno.
+- **Paquetes.** `memory/`, `docs/`, `session/`, `plans/` y `core/index/` reexportan en `__init__.py`: `from episteme import memory`, no el módulo interno. El núcleo común está en `episteme.core` (`from episteme.core import vault`; `docs/` y `messages/` no importan `memory`, `prompting` ni `session`).
 - **SDK de MCP 2.x** (`mcp>=2.3,<3`). La clase es `MCPServer`; `instructions=` siempre por keyword (por posición acaba en `title`). Los tipos de `mcp.types` son pydantic en snake_case (`input_schema`, `structured_content`, `is_error`); el camelCase solo sale con `model_dump(by_alias=True)`. Si algo no cuadra, manda el código del SDK en `.venv`.
 - **Tests.** `tests/fixtures/vault/` no se modifica: los tests lo copian a `tmp_path`. Los de integración arrancan el servidor por stdio (`stdio_client`, `ClientSession`).
 - **Multiplataforma.**
@@ -67,7 +67,7 @@ Python: el paquete pide `>=3.14` (`requires-python`, ruff `py314`); aquí y en e
 
 | Qué | Dónde |
 |---|---|
-| Invariantes por módulo (se cargan al tocar sus archivos) | `.claude/rules/`: `hookmode`, `maintenance`, `memory`, `plugin`, `readme`, `tools`, `vault` |
+| Invariantes por módulo (se cargan al tocar sus archivos) | `.claude/rules/`: `hookmode`, `maintenance`, `memory`, `plugin`, `readme`, `tools`, `vault` (`hookmode`, `maintenance`, `tools` y `vault` también se cargan con archivos de `src/episteme/core/`) |
 | CI, cobertura, Dependabot, Imgbot, CodeScene, scripts de medición, release | [`docs/desarrollo.md`](docs/desarrollo.md) |
 | Plugins e instalación | [`docs/instalacion.md`](docs/instalacion.md) |
 | Por qué se decidió cada cosa | memorias de episteme (`search` con `project="episteme"`) |

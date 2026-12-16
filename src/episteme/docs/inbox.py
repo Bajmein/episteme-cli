@@ -7,13 +7,13 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from episteme.core.errors import NOT_FOUND, OUTSIDE_VAULT, EpistemeError, invalid
+from episteme.core.index import NOTE_MAX_BYTES
+from episteme.core.vault import INDEX_DIR
 from episteme.docs.hashing import HASH_LEN, body_hash
-from episteme.errors import NOT_FOUND, OUTSIDE_VAULT, EpistemeError, invalid
-from episteme.index import NOTE_MAX_BYTES
-from episteme.vault import INDEX_DIR
 
 if TYPE_CHECKING:
-    from episteme.vault import Vault, Zone
+    from episteme.core.vault import Vault, Zone
 
 INBOX_DIR = f"{INDEX_DIR}/docs-inbox"
 _HASH = re.compile(rf"[0-9a-f]{{{HASH_LEN}}}")

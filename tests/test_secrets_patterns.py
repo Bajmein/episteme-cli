@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import mcp_client
 
-from episteme.memory import REDACTED, find_secrets, redact_secrets
+from episteme.core.secrets import REDACTED, find_secrets, redact_secrets
 
 A20 = "aB3dE5fG7hJ9kL1mN3pQ"
 HEX32 = "0123456789abcdef" * 2

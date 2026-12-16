@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import mcp_client
 
-from episteme.engine import Engine
+from episteme.core.engine import Engine
 from episteme.session import store
 from episteme.session.actions import extraction_order
 from episteme.session.capture import valid_transcript

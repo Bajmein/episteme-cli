@@ -7,12 +7,14 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from episteme.errors import NOT_FOUND, READ_ONLY_ZONE, EpistemeError, invalid
-from episteme.index import as_int
-from episteme.markdown import (
+from episteme.core.errors import NOT_FOUND, READ_ONLY_ZONE, EpistemeError, invalid
+from episteme.core.index import as_int
+from episteme.core.markdown import (
     find_section,
     parse,
 )
+from episteme.core.secrets import _reject_secrets, has_new_secrets
+from episteme.core.vault import MEMORY, TOOL_MODES
 from episteme.memory.schema import (
     ACTIONS,
     FOLDERS,
@@ -25,11 +27,9 @@ from episteme.memory.schema import (
     validate,
     wikilink,
 )
-from episteme.memory.secrets import _reject_secrets, has_new_secrets
-from episteme.vault import MEMORY, TOOL_MODES
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 
 REVISE_ATTEMPTS = 3  # re-reads of a note that another process keeps writing

@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from episteme.index import Index, locate, query_terms
-from episteme.index.schema import fts_schema
-from episteme.vault import Vault
+from episteme.core.index import Index, locate, query_terms
+from episteme.core.index.schema import fts_schema
+from episteme.core.vault import Vault
 
 
 def _index(vault: Path) -> Index:

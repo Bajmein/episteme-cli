@@ -9,8 +9,8 @@ import sys
 
 import pytest
 
-from episteme import hookmode
-from episteme.errors import EpistemeError
+from episteme.core import hookmode
+from episteme.core.errors import EpistemeError
 from episteme.memory import file_matches, project_relative
 
 

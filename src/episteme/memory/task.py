@@ -5,21 +5,21 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Any
 
-from episteme.errors import invalid
-from episteme.hookmode import clean_line
-from episteme.index import is_past
-from episteme.markdown import (
+from episteme.core.errors import invalid
+from episteme.core.hookmode import clean_line
+from episteme.core.index import is_past
+from episteme.core.markdown import (
     body_without_title,
     clip,
     fold,
 )
+from episteme.core.vault import MEMORY, PLAN, SESSION, today
 from episteme.memory.files import _files_of
 from episteme.memory.schema import MIN_CONTEXT_SCORE, STOPWORDS_EN
 from episteme.memory.scoring import recency, row_tag
-from episteme.vault import MEMORY, PLAN, SESSION, today
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 MIN_RELEVANCE = 0.25  # task context: a memory's score relative to the best hit
 LINKED_MAX = 3  # task context: memories listed under "Memorias enlazadas:"
@@ -72,7 +72,7 @@ def _relevance(score: float, best: float) -> float:
 
 def _matched(engine: Engine, path: str, terms: list[list[str]]) -> int:
     """How many distinct ``terms`` occur in the title or text of ``path`` (at least 1)."""
-    from episteme.index import _term_regex
+    from episteme.core.index import _term_regex
 
     row = engine.index.note(path)
     text = ""
@@ -86,7 +86,7 @@ def _matched(engine: Engine, path: str, terms: list[list[str]]) -> int:
 
 def _query_terms(task: str) -> tuple[str, list[list[str]]]:
     """The search query for ``task`` (English stopwords dropped) and its terms."""
-    from episteme.index import query_terms
+    from episteme.core.index import query_terms
 
     kept = [w for w in task.split() if fold(w).strip(".,;:!?()[]\"'") not in STOPWORDS_EN]
     query = " ".join(kept) if kept else task

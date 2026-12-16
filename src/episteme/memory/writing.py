@@ -7,9 +7,9 @@ import difflib
 import re
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from episteme.errors import EpistemeError, invalid
-from episteme.index import STOPWORDS_ES
-from episteme.markdown import (
+from episteme.core.errors import EpistemeError, invalid
+from episteme.core.index import STOPWORDS_ES
+from episteme.core.markdown import (
     WIKILINK_RE,
     body_without_title,
     compose,
@@ -17,6 +17,8 @@ from episteme.markdown import (
     normalize_tag,
     parse_wikilink,
 )
+from episteme.core.secrets import _reject_secrets
+from episteme.core.vault import MEMORY, today
 from episteme.memory.files import _as_list, _files_of
 from episteme.memory.revising import _reject_tool_zone
 from episteme.memory.schema import (
@@ -40,12 +42,10 @@ from episteme.memory.schema import (
     validate,
     wikilink,
 )
-from episteme.memory.secrets import _reject_secrets
 from episteme.memory.templates import template_hint
-from episteme.vault import MEMORY, today
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 BODY_MAX_CHARS = 100_000
 SLUG_WORDS = 5

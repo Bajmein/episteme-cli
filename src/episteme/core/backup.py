@@ -13,8 +13,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from episteme.perms import make_private_dir
-from episteme.vault import CONFIG_FILE, DOCS, READ_ONLY, Vault
+from episteme.core.perms import make_private_dir
+from episteme.core.vault import CONFIG_FILE, DOCS, READ_ONLY, Vault
 
 PREFIX = "episteme-"
 SUFFIX = ".tar.gz"

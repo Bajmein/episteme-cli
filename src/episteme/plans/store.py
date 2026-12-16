@@ -14,18 +14,18 @@ import hashlib
 import re
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from episteme import hookmode
-from episteme.engine import reject_shown_cut, shown_content
-from episteme.errors import NOT_FOUND, EpistemeError, invalid
-from episteme.markdown import clip_with_mark, compose, parse
-from episteme.memory import redact_secrets
+from episteme.core import hookmode
+from episteme.core.engine import reject_shown_cut, shown_content
+from episteme.core.errors import NOT_FOUND, EpistemeError, invalid
+from episteme.core.markdown import clip_with_mark, compose, parse
+from episteme.core.names import NOT_RESERVED, WINDOWS_NAMES_HINT
+from episteme.core.secrets import redact_secrets
+from episteme.core.vault import PLAN, SESSION, today
+from episteme.core.worktree import normalized_dir, resolve_project_dir, same_worktree
 from episteme.memory.schema import _PROJECT_NAME
-from episteme.names import NOT_RESERVED, WINDOWS_NAMES_HINT
-from episteme.vault import PLAN, SESSION, today
-from episteme.worktree import normalized_dir, resolve_project_dir, same_worktree
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 PLAN_TYPE = "plan"
 PLAN_TAG = "sesion/plan"

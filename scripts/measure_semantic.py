@@ -38,11 +38,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from episteme.errors import INVALID_ARGUMENT, NOT_FOUND, EpistemeError
-from episteme.index import STOPWORDS_ES
-from episteme.markdown import frontmatter_tags, parse, tokens
+from episteme.core.errors import INVALID_ARGUMENT, NOT_FOUND, EpistemeError
+from episteme.core.index import STOPWORDS_ES
+from episteme.core.markdown import frontmatter_tags, parse, tokens
+from episteme.core.vault import INDEX_DIR, MEMORY, Vault
 from episteme.memory import dedup_tokens, shared_reason, similarity
-from episteme.vault import INDEX_DIR, MEMORY, Vault
 
 if TYPE_CHECKING:
     from collections.abc import Callable

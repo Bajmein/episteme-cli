@@ -9,13 +9,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from episteme import untrusted
-from episteme.markdown import body_without_title
+from episteme.core import untrusted
+from episteme.core.markdown import body_without_title
 from episteme.memory import TEMPLATES
 from episteme.session import store
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 BLOCK_OPEN = "<estado-sesion>"
 BLOCK_CLOSE = "</estado-sesion>"

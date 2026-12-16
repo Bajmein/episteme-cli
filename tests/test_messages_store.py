@@ -10,7 +10,8 @@ from typing import Any
 
 import pytest
 
-from episteme.errors import INVALID_ARGUMENT, NOT_FOUND, EpistemeError
+from episteme.core.errors import INVALID_ARGUMENT, NOT_FOUND, EpistemeError
+from episteme.core.vault import Messages
 from episteme.messages import (
     MAX_BODY,
     MAX_REMINDERS,
@@ -20,7 +21,6 @@ from episteme.messages import (
     Store,
     parse_address,
 )
-from episteme.vault import Messages
 
 
 def _store(tmp_path: Path, **config: object) -> Store:

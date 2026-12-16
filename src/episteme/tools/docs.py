@@ -8,9 +8,9 @@ from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
 from episteme import docs as docs_pkg
-from episteme.engine import Engine
-from episteme.errors import invalid
-from episteme.tools.args import dump
+from episteme.core.args import dump
+from episteme.core.engine import Engine
+from episteme.core.errors import invalid
 
 STATUS = "status"
 WRITE = "write"

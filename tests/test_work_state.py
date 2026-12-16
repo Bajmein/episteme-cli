@@ -182,7 +182,7 @@ def _hook_module() -> dict:
 
 
 def test_work_state_clean_line_matches_the_servers() -> None:
-    from episteme.hookmode import clean_line
+    from episteme.core.hookmode import clean_line
 
     clean = _hook_module()["clean_line"]
     for text in [

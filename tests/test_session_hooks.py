@@ -13,7 +13,7 @@ import yaml
 from conftest import TODAY, mcp_client
 
 from episteme import session as sessions
-from episteme.engine import Engine
+from episteme.core.engine import Engine
 from episteme.session import store
 from episteme.session.capture import state_block
 

@@ -9,8 +9,8 @@ import re
 import unicodedata
 from typing import Any
 
-from episteme.errors import invalid
-from episteme.markdown import clip_at_newline
+from episteme.core.errors import invalid
+from episteme.core.markdown import clip_at_newline
 
 CONTEXT_EVENTS = ("UserPromptSubmit", "SessionStart", "PreToolUse", "PostToolUse", "PostToolBatch")
 SILENT_EVENTS = ("PreCompact", "PostCompact", "SessionEnd", "Stop")

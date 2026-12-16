@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
-from episteme.index.text import _fts_term, _like_prefix, normalize_tag, query_terms
-from episteme.vault import MEMORY, PLAN, SESSION
+from episteme.core.index.text import _fts_term, _like_prefix, normalize_tag, query_terms
+from episteme.core.vault import MEMORY, PLAN, SESSION
 
 type Filter = tuple[str, list[Any]]
 

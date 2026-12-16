@@ -6,8 +6,8 @@ import datetime as dt
 import math
 from typing import TYPE_CHECKING, Any
 
-from episteme.hookmode import clean_line
-from episteme.markdown import memory_description
+from episteme.core.hookmode import clean_line
+from episteme.core.markdown import memory_description
 
 if TYPE_CHECKING:
     pass

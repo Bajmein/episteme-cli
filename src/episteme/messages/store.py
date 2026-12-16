@@ -28,11 +28,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from episteme.errors import NOT_FOUND, EpistemeError, invalid
-from episteme.index import Index
-from episteme.memory.secrets import find_secrets
-from episteme.perms import make_private_dir, restrict_db
-from episteme.vault import INDEX_DIR, Messages
+from episteme.core.errors import NOT_FOUND, EpistemeError, invalid
+from episteme.core.index import Index
+from episteme.core.perms import make_private_dir, restrict_db
+from episteme.core.secrets import find_secrets
+from episteme.core.vault import INDEX_DIR, Messages
 
 RETENTION_DAYS = 90
 CONNECT_TIMEOUT_S = 5.0

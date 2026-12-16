@@ -10,8 +10,8 @@ from pathlib import Path, PurePosixPath
 import pytest
 from test_startup import _start
 
-from episteme.errors import EpistemeError, StartupError
-from episteme.vault import (
+from episteme.core.errors import EpistemeError, StartupError
+from episteme.core.vault import (
     MEMORY,
     PLAN,
     READ_ONLY,

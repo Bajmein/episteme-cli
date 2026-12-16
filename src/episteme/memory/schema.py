@@ -8,21 +8,21 @@ import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from episteme.errors import INVALID_SCHEMA, NOT_FOUND, EpistemeError, invalid
-from episteme.index import NOTE_MAX_BYTES, STOPWORDS_ES, as_date
-from episteme.markdown import (
+from episteme.core.errors import INVALID_SCHEMA, NOT_FOUND, EpistemeError, invalid
+from episteme.core.index import NOTE_MAX_BYTES, STOPWORDS_ES, as_date
+from episteme.core.markdown import (
     dump_frontmatter,
     load_frontmatter,
     normalize_tag,
     split_frontmatter,
     tokens,
 )
-from episteme.memory.secrets import _strings_in
-from episteme.names import NOT_RESERVED, WINDOWS_NAMES_HINT
-from episteme.vault import MEMORY
+from episteme.core.names import NOT_RESERVED, WINDOWS_NAMES_HINT
+from episteme.core.secrets import _strings_in
+from episteme.core.vault import MEMORY
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 
 FOLDERS = {

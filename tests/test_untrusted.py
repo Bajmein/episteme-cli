@@ -10,8 +10,8 @@ import yaml
 from conftest import mcp_client
 from test_tools_messages import AGY_META, _enable, peer
 
-from episteme import untrusted
-from episteme.memory import REDACTED
+from episteme.core import untrusted
+from episteme.core.secrets import REDACTED
 
 pytestmark = pytest.mark.anyio
 

@@ -11,11 +11,11 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from episteme.errors import NOT_FOUND, EpistemeError, invalid
-from episteme.filters import SearchFilters
-from episteme.index import NOTE_MAX_BYTES, Index, jsonable, normalize_tag, query_terms, to_json
-from episteme.links import reachable
-from episteme.markdown import (
+from episteme.core.errors import NOT_FOUND, EpistemeError, invalid
+from episteme.core.filters import SearchFilters
+from episteme.core.index import NOTE_MAX_BYTES, Index, jsonable, normalize_tag, query_terms, to_json
+from episteme.core.links import reachable
+from episteme.core.markdown import (
     ParsedNote,
     clip,
     clip_at_newline,
@@ -24,8 +24,8 @@ from episteme.markdown import (
     parse,
     section_end,
 )
-from episteme.memory.secrets import find_secrets
-from episteme.vault import Vault, is_ignored
+from episteme.core.secrets import find_secrets
+from episteme.core.vault import Vault, is_ignored
 
 READ_CAP = 20_000
 SHOWN_CUT_MARK = "\n\n[episteme: cut here. Read the note with read to see the rest.]"

@@ -5,17 +5,17 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from episteme.errors import EpistemeError
-from episteme.hookmode import clean_line
-from episteme.index import is_past
+from episteme.core.errors import EpistemeError
+from episteme.core.hookmode import clean_line
+from episteme.core.index import is_past
+from episteme.core.vault import today
 from episteme.memory.schema import UPCOMING_DAYS, NoteFile
 from episteme.memory.scoring import _neg_date, entry_line, welcome_score
-from episteme.vault import today
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 RANKED_MAX = 8  # welcome: most entries in "Memorias"
 

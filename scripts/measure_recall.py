@@ -19,10 +19,10 @@ from collections import defaultdict
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from episteme.errors import INVALID_ARGUMENT, EpistemeError
-from episteme.index import STOPWORDS_ES
-from episteme.markdown import fold, parse, tokens
-from episteme.vault import MEMORY, Vault
+from episteme.core.errors import INVALID_ARGUMENT, EpistemeError
+from episteme.core.index import STOPWORDS_ES
+from episteme.core.markdown import fold, parse, tokens
+from episteme.core.vault import MEMORY, Vault
 
 if TYPE_CHECKING:
     from snowballstemmer.basestemmer import BaseStemmer

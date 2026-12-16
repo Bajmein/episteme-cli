@@ -7,11 +7,11 @@ from typing import Annotated, Any
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from episteme.engine import Engine
-from episteme.errors import invalid
+from episteme.core.args import dump
+from episteme.core.engine import Engine
+from episteme.core.errors import invalid
+from episteme.core.vault import Recall
 from episteme.memory.schema import _PROJECT_NAME
-from episteme.tools.args import dump
-from episteme.vault import Recall
 
 LIST = "list"
 ADD = "add"

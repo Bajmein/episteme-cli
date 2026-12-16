@@ -7,14 +7,14 @@ import shutil
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
+from episteme.core.errors import invalid
+from episteme.core.perms import make_private_dir
+from episteme.core.vault import INDEX_DIR, Vault, Zone, today
 from episteme.docs.inbox import inbox_dir
 from episteme.docs.status import find_zone, manifest_path, suite_notes
-from episteme.errors import invalid
-from episteme.perms import make_private_dir
-from episteme.vault import INDEX_DIR, Vault, Zone, today
 
 if TYPE_CHECKING:
-    from episteme.engine import Engine
+    from episteme.core.engine import Engine
 
 TRASH_DIR = f"{INDEX_DIR}/trash"
 

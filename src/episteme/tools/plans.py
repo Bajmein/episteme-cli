@@ -7,10 +7,11 @@ from typing import Annotated, Any, NamedTuple
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from episteme import hookmode, plans, untrusted
-from episteme.engine import Engine
-from episteme.errors import invalid
-from episteme.tools.args import HookEvent, ProjectArg, dump
+from episteme import plans
+from episteme.core import hookmode, untrusted
+from episteme.core.args import HookEvent, ProjectArg, dump
+from episteme.core.engine import Engine
+from episteme.core.errors import invalid
 
 ACTIONS = ("save", "show", "archive", "restore")
 QUIET_EVENT = "PreToolUse"  # save from the ExitPlanMode hook: always "", never blocks

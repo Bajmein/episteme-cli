@@ -9,6 +9,9 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 - Nueva CLI de Typer: `episteme --help`, `episteme serve memory [--vault] [--project]` y `episteme --version` (`-V`, sin cargar typer, rich ni mcp).
 - `episteme hook`, un no-op interno que lee stdin e imprime `{}` sin importar typer, rich ni mcp; se llena en un cambio posterior.
 
+- `episteme serve memory` es ya un servidor propio: solo registra los tools de memoria, sesión y planes (sin `docs`, `messages` ni `recall`), con sus instrucciones (`episteme-memory:extractor`, `/episteme-memory:sesion`) y su índice `.index/memory.db`, que no indexa las zonas `docs` (`context(mode="task")` ya no trae notas de docs). Un enlace roto a una ruta de zona docs no se reporta en `review`. `.index/index.db` sigue siendo el del servidor `episteme [--vault]`, que no cambia.
+- `recall` sale del MCP de `serve memory`: responde `not_found` y apunta a `episteme memory recall list|add|remove` (la CLI llega en un cambio posterior).
+
 ### Cambiado
 
 - El paquete pasa a llamarse `episteme-cli` (antes `episteme-memory`) y sus enlaces apuntan a `Bajmein/episteme-cli`. `episteme [--vault] [--project]` y `python -m episteme --vault …` siguen arrancando el servidor, sin subcomando, para las instalaciones y hooks actuales.

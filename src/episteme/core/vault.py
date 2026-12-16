@@ -636,6 +636,27 @@ class Vault:
                     best = zone
         return best
 
+    def zones_of(self, rel: str, *, follow: bool = True) -> list[Zone | None]:
+        """The zone (``None``: no zone, so read-only) of ``rel`` as a tool may spell it (``./a``,
+        ``a//b``, ``a\\b``) and, when it resolves elsewhere through a symlink, of its real path.
+
+        A path ``_relative_parts`` refuses (absolute, ``..``) has no zones: ``[]``, and the disk
+        is not touched. ``follow=False`` only resolves a note that is itself a symlink.
+        """
+        try:
+            lexical = _relative_parts(rel)[1].as_posix()
+        except EpistemeError:
+            return []
+        paths = [lexical]
+        try:
+            if follow or os.path.islink(self.root / lexical):
+                real = self.rel(self.resolve(lexical))
+                if real != lexical:
+                    paths.append(real)
+        except (EpistemeError, ValueError, OSError):
+            pass
+        return [self.zone_for(p) for p in paths]
+
     def mode_for(self, rel: str) -> str:
         zone = self.zone_for(rel)
         return zone.mode if zone else READ_ONLY

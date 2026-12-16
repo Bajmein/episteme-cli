@@ -27,7 +27,7 @@ def serve_memory(
     ] = None,
 ) -> None:
     """Serve the memory vault as an MCP server."""
-    serve_stdio(vault, project)
+    serve_stdio(vault, project, "memory")
 
 
 __all__ = ["serve_app"]

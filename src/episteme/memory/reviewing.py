@@ -110,8 +110,8 @@ class _Scope:
 
 def _checked_zone(engine: Engine, zone: str | None) -> str | None:
     zone = zone.strip().strip("/") if zone else None
-    if zone and zone not in {z.path for z in engine.vault.config.zones}:
-        known = ", ".join(sorted(z.path for z in engine.vault.config.zones))
+    if zone and zone not in engine.served_zones():
+        known = ", ".join(engine.served_zones())
         raise invalid(f'unknown zone "{zone}". Use one of: {known}.')
     return zone
 
@@ -300,8 +300,13 @@ def _find_broken_links(engine: Engine, scope: _Scope) -> list[dict[str, Any]]:
         for r in engine.index.conn.execute(
             "select * from links where dst_path is null or heading_missing = 1 order by src, line"
         )
-        if scope.in_scope(r["src"])
+        if scope.in_scope(r["src"]) and not _links_to_unserved(engine, r)
     ]
+
+
+def _links_to_unserved(engine: Engine, row: Any) -> bool:
+    """A link to a path in a zone this server does not index (docs on ``memory``) is not broken."""
+    return row["dst_path"] is None and engine.unserved_zone(row["dst_raw"] or "") is not None
 
 
 def _frontmatter_error(r: Any, props: dict[str, dict[str, Any]]) -> str | None:

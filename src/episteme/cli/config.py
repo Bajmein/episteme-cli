@@ -99,38 +99,39 @@ def _global_set(vault: Path, change: Change) -> None:
 
 
 def _project_root(vault: Path, create: bool) -> Path:
-    from episteme.core.project_config import default_project_root, find_project_root
-
-    root = find_project_root(Path.cwd(), vault)
-    if root is not None:
-        return root
-    if create:
-        return default_project_root(Path.cwd())
-    fail("no .episteme/config.toml here or above. Set a key with --local to create it.")
-
-
-def _confirm_trust(vault: Path, root: Path, state: str, assume_yes: bool) -> None:
-    """Ask before applying a ``.episteme/`` this machine did not write; record the answer.
-
-    What is trusted is the hash of the very bytes that were validated and shown.
-    """
     from episteme.core.project_config import (
         ProjectConfigError,
-        config_path,
-        parse_project_config,
-        read_project_bytes,
-        record_trust,
+        check_outside_vault,
+        default_project_root,
+        find_project_root,
     )
 
+    root = find_project_root(Path.cwd(), vault)
+    if root is None and create:
+        root = default_project_root(Path.cwd())
+    if root is None:
+        fail("no .episteme/config.toml here or above. Set a key with --local to create it.")
     try:
-        data = read_project_bytes(root)
-        config = None if data is None else parse_project_config(root, data)
+        check_outside_vault(vault, root)
     except ProjectConfigError as exc:
-        fail(str(exc))
+        fail(f"{exc} Nothing was written.")
+    return root
+
+
+def _confirm_trust(vault: Path, root: Path, judged: tuple[str, bytes | None], yes: bool) -> None:
+    """Ask before applying a ``.episteme/`` this machine did not write; record the answer.
+
+    ``judged`` is the trust and the bytes the caller read once: those bytes are what is
+    validated, shown and trusted.
+    """
+    from episteme.core.project_config import config_path, parse_project_config, record_trust
+
+    state, data = judged
+    config = None if data is None else parse_project_config(root, data)
     typer.echo(f"{config_path(root)} is {state} on this machine.", err=True)
     if config is not None:
         typer.echo(f"It sets {config.summary()}", err=True)
-    if not assume_yes:
+    if not yes:
         if not _common.interactive():
             fail("not applied: it is not trusted and there is no terminal to confirm. "
                  "Review it, then rerun in a terminal (or with --yes).")
@@ -139,14 +140,18 @@ def _confirm_trust(vault: Path, root: Path, state: str, assume_yes: bool) -> Non
     record_trust(vault, root, data)
 
 
-def _local_root(vault: Path, create: bool, assume_yes: bool) -> Path:
-    from episteme.core.project_config import Trust, trust_state
+def _local_root(vault: Path, create: bool, assume_yes: bool) -> tuple[Path, bytes | None]:
+    """The project folder and the bytes of its config, read once and trusted or confirmed."""
+    from episteme.core.project_config import ProjectConfigError, Trust, read_trusted
 
     root = _project_root(vault, create)
-    state = trust_state(vault, root)
-    if state in (Trust.UNKNOWN, Trust.CHANGED):
-        _confirm_trust(vault, root, state, assume_yes)
-    return root
+    try:
+        state, data = read_trusted(vault, root)
+        if state in (Trust.UNKNOWN, Trust.CHANGED):
+            _confirm_trust(vault, root, (state, data), assume_yes)
+    except ProjectConfigError as exc:
+        fail(str(exc))
+    return root, data
 
 
 def _parse_key(key: str) -> tuple[str, ...]:
@@ -161,15 +166,15 @@ def _parse_key(key: str) -> tuple[str, ...]:
 @config_app.command("get")
 def config_get(key: KeyArg, local: LocalOption = False, vault: VaultOption = None) -> None:
     """Print a setting (a table prints whole). Exit 1 when it is not set."""
-    from episteme.core.project_config import ProjectConfigError, load_project_config
+    from episteme.core.project_config import ProjectConfigError, parse_project_config
 
     root, path = existing_vault(vault), _parse_key(key)
     if not local:
         typer.echo(_render(_global_get(root, path)))
         return
-    project = _local_root(root, create=False, assume_yes=False)
+    project, data = _local_root(root, create=False, assume_yes=False)
     try:
-        config = load_project_config(project)
+        config = None if data is None else parse_project_config(project, data)
     except ProjectConfigError as exc:
         fail(str(exc))
     node: object = config.as_dict() if config else {}
@@ -202,7 +207,7 @@ def _change(key: str, raw: str, opts: _Options) -> None:
         _global_set(root, change)
     else:
         try:
-            project = _local_root(root, create=True, assume_yes=opts.yes)
+            project, _ = _local_root(root, create=True, assume_yes=opts.yes)
             write_project_setting(root, project, change)
         except ProjectConfigError as exc:
             fail(f"{exc} Nothing was written.")

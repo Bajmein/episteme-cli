@@ -105,6 +105,16 @@ def inside_vault(path: Path, vault: Path) -> bool:
     return real == root or root in real.parents
 
 
+def check_outside_vault(vault: Path, root: Path) -> None:
+    """Raise unless ``root``'s ``.episteme/`` lies outside the vault."""
+    folder = config_path(root).parent
+    if inside_vault(folder, vault):
+        raise ProjectConfigError(
+            f"{folder} is the vault or inside it, not a project. "
+            "Run this from the project's folder."
+        )
+
+
 def find_project_root(start: Path, exclude_vault: Path | None = None) -> Path | None:
     """The nearest folder, from ``start`` up, whose ``.episteme/`` has a ``config.toml``."""
     start = start.resolve()
@@ -198,8 +208,13 @@ def validate_data(data: dict, component: str | None = None) -> tuple[str, ...]:
     return tuple(ignored)
 
 
+def _is_redirect(path: Path) -> bool:
+    """A symlink or, on Windows, an NTFS junction (``is_symlink`` is false for those)."""
+    return path.is_symlink() or path.is_junction()
+
+
 def _is_link(path: Path) -> bool:
-    return path.is_symlink() or path.parent.is_symlink()
+    return _is_redirect(path) or _is_redirect(path.parent)
 
 
 def read_project_bytes(root: Path) -> bytes | None:
@@ -209,9 +224,11 @@ def read_project_bytes(root: Path) -> bytes | None:
     never read whole.
     """
     path = config_path(root)
-    if not path.is_symlink() and not path.exists():
+    if _is_link(path):
+        raise ProjectConfigError(f"{path} must be a regular file, not a link.")
+    if not path.exists():
         return None
-    if _is_link(path) or not path.is_file():
+    if not path.is_file():
         raise ProjectConfigError(f"{path} must be a regular file, not a link.")
     with path.open("rb") as fh:
         data = fh.read(MAX_BYTES + 1)
@@ -284,13 +301,24 @@ def _state(vault: Path, root: Path, data: bytes | None) -> Trust:
     return Trust.TRUSTED if known == fingerprint(data) else Trust.CHANGED
 
 
+def read_trusted(vault: Path, root: Path) -> tuple[Trust, bytes | None]:
+    """One read of ``config.toml``: its trust and the very bytes that were judged.
+
+    A project folder that is the vault (or inside it) is never trusted. A link or an
+    oversized file raises ``ProjectConfigError``.
+    """
+    data = read_project_bytes(root)
+    if inside_vault(config_path(root).parent, vault):
+        return (Trust.ABSENT if data is None else Trust.UNKNOWN), data
+    return _state(vault, root, data), data
+
+
 def trust_state(vault: Path, root: Path) -> Trust:
     """Whether ``config.toml`` is trusted; a link or an oversized file never is."""
     try:
-        data = read_project_bytes(root)
+        return read_trusted(vault, root)[0]
     except ProjectConfigError:
         return Trust.UNKNOWN
-    return _state(vault, root, data)
 
 
 def record_trust(vault: Path, root: Path, data: bytes | None = None) -> None:
@@ -301,6 +329,7 @@ def record_trust(vault: Path, root: Path, data: bytes | None = None) -> None:
     """
     from episteme.core.perms import make_private_dir
 
+    check_outside_vault(vault, root)
     current = read_project_bytes(root)
     if data is None:
         data = current
@@ -384,11 +413,7 @@ def write_project_setting(vault: Path, root: Path, change: Change) -> None:
     """
     _check_settable(change.path)
     target = config_path(root)
-    if inside_vault(target.parent, vault):
-        raise ProjectConfigError(
-            f"{target.parent} is the vault or inside it, not a project. "
-            "Run this from the project's folder."
-        )
+    check_outside_vault(vault, root)
     data = read_project_bytes(root)
     if _state(vault, root, data) in (Trust.UNKNOWN, Trust.CHANGED):
         raise UntrustedProjectError(f"{target} is not trusted on this machine.")
@@ -397,7 +422,7 @@ def write_project_setting(vault: Path, root: Path, change: Change) -> None:
     text = tomlkit.dumps(doc)
     first = change.path[0]
     validate_data(tomllib.loads(text), first if first in COMPONENTS else None)
-    if target.parent.is_symlink():
+    if _is_redirect(target.parent):
         raise ProjectConfigError(f"{target.parent} must be a folder, not a link.")
     target.parent.mkdir(exist_ok=True)
     atomic_write(target, text)

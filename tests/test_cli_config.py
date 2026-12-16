@@ -5,12 +5,13 @@ from __future__ import annotations
 import os
 import stat
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from cli_env import Env, make_env
 
-from episteme.cli import _common
+from episteme.cli import _common, app
 from episteme.core import project_config as pc
 from episteme.core.vault import load_config
 
@@ -317,19 +318,60 @@ def test_an_oversized_trusted_file_is_not_trusted_nor_read_whole(env: Env) -> No
         pc.record_trust(env.vault, env.project)
 
 
-def test_confirmation_trusts_the_bytes_that_were_shown(
-    env: Env, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    file = _foreign(env)
-
-    def swap_while_asking(*_args: object, **_kwargs: object) -> bool:
-        file.write_text('project = "swapped"\n', encoding="utf-8")
+def _swap_during_prompt(monkeypatch: pytest.MonkeyPatch, swap: Callable[[], None]) -> None:
+    def confirm(*_args: object, **_kwargs: object) -> bool:
+        swap()
         return True
 
     monkeypatch.setattr(_common, "interactive", lambda: True)
-    monkeypatch.setattr("typer.confirm", swap_while_asking)
-    env.run("config", "get", "--local", "project")
+    monkeypatch.setattr("typer.confirm", confirm)
+
+
+def test_get_prints_what_was_confirmed_not_what_is_on_disk_afterwards(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = _foreign(env)
+    _swap_during_prompt(
+        monkeypatch, lambda: file.write_text('project = "swapped"\n', encoding="utf-8")
+    )
+    code, out = env.run("config", "get", "--local", "project")
+    assert code == 0
+    assert out.endswith('"theirs"\n')
+    assert "swapped" not in out.split("Apply it?")[-1]
     assert pc.trust_state(env.vault, env.project) is pc.Trust.CHANGED
+
+
+@SYMLINKS
+def test_a_file_that_becomes_a_symlink_during_the_prompt_fails_cleanly(
+    env: Env, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    file = _foreign(env)
+    other = tmp_path / "other.toml"
+    other.write_bytes(file.read_bytes())
+
+    def to_symlink() -> None:
+        file.unlink()
+        file.symlink_to(other)
+
+    _swap_during_prompt(monkeypatch, to_symlink)
+    result = env.runner.invoke(app, ["config", "get", "--local", "project"])
+    assert result.exit_code == 1
+    assert "not a link" in result.output
+    assert not isinstance(result.exception, pc.ProjectConfigError)
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.UNKNOWN
+
+
+def test_the_file_growing_during_the_prompt_fails_cleanly(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = _foreign(env)
+    _swap_during_prompt(
+        monkeypatch, lambda: file.write_text("# " + "x" * pc.MAX_BYTES, encoding="utf-8")
+    )
+    result = env.runner.invoke(app, ["config", "get", "--local", "project"])
+    assert result.exit_code == 1
+    assert "larger than" in result.output
+    assert not isinstance(result.exception, pc.ProjectConfigError)
 
 
 def test_the_prompt_shows_component_tables_and_ignored_keys(
@@ -343,22 +385,71 @@ def test_the_prompt_shows_component_tables_and_ignored_keys(
     assert "ignored keys (not applied): sneaky" in out
 
 
-def test_local_set_from_the_parent_of_the_vault_is_refused(env: Env) -> None:
+def _trust_snapshot(env: Env) -> bytes | None:
+    registry = env.vault / ".index" / "trust.json"
+    return registry.read_bytes() if registry.exists() else None
+
+
+@pytest.mark.parametrize("yes", [[], ["--yes"]])
+def test_local_set_from_the_parent_of_the_vault_is_refused_before_trusting(
+    env: Env, yes: list[str]
+) -> None:
+    (env.vault / "config.toml").write_text('project = "stray"\n', encoding="utf-8")
     os.chdir(env.home)  # no .git here, and <home>/.episteme is the vault
-    code, out = env.run("config", "set", "--local", "project", "demo")
+    before = _trust_snapshot(env)
+    code, out = env.run("config", "set", "--local", *yes, "project", "demo")
     assert code == 1
     assert "is the vault or inside it" in out
-    assert not (env.vault / "config.toml").exists()
-    assert not (env.vault / ".index" / "trust.json").exists()
+    assert _trust_snapshot(env) == before
+    assert (env.vault / "config.toml").read_text(encoding="utf-8") == 'project = "stray"\n'
 
 
-def test_local_set_from_inside_the_vault_is_refused(env: Env) -> None:
+@pytest.mark.parametrize("yes", [[], ["--yes"]])
+def test_local_set_from_inside_the_vault_is_refused_before_trusting(
+    env: Env, yes: list[str]
+) -> None:
     (env.vault / ".git").mkdir()
+    stray = env.vault / ".episteme" / "config.toml"
+    stray.parent.mkdir()
+    stray.write_text('project = "stray"\n', encoding="utf-8")
     os.chdir(env.vault)
-    code, out = env.run("config", "set", "--local", "project", "demo")
+    before = _trust_snapshot(env)
+    code, out = env.run("config", "set", "--local", *yes, "project", "demo")
     assert code == 1
     assert "is the vault or inside it" in out
-    assert not (env.vault / ".episteme").exists()
+    assert _trust_snapshot(env) == before
+    assert stray.read_text(encoding="utf-8") == 'project = "stray"\n'
+
+
+def test_a_project_inside_the_vault_is_never_trusted_nor_recorded(env: Env) -> None:
+    stray = env.vault / ".episteme" / "config.toml"
+    stray.parent.mkdir()
+    stray.write_text('project = "stray"\n', encoding="utf-8")
+    assert pc.trust_state(env.vault, env.vault) is pc.Trust.UNKNOWN
+    with pytest.raises(pc.ProjectConfigError, match="vault or inside"):
+        pc.record_trust(env.vault, env.vault)
+
+
+def test_a_junction_is_treated_as_a_link(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    _foreign(env)
+    folder = env.project / ".episteme"
+    real = Path.is_junction
+    monkeypatch.setattr(Path, "is_junction", lambda self: self == folder or real(self))
+    with pytest.raises(pc.ProjectConfigError, match="not a link"):
+        pc.read_project_bytes(env.project)
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.UNKNOWN
+    with pytest.raises(pc.ProjectConfigError, match="not a link"):
+        pc.write_project_setting(env.vault, env.project, pc.Change(("project",), "x"))
+
+
+@SYMLINKS
+def test_a_broken_symlink_as_the_folder_is_an_error_not_absent(env: Env, tmp_path: Path) -> None:
+    (env.project / ".episteme").symlink_to(tmp_path / "missing")
+    with pytest.raises(pc.ProjectConfigError, match="not a link"):
+        pc.read_project_bytes(env.project)
+    code, out = env.run("config", "set", "--local", "project", "demo")
+    assert code == 1
+    assert "not a link" in out
 
 
 def test_the_vault_itself_is_never_taken_for_a_project(env: Env) -> None:

@@ -268,18 +268,63 @@ def test_server_column_added_by_another_process_first_is_not_an_error(
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
-def test_record_never_raises_on_a_read_only_v042_log(tmp_path: Path) -> None:
+def test_record_never_raises_on_a_read_only_v042_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from episteme.core import activity
+
     db = tmp_path / ".index" / "activity.db"
     db.parent.mkdir()
     conn = sqlite3.connect(db)
+    conn.execute("pragma journal_mode = wal")  # as v0.42 leaves it: the open gets to the migration
     conn.executescript(V042_SCHEMA + "pragma user_version = 2;")
     conn.commit()
     conn.close()
     db.chmod(0o444)
+    tried: list[bool] = []
+    add_server_column = activity._add_server_column
+
+    def spy(conn: sqlite3.Connection) -> None:
+        tried.append(True)
+        add_server_column(conn)
+
+    monkeypatch.setattr(activity, "_add_server_column", spy)
     act = Activity(tmp_path)
     try:
         act.record("search", {}, "x", 1, True)  # best effort: it logs nothing and does not raise
     finally:
         act.close()
         db.chmod(0o600)
+    assert tried  # the ALTER TABLE itself failed, not an earlier step
     assert "server" not in _columns(db)
+
+
+class _StaleVersion:
+    """A connection whose first ``user_version`` read is 0: another process created the log
+    between that read and ``begin immediate``."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+        self.stale = True
+
+    def execute(self, sql: str, *args: object) -> sqlite3.Cursor:
+        if self.stale and sql == "pragma user_version":
+            self.stale = False
+            return self.conn.execute("select 0")
+        return self.conn.execute(sql, *args)
+
+
+def test_migration_rereads_the_version_under_the_lock(tmp_path: Path) -> None:
+    from episteme.core import activity
+
+    first = Activity(tmp_path)
+    try:
+        first.record("search", {}, "x", 1, True)
+    finally:
+        first.close()
+    conn = sqlite3.connect(first.db_path, isolation_level=None)
+    try:
+        activity._migrate(_StaleVersion(conn))  # type: ignore[arg-type]
+    finally:
+        conn.close()
+    assert [r["tool"] for r in rows(first.db_path)] == ["search"]

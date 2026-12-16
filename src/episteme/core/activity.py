@@ -175,27 +175,37 @@ def _add_server_column(conn: sqlite3.Connection) -> None:
             raise
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
-    """Bring ``calls`` to ``SCHEMA_VERSION`` and add ``server``: v1 gains ``client`` in place,
+def _schema_version(conn: sqlite3.Connection) -> int:
+    return conn.execute("pragma user_version").fetchone()[0]
+
+
+def _upgrade(conn: sqlite3.Connection, version: int) -> None:
+    """Bring ``calls`` from ``version`` to ``SCHEMA_VERSION``: v1 gains ``client`` in place,
     older is rebuilt."""
-    version = conn.execute("pragma user_version").fetchone()[0]
-    if version >= SCHEMA_VERSION:
-        _add_server_column(conn)
-        return
-    # One transaction: a crash never leaves the new column without its user_version.
-    conn.execute("begin immediate")
-    try:
-        if version == 1:
-            conn.execute("alter table calls add column client text")
-        else:
-            conn.execute("drop table if exists calls")
-            for statement in filter(str.strip, _SCHEMA.split(";")):
-                conn.execute(statement)
-        conn.execute(f"pragma user_version = {SCHEMA_VERSION}")
-        conn.execute("commit")
-    except Exception:
-        conn.execute("rollback")
-        raise
+    if version == 1:
+        conn.execute("alter table calls add column client text")
+    else:
+        conn.execute("drop table if exists calls")
+        for statement in filter(str.strip, _SCHEMA.split(";")):
+            conn.execute(statement)
+    conn.execute(f"pragma user_version = {SCHEMA_VERSION}")
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Bring ``calls`` to ``SCHEMA_VERSION`` and add ``server``."""
+    if _schema_version(conn) < SCHEMA_VERSION:
+        # One transaction: a crash never leaves the new column without its user_version. The
+        # version is read again under the lock: another process may have just created or
+        # migrated the log, and rebuilding it then would drop that process's first rows.
+        conn.execute("begin immediate")
+        try:
+            version = _schema_version(conn)
+            if version < SCHEMA_VERSION:
+                _upgrade(conn, version)
+            conn.execute("commit")
+        except Exception:
+            conn.execute("rollback")
+            raise
     _add_server_column(conn)
 
 

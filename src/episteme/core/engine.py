@@ -13,7 +13,17 @@ from typing import Any, NamedTuple
 
 from episteme.core.errors import NOT_FOUND, EpistemeError, invalid
 from episteme.core.filters import SearchFilters
-from episteme.core.index import NOTE_MAX_BYTES, Index, jsonable, normalize_tag, query_terms, to_json
+from episteme.core.index import (
+    ALL_ZONES,
+    DEFAULT_DB,
+    NO_DOCS,
+    NOTE_MAX_BYTES,
+    Index,
+    jsonable,
+    normalize_tag,
+    query_terms,
+    to_json,
+)
 from episteme.core.links import reachable
 from episteme.core.markdown import (
     ParsedNote,
@@ -25,7 +35,7 @@ from episteme.core.markdown import (
     section_end,
 )
 from episteme.core.secrets import find_secrets
-from episteme.core.vault import Vault, is_ignored
+from episteme.core.vault import DOCS, Vault, is_ignored
 
 READ_CAP = 20_000
 SHOWN_CUT_MARK = "\n\n[episteme: cut here. Read the note with read to see the rest.]"
@@ -48,16 +58,25 @@ NO_MATCH_HINT = (
 
 
 class Engine:
-    def __init__(self, root: Path, project: str | None = None) -> None:
+    def __init__(
+        self,
+        root: Path,
+        project: str | None = None,
+        *,
+        db_name: str = DEFAULT_DB,
+        zones: str = ALL_ZONES,
+    ) -> None:
         self.vault = Vault(root)
         self.project = project
+        self.db_name = db_name
+        self.zones = zones
         self._index: Index | None = None
         self._lock = threading.Lock()
 
     @property
     def index(self) -> Index:
         if self._index is None:
-            self._index = Index(self.vault)
+            self._index = Index(self.vault, self.db_name, self.zones)
         return self._index
 
     @contextmanager
@@ -87,10 +106,42 @@ class Engine:
             raise invalid("note is empty. Pass a path relative to the vault or a note name.")
         note = note.strip()
         self.check_path(note)
+        self._reject_unserved(note)
         rel = self._resolve_indexed(note)
         if is_ignored(rel):
             raise EpistemeError(NOT_FOUND, f'no note "{note}". Use search to find the path.')
         return rel
+
+    def served_zones(self) -> list[str]:
+        """The paths of the zones this engine's index holds, sorted."""
+        return sorted(
+            z.path for z in self.vault.config.zones if self._serves_mode(z.mode)
+        )
+
+    def _serves_mode(self, mode: str) -> bool:
+        if self.zones == ALL_ZONES:
+            return True
+        return (mode == DOCS) != (self.zones == NO_DOCS)
+
+    def unserved_zone(self, note: str) -> str | None:
+        """The zone of a ``note`` path that this server does not serve (docs on ``memory``)."""
+        if self.zones == ALL_ZONES:
+            return None
+        for cand in (note, note if note.lower().endswith(".md") else note + ".md"):
+            zone = self.vault.zone_for(cand.strip("/"))
+            if zone is not None and not self._serves_mode(zone.mode):
+                return zone.path
+        return None
+
+    def _reject_unserved(self, note: str) -> None:
+        """``not_found`` for a path in a zone this server does not serve."""
+        zone = self.unserved_zone(note)
+        if zone is not None:
+            raise EpistemeError(
+                NOT_FOUND,
+                f'"{note}" is in the {zone} zone, which this server does not serve. '
+                "Use the server of that zone.",
+            )
 
     def _resolve_indexed(self, note: str) -> str:
         """``note`` resolved against the index; a note skipped for its size says so."""
@@ -261,7 +312,7 @@ class Engine:
         query = _check_query(query, match, limit, f.selects() or facets)
         any_mode = match == "any" and query is not None
         self._check_search_path(f.path)
-        zones = sorted(z.path for z in self.vault.config.zones)
+        zones = self.served_zones()
         f = self._resolved(f, zones)
         kwargs = f.as_kwargs()
         result = self._run_query(query, f, any_mode, limit, facets)

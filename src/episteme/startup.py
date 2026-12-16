@@ -6,10 +6,12 @@ Only the standard library at import time: ``episteme --version`` and ``episteme 
 from __future__ import annotations
 
 import contextlib
+import importlib
 import os
 import sqlite3
 import sys
 from pathlib import Path
+from typing import Any
 
 # episteme.core.errors pulls in mcp: import it (and the vault) inside the functions, so that
 # ``episteme --version`` stays light.
@@ -102,16 +104,26 @@ def _check_vault_path(raw: str) -> Path:
     return path
 
 
-def serve_stdio(vault_arg: str | None, project: str | None) -> None:
-    """Validate the vault and run the stdio server; a startup error exits with 2."""
+def _build_server(component: str | None, vault: Path, project: str | None) -> Any:
+    """The MCP server of ``component`` (``episteme.servers.<component>``), or, for ``None``, the
+    legacy one that serves everything from ``index.db``. Imported here to keep startup light."""
+    if component is None:
+        from episteme.server import build_server
+
+        return build_server(vault, project)
+    module = importlib.import_module(f"episteme.servers.{component}")
+    return module.build_server(vault, project)
+
+
+def serve_stdio(vault_arg: str | None, project: str | None, component: str | None = None) -> None:
+    """Validate the vault and run the stdio server of ``component`` (``None``: the legacy
+    monolith); a startup error exits with 2."""
     from episteme.core.errors import StartupError
 
     try:
         vault = resolve_vault(vault_arg)
         _check_fts5()
-        from episteme.server import build_server
-
-        server = build_server(vault, project)
+        server = _build_server(component, vault, project)
     except StartupError as exc:
         print(f"episteme: {exc}", file=sys.stderr)
         sys.exit(2)

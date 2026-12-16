@@ -25,7 +25,7 @@ from episteme.core.index.text import _fts_term, locate, query_terms
 from episteme.core.links import Resolver
 from episteme.core.markdown import ParsedNote, memory_description, parse
 from episteme.core.perms import make_private_dir, restrict_db
-from episteme.core.vault import INDEX_DIR, MEMORY, DirListing, Vault
+from episteme.core.vault import DOCS, INDEX_DIR, MEMORY, DirListing, Vault
 
 NOTE_MAX_BYTES = 2 * 1024 * 1024
 _log = logging.getLogger(__name__)
@@ -84,13 +84,29 @@ def _sql(template: str, **names: str) -> str:
     return template.format(**names)
 
 
-class Index:
-    """The index of one vault. It is a cache: the ``.md`` files are the truth."""
+ALL_ZONES = "all"
+NO_DOCS = "no-docs"
+ONLY_DOCS = "docs"
+ZONE_FILTERS = (ALL_ZONES, NO_DOCS, ONLY_DOCS)
+DEFAULT_DB = "index.db"
 
-    def __init__(self, vault: Vault) -> None:
+
+class Index:
+    """The index of one vault. It is a cache: the ``.md`` files are the truth.
+
+    ``db_name`` is the file under ``.index/`` and ``zones`` says which notes it holds: every
+    zone (``ALL_ZONES``), all but the ``docs`` zones (``NO_DOCS``) or only those (``ONLY_DOCS``).
+    """
+
+    def __init__(
+        self, vault: Vault, db_name: str = DEFAULT_DB, zones: str = ALL_ZONES
+    ) -> None:
+        if zones not in ZONE_FILTERS:
+            raise ValueError(f"zones must be one of {ZONE_FILTERS}, got {zones!r}")
         self.vault = vault
+        self.zones = zones
         self.dir = vault.root / INDEX_DIR
-        self.db_path = self.dir / "index.db"
+        self.db_path = self.dir / db_name
         self.generation = 0
         self._resolver: tuple[tuple[int, int], Resolver] | None = None
         self._dirs: dict[str, DirListing] = {}
@@ -206,7 +222,7 @@ class Index:
         disk = {
             rel: (st.st_mtime_ns, st.st_size)
             for rel, st in self.vault.scan_notes(self._dirs)
-            if not _too_big(rel, st.st_size, self._too_big_warned)
+            if self.holds(rel) and not _too_big(rel, st.st_size, self._too_big_warned)
         }
         changed, removed = _diff(disk, self._stored_signatures())
         if not changed and not removed:
@@ -216,6 +232,12 @@ class Index:
         self._in_transaction(self.conn, lambda: self._apply(removed, parsed))
         self.generation += 1
         return True
+
+    def holds(self, rel: str) -> bool:
+        """Whether this index keeps the note at ``rel``, by the mode of its zone."""
+        if self.zones == ALL_ZONES:
+            return True
+        return (self.vault.mode_for(rel) == DOCS) == (self.zones == ONLY_DOCS)
 
     def _stored_signatures(self) -> dict[str, tuple[int, int]]:
         return {
@@ -233,7 +255,7 @@ class Index:
 
     def reindex(self, rel: str) -> None:
         """Reindex one note right after a tool wrote it."""
-        item = self._load(rel)
+        item = self._load(rel) if self.holds(rel) else None
 
         self._in_transaction(
             self.conn, lambda: self._apply([] if item else [rel], [item] if item else [])

@@ -135,7 +135,9 @@ def _print_version() -> None:
 
 def _is_legacy(argv: list[str]) -> bool:
     """True for ``episteme [--vault X] [--project P]``, the pre-CLI way to start the server."""
-    return not argv or argv[0].startswith(("--vault", "--project"))
+    return not argv or argv[0] in ("--vault", "--project") or argv[0].startswith(
+        ("--vault=", "--project=")
+    )
 
 
 def main(argv: list[str] | None = None) -> None:

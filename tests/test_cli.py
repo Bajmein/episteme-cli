@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from importlib import metadata
@@ -10,15 +11,27 @@ from pathlib import Path
 
 import pytest
 
+from episteme.__main__ import _is_legacy
+
 HEAVY = ("typer", "rich", "mcp")
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def _run(*args: str, code: str | None = None) -> subprocess.CompletedProcess[str]:
     base = {k: v for k, v in os.environ.items() if k != "EPISTEME_VAULT"}
     cmd = [sys.executable, "-c", code] if code else [sys.executable, "-m", "episteme", *args]
-    return subprocess.run(
-        cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60, env=base
+    proc = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        stdin=subprocess.DEVNULL,
+        timeout=60,
+        env=base,
     )
+    # Rich emits ANSI (and splits "--vault" across styles) when CI forces colour.
+    proc.stdout = ANSI.sub("", proc.stdout)
+    return proc
 
 
 def test_help_lists_serve() -> None:
@@ -78,3 +91,12 @@ async def test_serve_memory_starts_with_valid_vault(vault: Path) -> None:
             await session.initialize()
             info = await session.list_tools()
     assert info.tools
+
+
+@pytest.mark.parametrize(
+    ("argv", "legacy"),
+    [([], True), (["--vault", "/x"], True), (["--vault=/x"], True), (["--project=p"], True),
+     (["--vault-foo"], False), (["serve", "memory"], False), (["--help"], False)],
+)
+def test_is_legacy(argv: list[str], legacy: bool) -> None:
+    assert _is_legacy(argv) is legacy

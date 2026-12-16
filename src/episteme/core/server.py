@@ -1,4 +1,5 @@
-"""Server base shared by the episteme servers: caller identity and the activity log."""
+"""Server base shared by the episteme servers: caller identity, error formatting and the
+activity log."""
 
 from __future__ import annotations
 
@@ -7,8 +8,13 @@ import time
 from typing import Any, NamedTuple
 
 from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult, TextContent
+from pydantic import ValidationError
 
 from episteme.core.activity import Activity
+from episteme.core.args import CALLER, CLIENT
+from episteme.core.errors import INVALID_ARGUMENT, EpistemeError
 
 _CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"
 _AGY_SESSION_KEY = "antigravity.google/root_conversation_id"
@@ -56,7 +62,38 @@ def caller_identity(context: Context | None) -> tuple[str | None, str | None]:
 
 def _silent_delivery(name: str, arguments: Any, text: str) -> bool:
     """A ``context(mode="messages")`` call that returned nothing: hooks fire it on every step."""
-    return name == "context" and arguments.get("mode") == "messages" and not text
+    return (
+        name == "context"
+        and isinstance(arguments, dict)
+        and arguments.get("mode") == "messages"
+        and not text
+    )
+
+
+def _validation_message(exc: ValidationError) -> str:
+    parts = []
+    for err in exc.errors():
+        loc = ".".join(str(p) for p in err["loc"]) or "arguments"
+        parts.append(f"{loc}: {err['msg']}")
+    return (
+        f"{INVALID_ARGUMENT}: {'; '.join(parts)}. "
+        "Check the parameter names and types in the tool schema."
+    )
+
+
+def _error_text(exc: ToolError) -> str | None:
+    """The message for a tool error caused by episteme or validation, else None."""
+    cause = exc.__cause__
+    if isinstance(cause, EpistemeError):
+        return str(cause)
+    if isinstance(cause, ValidationError):
+        return _validation_message(cause)
+    return None
+
+
+def result_text(result: Any) -> str:
+    """The concatenated text blocks of a tool result."""
+    return "".join(getattr(b, "text", "") for b in getattr(result, "content", None) or [])
 
 
 class Outcome(NamedTuple):
@@ -68,9 +105,37 @@ class Outcome(NamedTuple):
 
 
 class EpistemeServer(MCPServer):
-    """MCPServer that logs each tool call to ``activity`` with the caller's client and session."""
+    """MCPServer that answers episteme and validation errors as ``is_error`` results and logs
+    each tool call to ``activity`` with the caller's client and session."""
 
     activity: Activity | None = None
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Context | None = None
+    ) -> Any:
+        start = time.perf_counter()
+        caller = caller_identity(context)
+        try:
+            client_token = CLIENT.set(caller[0])
+            caller_token = CALLER.set(caller)
+            try:
+                result = await super().call_tool(name, arguments, context)
+            finally:
+                CLIENT.reset(client_token)
+                CALLER.reset(caller_token)
+        except ToolError as exc:
+            text = _error_text(exc)
+            if text is None:
+                raise
+            self._log(name, arguments, text, Outcome(start, False, caller))
+            return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
+        text = result_text(result)
+        self._after_call(name, arguments, text)
+        self._log(name, arguments, text, Outcome(start, True, caller))
+        return result
+
+    def _after_call(self, name: str, arguments: dict[str, Any], text: str) -> None:
+        """Runs after each successful call, before it is logged; servers override it."""
 
     def _fallback_session(self) -> str | None:
         """The session id to log when the call carries none; servers override it."""

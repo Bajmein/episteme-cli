@@ -14,6 +14,11 @@ READ_ONLY = ToolAnnotations(read_only_hint=True)
 # MCP client name of the call being served; ``EpistemeServer.call_tool`` sets it.
 CLIENT: ContextVar[str | None] = ContextVar("episteme_client", default=None)
 
+# (client name, session id) of the call being served; ``EpistemeServer.call_tool`` sets it.
+CALLER: ContextVar[tuple[str | None, str | None]] = ContextVar(
+    "episteme_caller", default=(None, None)
+)
+
 NoteArg = Annotated[
     str,
     Field(description="Vault-relative path (with or without .md) or a note name / alias."),

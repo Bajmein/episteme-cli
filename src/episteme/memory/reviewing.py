@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from episteme.core.activity import used_paths
 from episteme.core.errors import EpistemeError, invalid
 from episteme.core.index import is_past
 from episteme.core.markdown import (
@@ -148,9 +149,6 @@ def _is_stale(r: Any, days: int) -> bool:
 
 def _recently_used(engine: Engine) -> set[str]:
     """Paths read or delivered as context in the last ``STALE_DAYS`` days (activity log)."""
-    # Deferred: episteme.core.activity imports episteme.core.secrets, so a top-level import cycles.
-    from episteme.core.activity import used_paths
-
     since = datetime.now(UTC) - timedelta(days=STALE_DAYS)
     return used_paths(Path(engine.vault.root) / INDEX_DIR / "activity.db", since)
 

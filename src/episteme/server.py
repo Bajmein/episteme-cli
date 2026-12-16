@@ -1,4 +1,4 @@
-"""MCP server: instructions, error formatting and build_server; the tools are in episteme.tools."""
+"""MCP server: instructions, the trail and build_server; the tools are in episteme.tools."""
 
 from __future__ import annotations
 
@@ -8,17 +8,14 @@ from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import Context, MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent
-from pydantic import ValidationError
 
 from episteme import __version__, maintenance, prompting
 from episteme import session as sessions
 from episteme.core import hookmode
 from episteme.core.activity import Activity
-from episteme.core.args import CLIENT
 from episteme.core.engine import Engine
-from episteme.core.errors import INVALID_ARGUMENT, EpistemeError
+from episteme.core.errors import EpistemeError
 from episteme.core.server import EpistemeServer, Outcome, caller_identity
 from episteme.messages import Store as MessageStore
 from episteme.tools import docs, hooks, memories, plans, reading, recall
@@ -81,17 +78,6 @@ def _removed_result(name: str, arguments: dict[str, Any]) -> tuple[CallToolResul
     return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True), text, False
 
 
-def _validation_message(exc: ValidationError) -> str:
-    parts = []
-    for err in exc.errors():
-        loc = ".".join(str(p) for p in err["loc"]) or "arguments"
-        parts.append(f"{loc}: {err['msg']}")
-    return (
-        f"{INVALID_ARGUMENT}: {'; '.join(parts)}. "
-        "Check the parameter names and types in the tool schema."
-    )
-
-
 def _created(text: str) -> bool:
     """Whether a ``remember`` result wrote a note (a blocked duplicate has created: false)."""
     try:
@@ -116,21 +102,6 @@ def _result_paths(text: str) -> list[str]:
         return [n["path"] for n in notes if isinstance(n, dict) and isinstance(n.get("path"), str)]
     except (ValueError, AttributeError):
         return []
-
-
-def _error_text(exc: ToolError) -> str | None:
-    """The message for a tool error caused by episteme or validation, else None."""
-    cause = exc.__cause__
-    if isinstance(cause, EpistemeError):
-        return str(cause)
-    if isinstance(cause, ValidationError):
-        return _validation_message(cause)
-    return None
-
-
-def _result_text(result: Any) -> str:
-    """The concatenated text blocks of a tool result."""
-    return "".join(getattr(b, "text", "") for b in getattr(result, "content", None) or [])
 
 
 def _is_docs_write(name: str, arguments: dict[str, Any]) -> bool:
@@ -179,37 +150,23 @@ def _track_result(name: str, arguments: dict[str, Any], text: str) -> None:
 
 
 class LegacyServer(EpistemeServer):
-    """The single v0.42 server: removed-tool answers, trail tracking and error formatting."""
+    """The single v0.42 server: removed-tool answers and trail tracking."""
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Context | None = None
     ) -> Any:
+        if name not in REMOVED_TOOLS:
+            return await super().call_tool(name, arguments, context)
         start = time.perf_counter()
-        caller = caller_identity(context)
-        if name in REMOVED_TOOLS:
-            removed, text, ok = _removed_result(name, arguments)
-            self._log(name, arguments, text, Outcome(start, ok, caller))
-            return removed
-        try:
-            token = CLIENT.set(caller[0])
-            caller_token = messages_tool.CALLER.set(caller)
-            try:
-                result = await super().call_tool(name, arguments, context)
-            finally:
-                CLIENT.reset(token)
-                messages_tool.CALLER.reset(caller_token)
-        except ToolError as exc:
-            text = _error_text(exc)
-            if text is None:
-                raise
-            self._log(name, arguments, text, Outcome(start, False, caller))
-            return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
-        text = _result_text(result)
+        removed, text, ok = _removed_result(name, arguments)
+        self._log(name, arguments, text, Outcome(start, ok, caller_identity(context)))
+        return removed
+
+    def _after_call(self, name: str, arguments: dict[str, Any], text: str) -> None:
+        """Count writes and track the notes of the trail."""
         _track_result(name, arguments, text)
         _track_docs_write(name, arguments, text)
         _track_session_save(name, arguments, text)
-        self._log(name, arguments, text, Outcome(start, True, caller))
-        return result
 
     def _fallback_session(self) -> str | None:
         """The session id the hooks of this process passed; agent calls carry none."""

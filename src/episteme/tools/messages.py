@@ -11,7 +11,6 @@ import os
 import re
 import sqlite3
 from collections.abc import Callable
-from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
@@ -19,12 +18,12 @@ from typing import Annotated, Any
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from episteme import session as sessions
 from episteme.core import hookmode, untrusted
-from episteme.core.args import dump
+from episteme.core.args import CALLER, dump
 from episteme.core.engine import Engine
 from episteme.core.errors import EpistemeError, invalid
 from episteme.core.harness import HARNESS_PREFIXES
+from episteme.core.sessionids import IDS
 from episteme.messages import Identity, Notice, Route, Store
 
 SEND = "send"
@@ -51,12 +50,6 @@ _SAFE_ID = re.compile(r"[\w-]{1,128}")
 _PLACEHOLDER = re.compile(r"\$\{[\w.]+\}")
 _NO_ID = "this client does not identify its session. It can receive messages but not send them."
 _NO_ID_YET = "your session is not identified yet. Retry after the next user message."
-
-# (client name, root conversation id) of the request being served; set by the server.
-CALLER: ContextVar[tuple[str | None, str | None]] = ContextVar(
-    "episteme_caller", default=(None, None)
-)
-
 
 # -- identity ---------------------------------------------------------------------------
 
@@ -88,7 +81,7 @@ def identity(project: str, session: str | None, caller: tuple[str | None, str | 
     """
     name, meta_session = caller
     kind = client_kind(name, meta_session)
-    session_id = session or (sessions.IDS.get("session") if kind == "claude" else meta_session)
+    session_id = session or (IDS.get("session") if kind == "claude" else meta_session)
     if not session_id:
         raise invalid(_NO_ID_YET if kind == "claude" else _NO_ID)
     account = claude_account() if kind == "claude" else ""
@@ -263,7 +256,7 @@ def _own_session(call: HookCall) -> bool:
         return False
     if not session or not _SAFE_ID.fullmatch(session):
         return False
-    held = sessions.IDS.get("session")
+    held = IDS.get("session")
     if not held or held == session:
         return True
     return client_kind(*CALLER.get()) != "claude"
@@ -395,11 +388,11 @@ def deliver(engine: Engine, store: Store | None, call: HookCall) -> str:
 def register_session(engine: Engine, store: Store | None, call: HookCall) -> None:
     """Register the hook's session in the message store, for ``context(mode="welcome")``.
 
-    After a ``/clear`` (``session.IDS["replaces"]``, consumed here either way) the session
+    After a ``/clear`` (``sessionids.IDS["replaces"]``, consumed here either way) the session
     it ended is marked as replaced by this one. Never raises for storage or identity
     problems: a hook must not fail the session.
     """
-    replaces = sessions.IDS.pop("replaces", None)
+    replaces = IDS.pop("replaces", None)
     try:
         who = _hook_identity(engine, store, call)
         if who is None or store is None:

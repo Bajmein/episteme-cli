@@ -14,6 +14,7 @@ from episteme.core.engine import reject_shown_cut, shown_content
 from episteme.core.errors import NOT_FOUND, EpistemeError, invalid
 from episteme.core.markdown import body_without_title, clip_with_mark, compose, parse
 from episteme.core.secrets import _reject_secrets
+from episteme.core.sessionids import IDS
 from episteme.core.vault import SESSION, today
 from episteme.core.worktree import normalized_dir, resolve_project_dir, same_worktree
 from episteme.memory import check_files, memory_slug, template_hint
@@ -40,13 +41,6 @@ CURRENT: dict[tuple[str, str], str] = {}
 # The transcript of the session that the last /clear ended (SessionEnd), at most one: the next
 # SessionStart(clear) hands it to the extractor once. Per process, like CURRENT.
 LAST_TRANSCRIPT: list[str] = []
-
-# The Claude Code session this process serves, from the hooks: "session" (its id),
-# "transcript" (its path) and "project_dir"; plus "replaces", the id a /clear released, until
-# the welcome links it to the new one in the message store (tools/messages.register_session);
-# a later SessionStart(clear) hook may leave the current id there, which links nothing.
-# Four keys at most; per process, like CURRENT.
-IDS: dict[str, str] = {}
 
 # States that capture rewrote from the <estado-sesion> block of the last compaction summary:
 # the restore after that compaction says so in one line instead of repeating the block.

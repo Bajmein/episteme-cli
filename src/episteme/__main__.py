@@ -133,6 +133,12 @@ def _print_version() -> None:
     print(f"episteme {version('episteme-cli')}")
 
 
+def _hook_noop() -> None:
+    """Stub of ``episteme hook`` until M2.5: drain stdin, print ``{}`` and exit 0."""
+    sys.stdin.read()
+    print("{}")
+
+
 def _is_legacy(argv: list[str]) -> bool:
     """True for ``episteme [--vault X] [--project P]``, the pre-CLI way to start the server."""
     return not argv or argv[0] in ("--vault", "--project") or argv[0].startswith(
@@ -144,6 +150,9 @@ def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     if argv in (["--version"], ["-V"]):
         _print_version()
+        return
+    if argv[:1] == ["hook"]:
+        _hook_noop()
         return
     if _is_legacy(argv):
         args = parse_args(argv)

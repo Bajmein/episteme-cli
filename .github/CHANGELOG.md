@@ -7,6 +7,7 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 ### Añadido
 
 - Nueva CLI de Typer: `episteme --help`, `episteme serve memory [--vault] [--project]` y `episteme --version` (`-V`, sin cargar typer, rich ni mcp).
+- `episteme hook`, un no-op interno que lee stdin e imprime `{}` sin importar typer, rich ni mcp; se llena en un cambio posterior.
 
 ### Cambiado
 

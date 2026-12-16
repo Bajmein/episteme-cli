@@ -2,10 +2,12 @@
 paths:
   - src/episteme/server.py
   - src/episteme/tools/**
-  - src/episteme/engine.py
-  - src/episteme/errors.py
+  - src/episteme/core/engine.py
+  - src/episteme/core/errors.py
   - src/episteme/prompting.py
-  - src/episteme/activity.py
+  - src/episteme/core/activity.py
+  - src/episteme/core/args.py
+  - src/episteme/core/server.py
   - src/episteme/docs/writing.py
 ---
 

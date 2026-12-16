@@ -1,7 +1,7 @@
 ---
 paths:
   - src/episteme/maintenance.py
-  - src/episteme/backup.py
+  - src/episteme/core/backup.py
 ---
 
 # Mantención automática

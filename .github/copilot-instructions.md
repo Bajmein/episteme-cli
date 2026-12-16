@@ -19,10 +19,11 @@ Dependencias solo con `uv` (`uv add`), nunca `pip install`.
 
 ## Estructura de `src/episteme/`
 
-- `server.py`: instrucciones, formato de errores y `build_server`.
-- `tools/`: los 10 tools MCP (`search`, `read`, `remember`, `revise`, `review`, `context`, `session`, `plan`, `recall` y `docs`, este solo con zonas docs; `reading`, `memories`, `hooks`, `docs`, `session`, `plans` y `recall`; `args.py` guarda las anotaciones compartidas); cada módulo define `register(server, engine…)`.
-- `memory/`, `index/`, `docs/`, `session/` y `plans/`: paquetes cuyo `__init__.py` reexporta lo que se usa desde fuera.
-- `vault.py`, `engine.py`, `activity.py`, `prompting.py`, `backup.py`, `maintenance.py`, `hookmode.py`: vault, motor, registro de actividad, inyección por mensaje, copias, mantención y modo hook. `worktree.py`: resolver `project_dir` y comparar el worktree de estados y planes. `__main__.py` (arranque con `--vault` y `--project`), `errors.py` (errores de los tools), `filters.py` (filtros de `search`), `links.py` (wikilinks y grafo), `markdown.py` (frontmatter, encabezados y enlaces) y `perms.py` (permisos de `.index/`).
+- `core/`: el núcleo común de los servidores y la CLI. `vault.py`, `engine.py`, `activity.py` (registro de actividad, con la columna `server`), `backup.py`, `hookmode.py` (modo hook), `worktree.py` (resolver `project_dir` y comparar el worktree de estados y planes), `errors.py` (errores de los tools), `filters.py` (filtros de `search`), `links.py` (wikilinks y grafo), `markdown.py` (frontmatter, encabezados y enlaces), `names.py`, `perms.py` (permisos de `.index/`), `secrets.py` (credenciales), `untrusted.py`, `harness.py` (prefijos de los mensajes de Claude Code), `args.py` (anotaciones compartidas de los tools) y `server.py` (la base `EpistemeServer` y `caller_identity`). `core/index/` es el índice; su `__init__.py` reexporta lo que se usa desde fuera.
+- `server.py`: instrucciones, formato de errores y `build_server`. `servers/{memory,docs,messages}.py` y `cli/{init,status,config}.py` son esqueletos (solo docstring) de los módulos M2.2 a M2.4 y M4.1 del rediseño; `cli/serve.py` tiene el comando `serve`.
+- `tools/`: los 10 tools MCP (`search`, `read`, `remember`, `revise`, `review`, `context`, `session`, `plan`, `recall` y `docs`, este solo con zonas docs; `reading`, `memories`, `hooks`, `docs`, `session`, `plans` y `recall`); cada módulo define `register(server, engine…)`.
+- `memory/`, `docs/`, `session/` y `plans/`: paquetes cuyo `__init__.py` reexporta lo que se usa desde fuera.
+- `prompting.py` (inyección por mensaje), `maintenance.py` (mantención) y `__main__.py` (arranque con `--vault` y `--project`).
 
 `plugin/` es el plugin de Claude Code (y de agy y Copilot CLI): skills, el agente `extractor`, sus hooks (`plugin/hooks/`) y la regla `plugin/rules/AGENTS.md`. `plugin-docs/` es el plugin opcional `episteme-docs` (la skill `/episteme-docs:docs` y su `docs_check.py`). Ninguno trae el servidor.
 

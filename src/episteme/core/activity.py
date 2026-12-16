@@ -34,7 +34,7 @@ _SCHEMA = """
 create table calls (
     id integer primary key,
     at text, pid integer, session text, tool text, hook_event text, project text,
-    args text, paths text, chars integer, ms integer, ok integer, client text
+    args text, paths text, chars integer, ms integer, ok integer, client text, server text
 );
 create index calls_at on calls (at);
 create index calls_tool on calls (tool);
@@ -158,10 +158,29 @@ def _text(value: Any) -> str | None:
     return _clip(value)
 
 
+def _has_server_column(conn: sqlite3.Connection) -> bool:
+    return any(row[1] == "server" for row in conn.execute("pragma table_info(calls)"))
+
+
+def _add_server_column(conn: sqlite3.Connection) -> None:
+    """Add ``server`` to ``calls`` of a v2 log. ``user_version`` stays 2 so that v0.42, which
+    inserts by column name, keeps working on the same file; the column is found by
+    ``table_info``. Another process may add it first."""
+    if _has_server_column(conn):
+        return
+    try:
+        conn.execute("alter table calls add column server text")
+    except sqlite3.OperationalError:
+        if not _has_server_column(conn):
+            raise
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
-    """Bring ``calls`` to ``SCHEMA_VERSION``: v1 gains ``client`` in place, older is rebuilt."""
+    """Bring ``calls`` to ``SCHEMA_VERSION`` and add ``server``: v1 gains ``client`` in place,
+    older is rebuilt."""
     version = conn.execute("pragma user_version").fetchone()[0]
     if version >= SCHEMA_VERSION:
+        _add_server_column(conn)
         return
     # One transaction: a crash never leaves the new column without its user_version.
     conn.execute("begin immediate")
@@ -177,12 +196,14 @@ def _migrate(conn: sqlite3.Connection) -> None:
     except Exception:
         conn.execute("rollback")
         raise
+    _add_server_column(conn)
 
 
 class Activity:
     """Best-effort call log; ``record`` never raises."""
 
-    def __init__(self, vault_root: Path) -> None:
+    def __init__(self, vault_root: Path, server: str = "memory") -> None:
+        self.server = server
         self.db_path = Path(vault_root) / INDEX_DIR / "activity.db"
         self._conn: sqlite3.Connection | None = None
         self._pruned = False
@@ -232,7 +253,7 @@ class Activity:
             text = text or ""
             conn.execute(
                 "insert into calls (at, pid, session, tool, hook_event, project, args,"
-                " paths, chars, ms, ok, client) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+                " paths, chars, ms, ok, client, server) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     now.isoformat(timespec="seconds"),
                     os.getpid(),
@@ -246,6 +267,7 @@ class Activity:
                     int(ms),
                     1 if ok else 0,
                     _text(client),
+                    self.server,
                 ),
             )
         except Exception:  # nosec B110

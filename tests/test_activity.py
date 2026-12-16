@@ -154,3 +154,90 @@ def test_args_redact_only_the_credential_and_cap_nested_values(tmp_path: Path) -
     assert args["tags"]["uno"] == ["[credencial omitida]", "ok"]
     assert "fondo" not in raw and "[...]" in raw
     assert len(args["notes"]) == 50
+
+
+V042_SCHEMA = """
+create table calls (
+    id integer primary key,
+    at text, pid integer, session text, tool text, hook_event text, project text,
+    args text, paths text, chars integer, ms integer, ok integer, client text
+);
+"""
+V042_INSERT = (
+    "insert into calls (at, pid, session, tool, hook_event, project, args, paths, chars, ms,"
+    " ok, client) values (datetime('now'), 1, 's', 'old', null, null, '{}', '[]', 0, 0, 1, null)"
+)
+
+
+def _columns(db: Path) -> list[str]:
+    conn = sqlite3.connect(db)
+    try:
+        return [r[1] for r in conn.execute("pragma table_info(calls)")]
+    finally:
+        conn.close()
+
+
+def _version(db: Path) -> int:
+    conn = sqlite3.connect(db)
+    try:
+        return conn.execute("pragma user_version").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_v042_log_gains_the_server_column_and_keeps_its_version(tmp_path: Path) -> None:
+    db = tmp_path / ".index" / "activity.db"
+    db.parent.mkdir()
+    conn = sqlite3.connect(db)
+    conn.executescript(V042_SCHEMA + "pragma user_version = 2;")
+    conn.execute(V042_INSERT)
+    conn.commit()
+    conn.close()
+    act = Activity(tmp_path, server="docs")
+    try:
+        act.record("search", {}, "x", 1, True)
+        act.record("read", {}, "x", 1, True)
+    finally:
+        act.close()
+    assert "server" in _columns(db)
+    assert _version(db) == 2
+    assert [(r["tool"], r["server"]) for r in rows(db)] == [
+        ("old", None),
+        ("search", "docs"),
+        ("read", "docs"),
+    ]
+
+
+def test_v042_can_log_into_a_log_that_already_has_the_server_column(tmp_path: Path) -> None:
+    act = Activity(tmp_path)
+    try:
+        act.record("search", {}, "x", 1, True)
+    finally:
+        act.close()
+    (row,) = rows(act.db_path)
+    assert row["server"] == "memory"
+    conn = sqlite3.connect(act.db_path)
+    try:
+        conn.execute(V042_INSERT)  # v0.42 inserts by column name and ignores the new one
+        conn.commit()
+        # and its migration sees user_version 2 and leaves the table alone
+        assert conn.execute("pragma user_version").fetchone()[0] == 2
+    finally:
+        conn.close()
+    assert [r["tool"] for r in rows(act.db_path)] == ["search", "old"]
+
+
+def test_v1_log_gains_client_and_server(tmp_path: Path) -> None:
+    db = tmp_path / ".index" / "activity.db"
+    db.parent.mkdir()
+    conn = sqlite3.connect(db)
+    conn.executescript(V042_SCHEMA.replace(", client text", "") + "pragma user_version = 1;")
+    conn.commit()
+    conn.close()
+    act = Activity(tmp_path)
+    try:
+        act.record("search", {}, "x", 1, True, client="c")
+    finally:
+        act.close()
+    assert {"client", "server"} <= set(_columns(db))
+    assert _version(db) == 2

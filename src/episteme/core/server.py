@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Any
+from typing import Any, NamedTuple
 
 from mcp.server.mcpserver import Context, MCPServer
 
@@ -59,6 +59,14 @@ def _silent_delivery(name: str, arguments: Any, text: str) -> bool:
     return name == "context" and arguments.get("mode") == "messages" and not text
 
 
+class Outcome(NamedTuple):
+    """How a tool call went: when it started, whether it succeeded and who called it."""
+
+    start: float
+    ok: bool
+    caller: tuple[str | None, str | None] = (None, None)
+
+
 class EpistemeServer(MCPServer):
     """MCPServer that logs each tool call to ``activity`` with the caller's client and session."""
 
@@ -68,18 +76,12 @@ class EpistemeServer(MCPServer):
         """The session id to log when the call carries none; servers override it."""
         return None
 
-    def _log(
-        self,
-        name: str,
-        arguments: Any,
-        text: str,
-        start: float,
-        ok: bool,
-        caller: tuple[str | None, str | None] = (None, None),
-    ) -> None:
+    def _log(self, name: str, arguments: Any, text: str, outcome: Outcome) -> None:
         if self.activity is not None and not _silent_delivery(name, arguments, text):
-            ms = round((time.perf_counter() - start) * 1000)
-            client, session = caller
+            ms = round((time.perf_counter() - outcome.start) * 1000)
+            client, session = outcome.caller
             # Agent calls may carry no session id; the server decides what stands in for it.
             session = session or self._fallback_session()
-            self.activity.record(name, arguments, text, ms, ok, client=client, session=session)
+            self.activity.record(
+                name, arguments, text, ms, outcome.ok, client=client, session=session
+            )

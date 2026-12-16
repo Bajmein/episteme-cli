@@ -19,7 +19,7 @@ from episteme.core.activity import Activity
 from episteme.core.args import CLIENT
 from episteme.core.engine import Engine
 from episteme.core.errors import INVALID_ARGUMENT, EpistemeError
-from episteme.core.server import EpistemeServer, caller_identity
+from episteme.core.server import EpistemeServer, Outcome, caller_identity
 from episteme.messages import Store as MessageStore
 from episteme.tools import docs, hooks, memories, plans, reading, recall
 from episteme.tools import messages as messages_tool
@@ -188,7 +188,7 @@ class LegacyServer(EpistemeServer):
         caller = caller_identity(context)
         if name in REMOVED_TOOLS:
             removed, text, ok = _removed_result(name, arguments)
-            self._log(name, arguments, text, start, ok, caller)
+            self._log(name, arguments, text, Outcome(start, ok, caller))
             return removed
         try:
             token = CLIENT.set(caller[0])
@@ -202,13 +202,13 @@ class LegacyServer(EpistemeServer):
             text = _error_text(exc)
             if text is None:
                 raise
-            self._log(name, arguments, text, start, False, caller)
+            self._log(name, arguments, text, Outcome(start, False, caller))
             return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
         text = _result_text(result)
         _track_result(name, arguments, text)
         _track_docs_write(name, arguments, text)
         _track_session_save(name, arguments, text)
-        self._log(name, arguments, text, start, True, caller)
+        self._log(name, arguments, text, Outcome(start, True, caller))
         return result
 
     def _fallback_session(self) -> str | None:

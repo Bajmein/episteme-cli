@@ -87,11 +87,11 @@ def test_index_dir_and_activity_db_are_owner_only(tmp_path: Path) -> None:
 def test_default_vault_and_its_config_are_owner_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from episteme import __main__ as main
+    from episteme import startup
 
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
 
-    vault = Path(main.resolve_vault(None))
+    vault = Path(startup.resolve_vault(None))
 
     assert vault == tmp_path / ".episteme"
     assert _mode(vault) == 0o700

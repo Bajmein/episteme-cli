@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from episteme.__main__ import serve_stdio
+from episteme.startup import serve_stdio
 
 serve_app = typer.Typer(help="Run an MCP server over stdio.", no_args_is_help=True)
 

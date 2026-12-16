@@ -2,7 +2,7 @@
 paths:
   - src/episteme/core/vault.py
   - src/episteme/core/index/**
-  - src/episteme/__main__.py
+  - src/episteme/startup.py
   - src/episteme/docs/inbox.py
 ---
 

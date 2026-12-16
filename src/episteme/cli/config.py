@@ -110,32 +110,33 @@ def _project_root(vault: Path, create: bool) -> Path:
 
 
 def _confirm_trust(vault: Path, root: Path, state: str, assume_yes: bool) -> None:
-    """Ask before applying a ``.episteme/`` this machine did not write; record the answer."""
+    """Ask before applying a ``.episteme/`` this machine did not write; record the answer.
+
+    What is trusted is the hash of the very bytes that were validated and shown.
+    """
     from episteme.core.project_config import (
         ProjectConfigError,
         config_path,
-        load_project_config,
+        parse_project_config,
+        read_project_bytes,
         record_trust,
     )
 
     try:
-        config = load_project_config(root)
+        data = read_project_bytes(root)
+        config = None if data is None else parse_project_config(root, data)
     except ProjectConfigError as exc:
         fail(str(exc))
     typer.echo(f"{config_path(root)} is {state} on this machine.", err=True)
     if config is not None:
-        typer.echo(
-            f"It sets project={config.project!r}, clients={list(config.clients)}, "
-            f"components={list(config.components)}.",
-            err=True,
-        )
+        typer.echo(f"It sets {config.summary()}", err=True)
     if not assume_yes:
         if not _common.interactive():
             fail("not applied: it is not trusted and there is no terminal to confirm. "
                  "Review it, then rerun in a terminal (or with --yes).")
         if not typer.confirm("Apply it?", default=False, err=True):
             fail("not applied.")
-    record_trust(vault, root)
+    record_trust(vault, root, data)
 
 
 def _local_root(vault: Path, create: bool, assume_yes: bool) -> Path:

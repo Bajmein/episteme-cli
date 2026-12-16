@@ -64,6 +64,17 @@ class ProjectConfig:
     tables: dict[str, dict]  # the component tables, as written
     ignored: tuple[str, ...]  # keys outside the closed list, not applied
 
+    def summary(self) -> str:
+        """Everything the file sets or leaves out, for a person to review before trusting it."""
+        lines = [
+            f"project={self.project!r}, clients={list(self.clients)}, "
+            f"components={list(self.components)}"
+        ]
+        lines += [f"[{name}] {table}" for name, table in self.tables.items()]
+        if self.ignored:
+            lines.append(f"ignored keys (not applied): {', '.join(self.ignored)}")
+        return "\n".join(lines)
+
     def as_dict(self) -> dict:
         """The applied settings, without the empty ones."""
         values = {
@@ -88,12 +99,17 @@ def config_path(root: Path) -> Path:
     return root / PROJECT_DIR / PROJECT_FILE
 
 
+def inside_vault(path: Path, vault: Path) -> bool:
+    """True when ``path`` is the vault or lies inside it."""
+    real, root = path.resolve(), vault.resolve()
+    return real == root or root in real.parents
+
+
 def find_project_root(start: Path, exclude_vault: Path | None = None) -> Path | None:
     """The nearest folder, from ``start`` up, whose ``.episteme/`` has a ``config.toml``."""
     start = start.resolve()
-    skip = exclude_vault.resolve() if exclude_vault else None
     for folder in (start, *start.parents):
-        if skip is not None and (folder / PROJECT_DIR).resolve() == skip:
+        if exclude_vault is not None and inside_vault(folder / PROJECT_DIR, exclude_vault):
             continue
         if config_path(folder).is_file():
             return folder
@@ -186,45 +202,59 @@ def _is_link(path: Path) -> bool:
     return path.is_symlink() or path.parent.is_symlink()
 
 
-def _read_regular(path: Path) -> str:
-    """The text of a regular file under the size cap; symlinks are refused."""
-    if _is_link(path) or not path.is_file():
-        raise ProjectConfigError(f"{path} must be a regular file, not a link.")
-    if path.stat().st_size > MAX_BYTES:
-        raise ProjectConfigError(f"{path} is larger than {MAX_BYTES} bytes.")
-    return path.read_text(encoding="utf-8")
+def read_project_bytes(root: Path) -> bytes | None:
+    """The bytes of the project's ``config.toml`` (``None`` when absent).
 
-
-def load_project_config(root: Path, component: str | None = None) -> ProjectConfig | None:
-    """Parse and validate the project config (``None`` when there is none).
-
-    It does not check the trust: call ``trust_state`` first. With ``component``, that table is
-    validated strictly; the others are returned as written and never validated.
+    It has to be a regular file under ``MAX_BYTES``: links are refused and a bigger file is
+    never read whole.
     """
     path = config_path(root)
-    if not path.exists():
+    if not path.is_symlink() and not path.exists():
         return None
+    if _is_link(path) or not path.is_file():
+        raise ProjectConfigError(f"{path} must be a regular file, not a link.")
+    with path.open("rb") as fh:
+        data = fh.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ProjectConfigError(f"{path} is larger than {MAX_BYTES} bytes.")
+    return data
+
+
+def parse_project_config(root: Path, data: bytes, component: str | None = None) -> ProjectConfig:
+    """Parse and validate ``data``, the bytes of the project's ``config.toml``.
+
+    With ``component``, that table is validated strictly; the others are returned as written.
+    """
     try:
-        data = tomllib.loads(_read_regular(path))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-        raise ProjectConfigError(f"cannot read {path}: {exc}.") from exc
-    ignored = validate_data(data, component)
-    tables = {key: data[key] for key in COMPONENTS if isinstance(data.get(key), dict)}
+        parsed = tomllib.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise ProjectConfigError(f"cannot read {config_path(root)}: {exc}.") from exc
+    ignored = validate_data(parsed, component)
+    tables = {key: parsed[key] for key in COMPONENTS if isinstance(parsed.get(key), dict)}
     return ProjectConfig(
         root=root,
-        project=data.get("project"),
-        clients=tuple(data.get("clients", ())),
-        components=tuple(data.get("components", ())),
+        project=parsed.get("project"),
+        clients=tuple(parsed.get("clients", ())),
+        components=tuple(parsed.get("components", ())),
         tables=tables,
         ignored=tuple(key for key in ignored if key not in tables),
     )
 
 
+def load_project_config(root: Path, component: str | None = None) -> ProjectConfig | None:
+    """Read, parse and validate the project config (``None`` when there is none).
+
+    It does not check the trust: call ``trust_state`` first.
+    """
+    data = read_project_bytes(root)
+    return None if data is None else parse_project_config(root, data, component)
+
+
 # Trust registry ---------------------------------------------------------------------------
 
 
-def _fingerprint(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def fingerprint(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 def _trust_path(vault: Path) -> Path:
@@ -245,22 +275,39 @@ def _read_trust(vault: Path) -> dict[str, str]:
     return projects if isinstance(projects, dict) else {}
 
 
-def trust_state(vault: Path, root: Path) -> Trust:
-    path = config_path(root)
-    if not path.is_file():
+def _state(vault: Path, root: Path, data: bytes | None) -> Trust:
+    if data is None:
         return Trust.ABSENT
     known = _read_trust(vault).get(_trust_key(root))
     if known is None:
         return Trust.UNKNOWN
-    return Trust.TRUSTED if known == _fingerprint(path) else Trust.CHANGED
+    return Trust.TRUSTED if known == fingerprint(data) else Trust.CHANGED
 
 
-def record_trust(vault: Path, root: Path) -> None:
-    """Trust the project's current ``config.toml`` (the CLI wrote it, or the person confirmed)."""
+def trust_state(vault: Path, root: Path) -> Trust:
+    """Whether ``config.toml`` is trusted; a link or an oversized file never is."""
+    try:
+        data = read_project_bytes(root)
+    except ProjectConfigError:
+        return Trust.UNKNOWN
+    return _state(vault, root, data)
+
+
+def record_trust(vault: Path, root: Path, data: bytes | None = None) -> None:
+    """Trust ``data``, the bytes of ``config.toml`` that were validated (and shown).
+
+    Without ``data``, the file as it is now. A link or an oversized file is refused. If the
+    file changes after ``data`` was read, it shows up as ``changed`` and is asked again.
+    """
     from episteme.core.perms import make_private_dir
 
+    current = read_project_bytes(root)
+    if data is None:
+        data = current
+    if data is None:
+        raise ProjectConfigError(f"{config_path(root)} does not exist.")
     projects = _read_trust(vault)
-    projects[_trust_key(root)] = _fingerprint(config_path(root))
+    projects[_trust_key(root)] = fingerprint(data)
     make_private_dir(vault / ".index")
     text = json.dumps({"version": 1, "projects": projects}, indent=2, sort_keys=True)
     atomic_write(_trust_path(vault), text + "\n")
@@ -337,9 +384,15 @@ def write_project_setting(vault: Path, root: Path, change: Change) -> None:
     """
     _check_settable(change.path)
     target = config_path(root)
-    if trust_state(vault, root) in (Trust.UNKNOWN, Trust.CHANGED):
+    if inside_vault(target.parent, vault):
+        raise ProjectConfigError(
+            f"{target.parent} is the vault or inside it, not a project. "
+            "Run this from the project's folder."
+        )
+    data = read_project_bytes(root)
+    if _state(vault, root, data) in (Trust.UNKNOWN, Trust.CHANGED):
         raise UntrustedProjectError(f"{target} is not trusted on this machine.")
-    doc = tomlkit.parse(_read_regular(target) if target.exists() else "")
+    doc = tomlkit.parse("" if data is None else data.decode("utf-8"))
     apply_setting(doc, change)
     text = tomlkit.dumps(doc)
     first = change.path[0]
@@ -348,4 +401,4 @@ def write_project_setting(vault: Path, root: Path, change: Change) -> None:
         raise ProjectConfigError(f"{target.parent} must be a folder, not a link.")
     target.parent.mkdir(exist_ok=True)
     atomic_write(target, text)
-    record_trust(vault, root)
+    record_trust(vault, root, text.encode("utf-8"))

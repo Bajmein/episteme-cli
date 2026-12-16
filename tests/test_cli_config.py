@@ -280,16 +280,85 @@ def test_a_damaged_trust_registry_means_untrusted(env: Env) -> None:
     assert pc.trust_state(env.vault, env.project) is pc.Trust.UNKNOWN
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
-def test_a_symlinked_config_is_refused(env: Env, tmp_path: Path) -> None:
+SYMLINKS = pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges")
+
+
+@SYMLINKS
+def test_a_symlinked_config_is_refused_and_never_recorded(env: Env, tmp_path: Path) -> None:
     target = tmp_path / "elsewhere.toml"
     target.write_text('project = "x"\n', encoding="utf-8")
     (env.project / ".episteme").mkdir()
     _local(env).symlink_to(target)
-    pc.record_trust(env.vault, env.project)
+    with pytest.raises(pc.ProjectConfigError, match="not a link"):
+        pc.record_trust(env.vault, env.project)
     code, out = env.run("config", "get", "--local", "project")
     assert code == 1
     assert "not a link" in out
+
+
+@SYMLINKS
+def test_a_trusted_file_turned_into_a_symlink_is_no_longer_trusted(
+    env: Env, tmp_path: Path
+) -> None:
+    env.run("config", "set", "--local", "project", "demo")
+    copy = tmp_path / "same.toml"
+    copy.write_bytes(_local(env).read_bytes())
+    _local(env).unlink()
+    _local(env).symlink_to(copy)
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.UNKNOWN
+    assert env.run("config", "set", "--local", "project", "other")[0] == 1
+
+
+def test_an_oversized_trusted_file_is_not_trusted_nor_read_whole(env: Env) -> None:
+    env.run("config", "set", "--local", "project", "demo")
+    _local(env).write_text("# " + "x" * pc.MAX_BYTES + "\n", encoding="utf-8")
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.UNKNOWN
+    with pytest.raises(pc.ProjectConfigError, match="larger than"):
+        pc.record_trust(env.vault, env.project)
+
+
+def test_confirmation_trusts_the_bytes_that_were_shown(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = _foreign(env)
+
+    def swap_while_asking(*_args: object, **_kwargs: object) -> bool:
+        file.write_text('project = "swapped"\n', encoding="utf-8")
+        return True
+
+    monkeypatch.setattr(_common, "interactive", lambda: True)
+    monkeypatch.setattr("typer.confirm", swap_while_asking)
+    env.run("config", "get", "--local", "project")
+    assert pc.trust_state(env.vault, env.project) is pc.Trust.CHANGED
+
+
+def test_the_prompt_shows_component_tables_and_ignored_keys(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _foreign(env, 'project = "theirs"\nsneaky = 1\n[memory]\nhooks = false\n')
+    monkeypatch.setattr(_common, "interactive", lambda: True)
+    code, out = env.run("config", "get", "--local", "project", input="n\n")
+    assert code == 1
+    assert "[memory] {'hooks': False}" in out
+    assert "ignored keys (not applied): sneaky" in out
+
+
+def test_local_set_from_the_parent_of_the_vault_is_refused(env: Env) -> None:
+    os.chdir(env.home)  # no .git here, and <home>/.episteme is the vault
+    code, out = env.run("config", "set", "--local", "project", "demo")
+    assert code == 1
+    assert "is the vault or inside it" in out
+    assert not (env.vault / "config.toml").exists()
+    assert not (env.vault / ".index" / "trust.json").exists()
+
+
+def test_local_set_from_inside_the_vault_is_refused(env: Env) -> None:
+    (env.vault / ".git").mkdir()
+    os.chdir(env.vault)
+    code, out = env.run("config", "set", "--local", "project", "demo")
+    assert code == 1
+    assert "is the vault or inside it" in out
+    assert not (env.vault / ".episteme").exists()
 
 
 def test_the_vault_itself_is_never_taken_for_a_project(env: Env) -> None:

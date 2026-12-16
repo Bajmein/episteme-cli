@@ -2,6 +2,8 @@
 
 Servidor MCP en Python que sirve un vault Markdown compatible con Obsidian (documentación y memoria de proyectos). El contrato de cada tool está en su docstring; el detalle para personas, en `docs/`.
 
+Este repo es `episteme-cli` (antes `episteme`; la carpeta local se renombrará): la CLI `episteme`, el núcleo común y los servidores MCP `memory`, `docs` y `messages`, y lo único que va a PyPI. Mientras duran las olas 2 a 5 del rediseño, el código sigue siendo el de v0.42.0 (un solo servidor `episteme`); el plan y su estado están en `REDESIGN-PLAN.md`.
+
 ## Comandos
 
 ```sh
@@ -28,7 +30,7 @@ Python: el paquete pide `>=3.14` (`requires-python`, ruff `py314`); aquí y en e
 
 ## Invariantes
 
-- **Alcance cerrado.** Solo tools MCP, sin CLI para el agente; `scripts/` es de la persona, en local. Fuera de `memory/`, los tools escriben solo en zonas con tool propio (`docs`, `sesiones` con `session`, `planes` con `plan`), y `recall`, que solo escribe `[recall] groups` de `episteme.toml`. No hay mover, renombrar, borrar, sync, web, HTTP ni embeddings; única excepción: `docs(action="remove")` mueve una suite entera a `.index/trash/` y quita su zona de `episteme.toml`. Nada de tools, parámetros u opciones sin pedido.
+- **Alcance cerrado.** El agente llega al vault solo por tools MCP o por los subcomandos administrativos de la CLI (`episteme config`, `episteme memory recall`, `episteme docs remove`), siempre con aprobación: van con `Bash(episteme <sub> *)` en `ask`, nunca en `allow` ni con `Bash(episteme *)`, y se documentan en una skill bajo demanda. Nunca toca el vault directo (ni Bash, ni Read/Edit/Write sobre `~/.episteme`); `scripts/` es de la persona, en local. Fuera de `memory/`, los tools escriben solo en zonas con tool propio (`docs`, `sesiones` con `session`, `planes` con `plan`), y `recall`, que solo escribe `[recall] groups` de `episteme.toml`. No hay mover, renombrar, borrar, sync, web, HTTP ni embeddings; única excepción: `docs(action="remove")` mueve una suite entera a `.index/trash/` y quita su zona de `episteme.toml`. (Hoy `recall` y `docs(action="remove")` son tools MCP; por P9 pasan a la CLI: `episteme memory recall list|add|remove` y `episteme docs remove <suite> [--yes]`.) Nada de tools, parámetros u opciones sin pedido.
 - **Paquetes.** `memory/`, `index/`, `docs/`, `session/` y `plans/` reexportan en `__init__.py`: `from episteme import memory`, no el módulo interno.
 - **SDK de MCP 2.x** (`mcp>=2.3,<3`). La clase es `MCPServer`; `instructions=` siempre por keyword (por posición acaba en `title`). Los tipos de `mcp.types` son pydantic en snake_case (`input_schema`, `structured_content`, `is_error`); el camelCase solo sale con `model_dump(by_alias=True)`. Si algo no cuadra, manda el código del SDK en `.venv`.
 - **Tests.** `tests/fixtures/vault/` no se modifica: los tests lo copian a `tmp_path`. Los de integración arrancan el servidor por stdio (`stdio_client`, `ClientSession`).

@@ -1,6 +1,6 @@
 # Instrucciones para agentes
 
-`episteme` es un servidor MCP en Python que sirve un vault Markdown compatible con Obsidian (documentación y memoria de proyectos). El detalle está en `CLAUDE.md`, `.claude/rules/` y `docs/`; esto es solo lo que aplica a cualquier agente.
+`episteme` (el repo es `episteme-cli`; la carpeta local se renombrará) es un servidor MCP en Python, con CLI, que sirve un vault Markdown compatible con Obsidian (documentación y memoria de proyectos). El detalle está en `CLAUDE.md`, `.claude/rules/` y `docs/`; esto es solo lo que aplica a cualquier agente.
 
 ## Comandos
 
@@ -28,7 +28,7 @@ Dependencias solo con `uv` (`uv add`), nunca `pip install`.
 
 ## Reglas
 
-- La interfaz es solo tools MCP: no hay CLI para el agente. El alcance es cerrado: fuera de `memory/`, los tools solo escriben en zonas con un tool propio (`docs` con `docs(action="write")`, `sesiones` con `session` y `planes` con `plan`), y `recall`, que solo escribe `[recall] groups` de `episteme.toml`. No hay tools para mover, renombrar ni borrar notas, ni sync, web, HTTP o embeddings; la única excepción es `docs(action="remove")`, que mueve una suite entera a `.index/trash/` y quita su zona de `episteme.toml`.
+- La interfaz del agente son los tools MCP y, siempre con aprobación de la persona, los subcomandos administrativos de la CLI (`episteme config`, `episteme memory recall`, `episteme docs remove`); nunca toca el vault directo. El alcance es cerrado: fuera de `memory/`, los tools solo escriben en zonas con un tool propio (`docs` con `docs(action="write")`, `sesiones` con `session` y `planes` con `plan`), y `recall`, que solo escribe `[recall] groups` de `episteme.toml`. No hay tools para mover, renombrar ni borrar notas, ni sync, web, HTTP o embeddings; la única excepción es `docs(action="remove")`, que mueve una suite entera a `.index/trash/` y quita su zona de `episteme.toml`. (Hoy `recall` y `docs(action="remove")` son tools MCP; por P9 pasan a la CLI.)
 - `tests/fixtures/` no se modifica: los tests copian el vault a `tmp_path` antes de escribir.
 - Portabilidad a Windows: rutas con `pathlib` u `os.path`, lecturas con `encoding="utf-8"` y escrituras con `newline=""`.
 - Un cambio que note quien usa episteme se anota en [`.github/CHANGELOG.md`](CHANGELOG.md), en «Sin publicar».

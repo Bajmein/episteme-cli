@@ -28,6 +28,39 @@ def _start(*args: str, env: dict[str, str] | None = None) -> subprocess.Complete
     )
 
 
+def _imported_roots(
+    *args: str, stdin: str = ""
+) -> tuple[subprocess.CompletedProcess[str], set[str]]:
+    """Run ``python -X importtime -m episteme`` and return the top-level modules imported."""
+    proc = subprocess.run(
+        [sys.executable, "-X", "importtime", "-m", "episteme", *args],
+        capture_output=True,
+        text=True,
+        input=stdin,
+        timeout=30,
+        env={k: v for k, v in os.environ.items() if k != "EPISTEME_VAULT"},
+    )
+    roots = {
+        line.rsplit("|", 1)[1].strip().split(".")[0]
+        for line in proc.stderr.splitlines()
+        if line.startswith("import time:") and "|" in line
+    }
+    return proc, roots
+
+
+def test_hook_noop_prints_empty_json_without_heavy_imports() -> None:
+    proc, roots = _imported_roots("hook", stdin="{}")
+    assert proc.returncode == 0
+    assert proc.stdout == "{}\n"
+    assert not roots & {"mcp", "rich", "typer", "click", "pydantic"}
+
+
+def test_serve_with_a_missing_vault_does_not_import_rich(tmp_path: Path) -> None:
+    proc, roots = _imported_roots("serve", "memory", "--vault", str(tmp_path / "nope"))
+    assert proc.returncode == 2
+    assert "rich" not in roots
+
+
 def test_default_vault_is_created(tmp_path: Path) -> None:
     _start(env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
     toml = tmp_path / ".episteme" / "episteme.toml"

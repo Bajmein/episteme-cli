@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
@@ -241,3 +242,44 @@ def test_v1_log_gains_client_and_server(tmp_path: Path) -> None:
         act.close()
     assert {"client", "server"} <= set(_columns(db))
     assert _version(db) == 2
+
+
+def test_server_column_added_by_another_process_first_is_not_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from episteme.core import activity
+
+    first = Activity(tmp_path)
+    try:
+        first.record("search", {}, "x", 1, True)
+    finally:
+        first.close()
+    answers = iter([False, True])  # the check ran before the other process added the column
+    monkeypatch.setattr(activity, "_has_server_column", lambda _conn: next(answers))
+    second = Activity(tmp_path, server="docs")
+    try:
+        second.record("read", {}, "x", 1, True)
+    finally:
+        second.close()
+    assert [(r["tool"], r["server"]) for r in rows(first.db_path)] == [
+        ("search", "memory"),
+        ("read", "docs"),
+    ]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_record_never_raises_on_a_read_only_v042_log(tmp_path: Path) -> None:
+    db = tmp_path / ".index" / "activity.db"
+    db.parent.mkdir()
+    conn = sqlite3.connect(db)
+    conn.executescript(V042_SCHEMA + "pragma user_version = 2;")
+    conn.commit()
+    conn.close()
+    db.chmod(0o444)
+    act = Activity(tmp_path)
+    try:
+        act.record("search", {}, "x", 1, True)  # best effort: it logs nothing and does not raise
+    finally:
+        act.close()
+        db.chmod(0o600)
+    assert "server" not in _columns(db)

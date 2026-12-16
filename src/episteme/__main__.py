@@ -9,9 +9,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from episteme.errors import StartupError
-from episteme.perms import FILE_MODE, make_private_dir
-from episteme.vault import CONFIG_FILE
+# episteme.errors pulls in mcp: import it (and the vault) inside the functions, so that
+# ``episteme --version`` stays light.
 
 DEFAULT_TOML = """\
 # Vault global de episteme, creado al arrancar sin --vault ni EPISTEME_VAULT.
@@ -45,6 +44,8 @@ mode = "session"
 
 
 def _check_fts5() -> None:
+    from episteme.errors import StartupError
+
     try:
         with contextlib.closing(sqlite3.connect(":memory:")) as conn:
             conn.execute("create virtual table t using fts5(x)")
@@ -69,6 +70,9 @@ def resolve_vault(arg: str | None) -> Path:
 
 def _default_vault_raw() -> str:
     """The default vault path as a string, creating it (owner-only) when missing."""
+    from episteme.perms import FILE_MODE, make_private_dir
+    from episteme.vault import CONFIG_FILE
+
     path = default_vault()
     if not path.exists():
         make_private_dir(path)
@@ -80,6 +84,9 @@ def _default_vault_raw() -> str:
 
 def _check_vault_path(raw: str) -> Path:
     """The vault at ``raw`` once it is absolute, an existing directory and has the config."""
+    from episteme.errors import StartupError
+    from episteme.vault import CONFIG_FILE
+
     path = Path(raw)
     if not path.is_absolute():
         raise StartupError(f'vault path "{raw}" is not absolute. Pass an absolute path.')
@@ -104,18 +111,47 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: list[str] | None = None) -> None:
-    args = parse_args(argv)
+def serve_stdio(vault_arg: str | None, project: str | None) -> None:
+    """Validate the vault and run the stdio server; a startup error exits with 2."""
+    from episteme.errors import StartupError
+
     try:
-        vault = resolve_vault(args.vault)
+        vault = resolve_vault(vault_arg)
         _check_fts5()
         from episteme.server import build_server
 
-        server = build_server(vault, args.project)
+        server = build_server(vault, project)
     except StartupError as exc:
         print(f"episteme: {exc}", file=sys.stderr)
         sys.exit(2)
     server.run("stdio")
+
+
+def _print_version() -> None:
+    from importlib.metadata import version
+
+    print(f"episteme {version('episteme-cli')}")
+
+
+def _is_legacy(argv: list[str]) -> bool:
+    """True for ``episteme [--vault X] [--project P]``, the pre-CLI way to start the server."""
+    return not argv or argv[0] in ("--vault", "--project") or argv[0].startswith(
+        ("--vault=", "--project=")
+    )
+
+
+def main(argv: list[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv in (["--version"], ["-V"]):
+        _print_version()
+        return
+    if _is_legacy(argv):
+        args = parse_args(argv)
+        serve_stdio(args.vault, args.project)
+        return
+    from episteme.cli import app
+
+    app(args=argv, prog_name="episteme")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 [project]
-name = "episteme-memory"
+name = "episteme-cli"
 version = "0.42.0"
 description = "Agentic memory and knowledge vault: an MCP server that serves an Obsidian-compatible Markdown vault as persistent project documentation and memory."
 readme = "README.md"
@@ -19,12 +19,13 @@ dependencies = [
     "pydantic>=2.14.3,<3",
     "pyyaml>=6.0.3",
     "tomlkit>=0.15.3",
+    "typer>=0.29,<0.30",
 ]
 
 [project.urls]
-Repository = "https://github.com/Bajmein/episteme"
-Issues = "https://github.com/Bajmein/episteme/issues"
-Changelog = "https://github.com/Bajmein/episteme/blob/main/.github/CHANGELOG.md"
+Repository = "https://github.com/Bajmein/episteme-cli"
+Issues = "https://github.com/Bajmein/episteme-cli/issues"
+Changelog = "https://github.com/Bajmein/episteme-cli/blob/main/.github/CHANGELOG.md"
 
 [project.scripts]
 episteme = "episteme.__main__:main"
@@ -99,10 +100,12 @@ paths = ["src", "scripts", "tests", "plugin", "plugin-docs"]
 # yaml.SafeDumper hook (markdown._FrontmatterDumper); trigger is a session tool parameter kept
 # (and ignored) since 0.18 so hooks installed before still validate.
 # _claude_config is an autouse pytest fixture (tests that start the server with a transcript root).
+# Typer callbacks and commands are registered by their decorators, never called by name.
 ignore_names = [
     "row_factory", "anyio_backend", "pytestmark", "do_GET", "log_message", "ignore_aliases",
     "trigger", "_claude_config",
 ]
+ignore_decorators = ["@*.callback", "@*.command"]
 
 [tool.coverage.run]
 source = ["episteme"]

@@ -175,7 +175,7 @@ Al compactar, episteme guarda el estado del trabajo; en una sesión nueva lo ret
 | Documento | Contenido |
 | :-- | :-- |
 | [Instalación](https://github.com/Bajmein/episteme/blob/main/docs/instalacion.md) | A mano, el plugin, agy y Copilot CLI |
-| [Configuración](https://github.com/Bajmein/episteme/blob/main/docs/configuracion.md) | Argumentos, variables y `episteme.toml` |
+| [Configuración](https://github.com/Bajmein/episteme/blob/main/docs/configuracion.md) | Argumentos, variables, `episteme.toml`, y los comandos `episteme init`, `status` y `config` |
 | [Tools y memorias](https://github.com/Bajmein/episteme/blob/main/docs/tools.md) | Las herramientas, las memorias y los errores |
 | [Estado de la sesión](https://github.com/Bajmein/episteme/blob/main/docs/sesion.md) | Retomar el trabajo tras compactar o `/clear` |
 | [Planes](https://github.com/Bajmein/episteme/blob/main/docs/planes.md) | La copia de cada plan |

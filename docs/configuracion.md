@@ -23,6 +23,23 @@ sqlite3 <vault>/.index/activity.db "select tool, count(*) from calls where at >=
 
 El índice vive en `<vault>/.index/index.db`: es una caché que se reconstruye sola. Junto a él, `.index/maintenance.db` guarda cuándo corrió cada tarea de mantención y qué cambió (no se reconstruye), y `.index/messages.db` los mensajes entre sesiones de agentes (solo con `[messages] enabled = true`; sesiones, mensajes, entregas y presupuesto anti-bucle; tampoco se reconstruye, y su esquema solo crece con migraciones aditivas porque varias versiones de episteme comparten `.index/`). En Linux y macOS, `.index/` se crea con permisos 0700 y sus bases con 0600 (en Windows no aplica). Añade `.index/` al `.gitignore` del vault. Dentro está también `.index/docs-inbox/<suite>/`, la bandeja donde `docs_check.py` deja las páginas descargadas hasta que `docs(action="write")` las toma con `body_ref`; no es caché del índice. `revise` toma un bloqueo en `.index/write.lock`, que tampoco es caché.
 
+## Comandos `init`, `status` y `config`
+
+```sh
+episteme init [--vault <ruta>]            # crea el vault y detecta los clientes
+episteme status [--vault <ruta>]          # vault, clientes y config del proyecto
+episteme config get <clave> [--local]     # lee un ajuste
+episteme config set <clave> <valor> [--local] [--yes]
+episteme config add <clave> <elemento> [--local] [--yes]   # añade a una lista, sin duplicar
+```
+
+- `init` crea `~/.episteme` (o `--vault` / `EPISTEME_VAULT`, ruta absoluta) con permisos 0700 y un `episteme.toml` de partida. Repetirlo no toca un `episteme.toml` existente. Detecta `claude`, `agy` y `copilot` en el `PATH` (en ese orden) pero no registra nada: eso es de `episteme enable`. `status` y `config` nunca crean el vault.
+- **Global (por defecto).** La clave es `<tabla>.<clave>` del `episteme.toml` del vault (`backup.keep`, `messages.enabled`, `zones.docs.mode`…). Tablas admitidas: `zones`, `session`, `maintenance`, `backup`, `plans`, `recall`, `messages`, `memory`, `docs` y `agentic`. El texto nuevo pasa por el mismo `load_config` que usa el servidor antes de escribir: si lo rechaza (o el destino del backup cae dentro del vault), el archivo queda intacto y sale con código 1. Se escribe con un archivo temporal y `os.replace`, conserva el modo y no toca el resto del archivo (comentarios incluidos). Las tablas `[memory]`, `[docs]` y `[agentic]` las valida cada componente; hoy no se les exige ninguna clave.
+- **Proyecto (`--local`).** `<proyecto>/.episteme/config.toml` (se busca desde el directorio actual hacia arriba; si no existe, se crea en la raíz git o en el directorio actual). Solo admite una lista cerrada de claves: `project` (nombre de hasta 64 caracteres: letras, dígitos, `.`, `_`, `-`), `clients` (`claude`, `agy`, `copilot`), `components` (`memory`, `docs`, `messages`, `agentic`) y `<componente>.hooks` (`true`/`false`). Zonas, rutas, `private`, `isolated` y el destino del backup solo van en la global. Cada componente valida su tabla y no mira las ajenas; lo que está fuera de la lista no se aplica (`status` lo nombra).
+- **Confianza.** Un repo ajeno puede traer su `.episteme/`, así que el archivo solo se aplica si esta máquina lo escribió o lo confirmaste. El registro está en `<vault>/.index/trust.json` (0600): la ruta absoluta del proyecto y el SHA-256 del `config.toml`. Un archivo sin entrada (`unknown`) o cambiado desde entonces (`changed`) no se lee ni se escribe sin confirmar: con terminal, `episteme config` muestra lo que fijaría y pregunta; sin terminal, sale con código 1 sin aplicar nada (`--yes` en `set` y `add` confirma por adelantado). Lo que escribe la CLI se registra al momento. Perder `trust.json` solo obliga a confirmar otra vez.
+- **Valores.** `set` lee el valor como TOML (`true`, `7`, `["a"]`, `"texto"`); si no es TOML válido, lo toma como texto.
+- **El agente.** Puede usar `episteme config` solo con aprobación: va con `Bash(episteme config *)` en `ask`, nunca en `allow`.
+
 ## `episteme.toml`
 
 Marca la carpeta como vault y declara las zonas:

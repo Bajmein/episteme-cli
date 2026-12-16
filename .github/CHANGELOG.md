@@ -4,6 +4,14 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Añadido
+
+- Nueva CLI de Typer: `episteme --help`, `episteme serve memory [--vault] [--project]` y `episteme --version` (`-V`, sin cargar typer, rich ni mcp).
+
+### Cambiado
+
+- El paquete pasa a llamarse `episteme-cli` (antes `episteme-memory`) y sus enlaces apuntan a `Bajmein/episteme-cli`. `episteme [--vault] [--project]` y `python -m episteme --vault …` siguen arrancando el servidor, sin subcomando, para las instalaciones y hooks actuales.
+
 ## [0.42.0] - 2026-12-05
 
 ### Añadido

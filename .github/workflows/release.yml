@@ -1,9 +1,8 @@
 name: Release
 
-# Un tag v* publica en PyPI; a mano (workflow_dispatch) se prueba en TestPyPI.
+# Solo se publica a mano (workflow_dispatch), en TestPyPI o PyPI según `target`. Un tag v* no
+# publica: el trigger por tag se reactiva en M5.5, cuando episteme-cli llegue a PyPI.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       target:
@@ -38,11 +37,9 @@ jobs:
 
   publish:
     needs: build
-    # En pypi solo desde un tag; testpypi, desde cualquier rama.
-    if: github.event_name == 'push' || inputs.target == 'testpypi' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: ${{ github.event_name == 'push' && 'pypi' || inputs.target }}
+    environment: ${{ inputs.target }}
     permissions:
       contents: read
       id-token: write   # trusted publishing por OIDC, sin token
@@ -55,7 +52,7 @@ jobs:
         with:
           enable-cache: false
       - env:
-          TARGET: ${{ github.event_name == 'push' && 'pypi' || inputs.target }}
+          TARGET: ${{ inputs.target }}
         run: |
           if [ "$TARGET" = testpypi ]; then
             uv publish --trusted-publishing always --publish-url https://test.pypi.org/legacy/

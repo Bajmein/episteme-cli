@@ -180,7 +180,7 @@ All in Spanish.
 | Document | Contents |
 | :-- | :-- |
 | [Installation](https://github.com/Bajmein/episteme/blob/main/docs/instalacion.md) | By hand, the plugin, agy and Copilot CLI |
-| [Configuration](https://github.com/Bajmein/episteme/blob/main/docs/configuracion.md) | Arguments, variables, `episteme.toml`, and the `episteme init`, `status` and `config` commands |
+| [Configuration](https://github.com/Bajmein/episteme/blob/main/docs/configuracion.md) | Arguments, variables, `episteme.toml`, and the `episteme init` (vault and project), `status` and `config` commands |
 | [Tools and memories](https://github.com/Bajmein/episteme/blob/main/docs/tools.md) | The tools, the memories and the errors |
 | [Session state](https://github.com/Bajmein/episteme/blob/main/docs/sesion.md) | Picking up the work after compacting or `/clear` |
 | [Plans](https://github.com/Bajmein/episteme/blob/main/docs/planes.md) | The copy of each plan |

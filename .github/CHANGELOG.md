@@ -18,6 +18,7 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ### Cambiado
 
+- `episteme init` enlaza ahora el proyecto con la base: además del vault, crea `<proyecto>/.episteme/config.toml` si falta (`project` = nombre de la carpeta, `components = []`) o valida el que hay, lo registra en `trust.json` e informa de los componentes declarados que no están instalados (`episteme add <c>`). Un `config.toml` ajeno se muestra y pide confirmación (`--yes` sin terminal). `episteme init --global` conserva el comportamiento anterior. `init` y `serve` completan un `~/.episteme` que existe sin `episteme.toml`. Ver [Configuración](../docs/configuracion.md).
 - El paquete pasa a llamarse `episteme-cli` (antes `episteme-memory`) y sus enlaces apuntan a `Bajmein/episteme-cli`. `episteme [--vault] [--project]` y `python -m episteme --vault …` siguen arrancando el servidor, sin subcomando, para las instalaciones y hooks actuales.
 
 ## [0.42.0] - 2026-12-05

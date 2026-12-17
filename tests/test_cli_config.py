@@ -19,7 +19,7 @@ from episteme.core.vault import load_config
 @pytest.fixture
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
     made = make_env(tmp_path, monkeypatch)
-    assert made.run("init")[0] == 0
+    assert made.run("init", "--global")[0] == 0
     return made
 
 

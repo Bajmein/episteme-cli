@@ -15,8 +15,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from episteme.cli import _common
-from episteme.cli._common import VaultOption, existing_vault, fail
+from episteme.cli._common import VaultOption, YesOption, confirm_trust, existing_vault, fail
 
 if TYPE_CHECKING:
     from episteme.core.project_config import Change
@@ -118,28 +117,6 @@ def _project_root(vault: Path, create: bool) -> Path:
     return root
 
 
-def _confirm_trust(vault: Path, root: Path, judged: tuple[str, bytes | None], yes: bool) -> None:
-    """Ask before applying a ``.episteme/`` this machine did not write; record the answer.
-
-    ``judged`` is the trust and the bytes the caller read once: those bytes are what is
-    validated, shown and trusted.
-    """
-    from episteme.core.project_config import config_path, parse_project_config, record_trust
-
-    state, data = judged
-    config = None if data is None else parse_project_config(root, data)
-    typer.echo(f"{config_path(root)} is {state} on this machine.", err=True)
-    if config is not None:
-        typer.echo(f"It sets {config.summary()}", err=True)
-    if not yes:
-        if not _common.interactive():
-            fail("not applied: it is not trusted and there is no terminal to confirm. "
-                 "Review it, then rerun in a terminal (or with --yes).")
-        if not typer.confirm("Apply it?", default=False, err=True):
-            fail("not applied.")
-    record_trust(vault, root, data)
-
-
 def _local_root(vault: Path, create: bool, assume_yes: bool) -> tuple[Path, bytes | None]:
     """The project folder and the bytes of its config, read once and trusted or confirmed."""
     from episteme.core.project_config import ProjectConfigError, Trust, read_trusted
@@ -148,7 +125,7 @@ def _local_root(vault: Path, create: bool, assume_yes: bool) -> tuple[Path, byte
     try:
         state, data = read_trusted(vault, root)
         if state in (Trust.UNKNOWN, Trust.CHANGED):
-            _confirm_trust(vault, root, (state, data), assume_yes)
+            confirm_trust(vault, root, (state, data), assume_yes)
     except ProjectConfigError as exc:
         fail(str(exc))
     return root, data
@@ -212,11 +189,6 @@ def _change(key: str, raw: str, opts: _Options) -> None:
         except ProjectConfigError as exc:
             fail(f"{exc} Nothing was written.")
     typer.echo(f"{'Added to' if opts.add else 'Set'} {key}")
-
-
-YesOption = Annotated[
-    bool, typer.Option("--yes", help="Trust an unknown .episteme/ without asking.")
-]
 
 
 # @CodeScene(disable:"Excess Number of Function Arguments") one parameter per Typer option

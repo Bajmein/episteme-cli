@@ -44,7 +44,7 @@ def _project_lines(root: Path | None, vault: Path) -> list[str]:
     state = trust_state(vault, root)
     lines = [f"Project: {root}", f"  config: .episteme/config.toml ({state})"]
     if state in (Trust.UNKNOWN, Trust.CHANGED):
-        return [*lines, "  not applied: confirm it with `episteme config get --local <key>`"]
+        return [*lines, "  not applied: confirm it with `episteme init`"]
     try:
         config = load_project_config(root)
     except ProjectConfigError as exc:

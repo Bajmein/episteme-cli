@@ -18,6 +18,10 @@ VaultOption = Annotated[
     typer.Option("--vault", help="Absolute vault path (or EPISTEME_VAULT; default ~/.episteme)."),
 ]
 
+YesOption = Annotated[
+    bool, typer.Option("--yes", help="Trust an unknown .episteme/ without asking.")
+]
+
 
 def fail(message: str) -> NoReturn:
     typer.echo(f"episteme: {message}", err=True)
@@ -53,3 +57,25 @@ def existing_vault(arg: str | None) -> Path:
     if not (path / CONFIG_FILE).is_file():
         fail(f'"{path}" is not a vault (no {CONFIG_FILE}). Run `episteme init` first.')
     return path
+
+
+def confirm_trust(vault: Path, root: Path, judged: tuple[str, bytes | None], yes: bool) -> None:
+    """Ask before applying a ``.episteme/`` this machine did not write; record the answer.
+
+    ``judged`` is the trust and the bytes the caller read once: those bytes are what is
+    validated, shown and trusted.
+    """
+    from episteme.core.project_config import config_path, parse_project_config, record_trust
+
+    state, data = judged
+    config = None if data is None else parse_project_config(root, data)
+    typer.echo(f"{config_path(root)} is {state} on this machine.", err=True)
+    if config is not None:
+        typer.echo(f"It sets {config.summary()}", err=True)
+    if not yes:
+        if not interactive():
+            fail("not applied: it is not trusted and there is no terminal to confirm. "
+                 "Review it, then rerun in a terminal (or with --yes).")
+        if not typer.confirm("Apply it?", default=False, err=True):
+            fail("not applied.")
+    record_trust(vault, root, data)

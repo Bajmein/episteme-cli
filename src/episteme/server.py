@@ -12,7 +12,7 @@ from episteme import __version__
 from episteme.core.activity import Activity
 from episteme.core.engine import Engine
 from episteme.messages import Store as MessageStore
-from episteme.servers.memory import MemoryServer, _track_paths, register_memory
+from episteme.servers.memory import NO_MATCH_HINT, MemoryServer, _track_paths, register_memory
 from episteme.servers.memory import _track_result as _track_result
 from episteme.tools import docs, recall
 from episteme.tools import messages as messages_tool
@@ -68,6 +68,7 @@ class LegacyServer(MemoryServer):
     """The single v0.42 server: removed-tool answers, trail tracking and docs writes."""
 
     removed = REMOVED_TOOLS
+    plugin = "episteme"
 
     def _after_call(self, name: str, arguments: dict[str, Any], text: str) -> None:
         """Count writes and track the notes of the trail."""
@@ -83,7 +84,7 @@ def _messages_store(engine: Engine) -> MessageStore | None:
 
 def build_server(vault: Path, project: str | None = None) -> MCPServer:
     """Create the MCP server for ``vault``; raises StartupError on a bad episteme.toml."""
-    engine = Engine(vault, project)
+    engine = Engine(vault, project, no_match_hint=NO_MATCH_HINT)
     has_docs = bool(engine.vault.docs_zones)
     instructions = INSTRUCTIONS + DOCS_INSTRUCTIONS if has_docs else INSTRUCTIONS
     if engine.vault.config.messages.enabled:

@@ -60,16 +60,6 @@ def caller_identity(context: Context | None) -> tuple[str | None, str | None]:
         return None, None
 
 
-def _silent_delivery(name: str, arguments: Any, text: str) -> bool:
-    """A ``context(mode="messages")`` call that returned nothing: hooks fire it on every step."""
-    return (
-        name == "context"
-        and isinstance(arguments, dict)
-        and arguments.get("mode") == "messages"
-        and not text
-    )
-
-
 def _validation_message(exc: ValidationError) -> str:
     parts = []
     for err in exc.errors():
@@ -137,12 +127,17 @@ class EpistemeServer(MCPServer):
     def _after_call(self, name: str, arguments: dict[str, Any], text: str) -> None:
         """Runs after each successful call, before it is logged; servers override it."""
 
+    def _silent_delivery(self, name: str, arguments: Any, text: str) -> bool:
+        """Whether this call is a silent hook delivery that returned nothing and must leave no
+        activity row (hooks fire them on every step); servers override it. Default: never."""
+        return False
+
     def _fallback_session(self) -> str | None:
         """The session id to log when the call carries none; servers override it."""
         return None
 
     def _log(self, name: str, arguments: Any, text: str, outcome: Outcome) -> None:
-        if self.activity is not None and not _silent_delivery(name, arguments, text):
+        if self.activity is not None and not self._silent_delivery(name, arguments, text):
             ms = round((time.perf_counter() - outcome.start) * 1000)
             client, session = outcome.caller
             # Agent calls may carry no session id; the server decides what stands in for it.

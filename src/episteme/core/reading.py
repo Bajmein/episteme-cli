@@ -1,8 +1,14 @@
-"""Reading tools: search and read (read also gives the links of a note)."""
+"""Reading tools shared by the servers: search and read (read also gives the links of a note).
+
+``register(server, engine, profile=...)`` is the entry point. The ``memory`` profile (the
+default) registers the tools of the memory server; the ``docs`` profile registers the same two
+tools without ``priority_min``, ``valid`` and ``project`` and with texts that never name
+memories. Only ``episteme.core`` is imported here, so any component can use it.
+"""
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
@@ -127,9 +133,72 @@ def _register_search(server: MCPServer, engine: Engine) -> None:
             path, type, tags, project, status, zone, priority_min, valid, linked_to
         )
         with engine.session():
-            return dump(
-                engine.search(query, filters, limit, facets, match)
-            )
+            return dump(engine.search(query, filters, limit, facets, match))
+
+
+_DocsQueryArg = Annotated[
+    str | None,
+    Field(
+        description='Words that must all appear (AND; any of them with match="any"); '
+        '"quoted text" is a phrase; '
+        "`a-b` is the words a and b; `word*` matches any word starting with it. "
+        "Case and accents are ignored. "
+        "Optional when tags, type, zone or facets is given."
+    ),
+]
+_DocsTagsArg = Annotated[
+    list[str] | None,
+    Field(description="Tags the note must all have; `dominio:x` is read as `dominio/x`."),
+]
+_DocsTypeArg = Annotated[str | None, Field(description="Frontmatter type, e.g. reference.")]
+_DocsStatusArg = Annotated[
+    str | None,
+    Field(
+        description="active, speculative, superseded or archived. Default: everything "
+        'except superseded and archived notes; "any" includes them '
+        "(rows then carry status and superseded_by)."
+    ),
+]
+_DocsZoneArg = Annotated[
+    str | None,
+    Field(description='Only notes of this zone, as in episteme.toml, e.g. "docs/claude-code".'),
+]
+
+
+def _register_docs_search(server: MCPServer, engine: Engine) -> None:
+    """Register the search tool of the ``docs`` profile."""
+
+    @server.tool(annotations=READ_ONLY, structured_output=False)
+    def search(
+        query: _DocsQueryArg = None,
+        path: _PathArg = None,
+        type: _DocsTypeArg = None,
+        tags: _DocsTagsArg = None,
+        status: _DocsStatusArg = None,
+        limit: _LimitArg = 20,
+        zone: _DocsZoneArg = None,
+        facets: _FacetsArg = False,
+        match: _MatchArg = "all",
+        linked_to: _LinkedToArg = None,
+    ) -> str:
+        """Full-text search over the documentation, best matches first.
+
+        With no query, lists the notes matching the filters. If no note has all the words,
+        retries with any of them ("match": "or", "note"); with 1-2 hits and 2+ words,
+        "partial" lists up to 5 more notes with some of the words.
+        With match="any" or after that retry, each row carries "matched": the words it has.
+        Returns JSON {"results": [{"path", "title", "line", "snippet", "score", and when set
+        "zone", "type", "status", "created", "description", "heading", "superseded_by"}],
+        "total"}. `line` is the 1-based line of the first match; open it with
+        read(path, lines=...). With no results, "hints" says which filter matches nothing.
+        linked_to also filters (it can replace the query).
+        facets=true adds "facets": counts by zone, type, status and tags.
+        When a snippet holds what looks like a credential, "warnings" lists
+        "<credential type> in <path>"; the snippet is not redacted.
+        """
+        filters = SearchFilters(path, type, tags, None, status, zone, None, None, linked_to)
+        with engine.session():
+            return dump(engine.search(query, filters, limit, facets, match))
 
 
 _NoteOrNameArg = Annotated[
@@ -241,7 +310,16 @@ def _register_read(server: MCPServer, engine: Engine) -> None:
             return dump(result)
 
 
-def register(server: MCPServer, engine: Engine) -> None:
-    """Register the reading tools on ``server``."""
-    _register_search(server, engine)
+def register(
+    server: MCPServer, engine: Engine, profile: Literal["memory", "docs"] = "memory"
+) -> None:
+    """Register ``search`` and ``read`` on ``server``, backed by ``engine``.
+
+    ``profile="memory"`` (default) keeps every filter and the texts that name memories.
+    ``profile="docs"`` drops ``priority_min``, ``valid`` and ``project`` and names no memories.
+    """
+    if profile == "docs":
+        _register_docs_search(server, engine)
+    else:
+        _register_search(server, engine)
     _register_read(server, engine)

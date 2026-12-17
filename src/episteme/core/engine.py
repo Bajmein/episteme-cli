@@ -52,8 +52,7 @@ SIMILAR_TAGS_CUTOFF = 0.6
 LINKS_DEPTH_MAX = 3
 NO_MATCH_HINT = (
     "Nothing matches. search is literal: try the plural, the abbreviation or the "
-    'proper name, all in one query with match="any", or drop a filter. '
-    "If you find the answer elsewhere, save it with remember."
+    'proper name, all in one query with match="any", or drop a filter.'
 )
 
 
@@ -65,7 +64,17 @@ class Engine:
         *,
         db_name: str = DEFAULT_DB,
         zones: str = ALL_ZONES,
+        no_match_hint: str = NO_MATCH_HINT,
+        plugin: str = "episteme",
     ) -> None:
+        """Open the vault at ``root`` with its own index (``db_name``) over ``zones``.
+
+        ``no_match_hint`` is the hint of a search that finds nothing; a component passes its
+        own text (the default names no kind of note). ``plugin`` is the Claude Code plugin
+        whose slash commands and agents the texts built from this engine name.
+        """
+        self.no_match_hint = no_match_hint
+        self.plugin = plugin
         self.vault = Vault(root)
         self.project = project
         self.db_name = db_name
@@ -243,7 +252,7 @@ class Engine:
             *[text for text, alone in f.probes() if not self._probe(alone)],
         ]
         if not hints and query is not None:
-            hints.append(NO_MATCH_HINT)
+            hints.append(self.no_match_hint)
         return hints
 
     def _unknown_value_hints(

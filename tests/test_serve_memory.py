@@ -309,3 +309,13 @@ def test_only_docs_engine_answers_not_found_for_what_it_does_not_hold(linked_vau
         assert engine.resolve_note("hooks-guide") == "docs/claude-code/hooks-guide.md"
         hits = engine.search("secretword")
         assert hits["total"] == 0
+
+
+async def test_memory_server_names_its_own_plugin(vault: Path) -> None:
+    """Removed-tool and no-match texts name episteme-memory, not the monolith."""
+    async with mcp_client(vault, server="memory") as c:
+        message = await c.error("recall", action="list")
+        nothing = await c.ok("search", query="zzzxyzzy")
+
+    assert "/episteme-memory:setup" in message and "/episteme:setup" not in message
+    assert any("save it with remember" in h for h in nothing["hints"])

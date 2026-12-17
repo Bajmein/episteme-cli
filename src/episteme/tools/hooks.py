@@ -439,7 +439,7 @@ def _previous_state_line(engine: Engine, project: str, call: _Call) -> str:
     saved = hookmode.clean_line(props.get("saved_at") or props.get("compacted_at") or "?")
     return (
         f"episteme · hay un estado de sesión de una sesión anterior: «{title}» (guardado "
-        f"{saved}; `{rel}`). No está cargado: para seguir con él, /episteme:sesion retomar."
+        f"{saved}; `{rel}`). No está cargado: para seguir con él, /{engine.plugin}:sesion retomar."
     )
 
 

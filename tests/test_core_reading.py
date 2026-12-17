@@ -21,11 +21,16 @@ NO_MEMORIES = "Nothing matches in the docs."
 def _texts(value: object) -> list[str]:
     """Every ``description`` and ``title`` string in a tool definition."""
     if isinstance(value, dict):
-        own = [v for k, v in value.items() if k in ("description", "title") and isinstance(v, str)]
-        return own + [t for v in value.values() for t in _texts(v)]
+        children = list(value.values())
+        return _own_texts(value) + [t for child in children for t in _texts(child)]
     if isinstance(value, list):
-        return [t for v in value for t in _texts(v)]
+        return [t for child in value for t in _texts(child)]
     return []
+
+
+def _own_texts(node: dict) -> list[str]:
+    keys = ("description", "title")
+    return [node[k] for k in keys if isinstance(node.get(k), str)]
 
 
 async def _tools(vault: Path, profile: str) -> dict:

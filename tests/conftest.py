@@ -85,3 +85,11 @@ async def mcp_client(
         ):
             await session.initialize()
             yield Client(session)
+
+
+@pytest.fixture
+def fake_component(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The fake component of ``fake_component.py`` (API_VERSION 1), installed in ``tmp_path``."""
+    from fake_component import install_fake_component
+
+    return install_fake_component(tmp_path, monkeypatch)

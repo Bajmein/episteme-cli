@@ -19,6 +19,7 @@ from episteme import __version__, maintenance, prompting
 from episteme import session as sessions
 from episteme.core import hookmode
 from episteme.core.activity import Activity
+from episteme.core.components import API_VERSION as API_VERSION
 from episteme.core.engine import Engine
 from episteme.core.errors import EpistemeError
 from episteme.core.index import NO_DOCS

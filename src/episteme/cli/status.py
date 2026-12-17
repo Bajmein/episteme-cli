@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -60,8 +61,22 @@ def _project_lines(root: Path | None, vault: Path) -> list[str]:
     return lines
 
 
-def status(vault: VaultOption = None) -> None:
+def status(
+    vault: VaultOption = None,
+    component: Annotated[
+        str | None,
+        typer.Option(help="Only check whether COMPONENT is installed: exit 0 if so, else 1."),
+    ] = None,
+    quiet: Annotated[bool, typer.Option(help="With --component, print nothing.")] = False,
+) -> None:
     """Show the global vault, the detected clients and this project's config."""
+    if component is not None:
+        from episteme.core.components import installed
+
+        found = installed(component)
+        if not quiet:
+            typer.echo(f"{component}: {'installed' if found else 'not installed'}")
+        raise typer.Exit(0 if found else 1)
     from episteme.core.project_config import find_project_root
 
     root = vault_path(vault)

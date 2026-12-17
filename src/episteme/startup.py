@@ -6,10 +6,10 @@ Only the standard library at import time: ``episteme --version`` and ``episteme 
 from __future__ import annotations
 
 import contextlib
-import importlib
 import os
 import sqlite3
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -104,15 +104,30 @@ def _check_vault_path(raw: str) -> Path:
     return path
 
 
-def _build_server(component: str | None, vault: Path, project: str | None) -> Any:
-    """The MCP server of ``component`` (``episteme.servers.<component>``), or, for ``None``, the
-    legacy one that serves everything from ``index.db``. Imported here to keep startup light."""
+def _server_factory(component: str | None) -> Callable[[Path, str | None], Any]:
+    """``build_server`` of ``component`` from the ``episteme.servers`` entry points, or, for
+    ``None``, the legacy one that serves everything from ``index.db``. The component's module
+    must export an ``API_VERSION`` equal to ``episteme.core.components.API_VERSION``."""
+    from episteme.core import components
+    from episteme.core.errors import StartupError
+
     if component is None:
         from episteme.server import build_server
 
-        return build_server(vault, project)
-    module = importlib.import_module(f"episteme.servers.{component}")
-    return module.build_server(vault, project)
+        return build_server
+    entry = components.find(components.SERVERS, component)
+    if entry is None:
+        raise StartupError(
+            f'component "{component}" is not installed. Run: episteme add {component}'
+        )
+    factory = entry.load()
+    api = getattr(sys.modules[entry.module], "API_VERSION", None)
+    if api != components.API_VERSION:
+        raise StartupError(
+            f'component "{component}" speaks API {api}, this episteme speaks '
+            f"{components.API_VERSION}. Upgrade episteme or the component."
+        )
+    return factory
 
 
 def serve_stdio(vault_arg: str | None, project: str | None, component: str | None = None) -> None:
@@ -121,9 +136,10 @@ def serve_stdio(vault_arg: str | None, project: str | None, component: str | Non
     from episteme.core.errors import StartupError
 
     try:
+        factory = _server_factory(component)
         vault = resolve_vault(vault_arg)
         _check_fts5()
-        server = _build_server(component, vault, project)
+        server = factory(vault, project)
     except StartupError as exc:
         print(f"episteme: {exc}", file=sys.stderr)
         sys.exit(2)

@@ -43,12 +43,58 @@ async def test_serve_resolves_a_component_by_entry_point(fake_component: Path, v
 
 
 def test_serve_refuses_a_component_with_another_api_version(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, vault: Path
 ) -> None:
     install_fake_component(tmp_path, monkeypatch, api_version=components.API_VERSION + 1)
-    proc = _run("serve", "fake", "--vault", str(tmp_path / "nope"))
+    proc = _run("serve", "fake", "--vault", str(vault))
     assert proc.returncode == 2
     assert f"API {components.API_VERSION + 1}" in proc.stderr
+
+
+@pytest.mark.anyio
+async def test_serve_reads_the_api_version_of_the_package_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, vault: Path
+) -> None:
+    install_fake_component(tmp_path, monkeypatch, api_in_init=True)
+    async with mcp_client(vault, server="fake") as c:
+        assert await c.call("ping") == (False, "pong")
+
+
+def test_core_exports_the_api_version() -> None:
+    from episteme.core import API_VERSION
+
+    assert API_VERSION == components.API_VERSION
+
+
+def test_serve_of_a_missing_component_does_not_create_the_default_vault(tmp_path: Path) -> None:
+    env = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    base = {k: v for k, v in os.environ.items() if k != "EPISTEME_VAULT"}
+    proc = subprocess.run(
+        [sys.executable, "-m", "episteme", "serve", "nope"],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=60,
+        env={**base, **env},
+    )
+    assert proc.returncode == 2
+    assert "is not installed" in proc.stderr
+    assert not (tmp_path / ".episteme").exists()
+
+
+def test_serve_with_a_missing_vault_does_not_import_the_server(tmp_path: Path) -> None:
+    base = {k: v for k, v in os.environ.items() if k != "EPISTEME_VAULT"}
+    args = ["serve", "memory", "--vault", str(tmp_path / "nope")]
+    proc = subprocess.run(
+        [sys.executable, "-X", "importtime", "-m", "episteme", *args],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=60,
+        env=base,
+    )
+    assert proc.returncode == 2
+    assert "episteme.servers.memory" not in proc.stderr
 
 
 def test_serve_of_a_missing_component_suggests_add_without_rich() -> None:

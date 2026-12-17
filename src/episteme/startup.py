@@ -104,24 +104,42 @@ def _check_vault_path(raw: str) -> Path:
     return path
 
 
-def _server_factory(component: str | None) -> Callable[[Path, str | None], Any]:
-    """``build_server`` of ``component`` from the ``episteme.servers`` entry points, or, for
-    ``None``, the legacy one that serves everything from ``index.db``. The component's module
-    must export an ``API_VERSION`` equal to ``episteme.core.components.API_VERSION``."""
+def _find_server(component: str | None) -> Any:
+    """The ``episteme.servers`` entry point of ``component`` without importing it; ``None`` for
+    the legacy monolith."""
     from episteme.core import components
     from episteme.core.errors import StartupError
 
     if component is None:
-        from episteme.server import build_server
-
-        return build_server
+        return None
     entry = components.find(components.SERVERS, component)
     if entry is None:
         raise StartupError(
             f'component "{component}" is not installed. Run: episteme add {component}'
         )
+    return entry
+
+
+def _component_api(module: str) -> Any:
+    """``API_VERSION`` of the entry point's module or, failing that, of its root package."""
+    api = getattr(sys.modules[module], "API_VERSION", None)
+    if api is None:
+        api = getattr(sys.modules.get(module.partition(".")[0]), "API_VERSION", None)
+    return api
+
+
+def _load_factory(entry: Any, component: str | None) -> Callable[[Path, str | None], Any]:
+    """``build_server`` of the entry point, or the legacy one when ``entry`` is ``None``. The
+    component must export an ``API_VERSION`` equal to ``episteme.core.API_VERSION``."""
+    from episteme.core import components
+    from episteme.core.errors import StartupError
+
+    if entry is None:
+        from episteme.server import build_server
+
+        return build_server
     factory = entry.load()
-    api = getattr(sys.modules[entry.module], "API_VERSION", None)
+    api = _component_api(entry.module)
     if api != components.API_VERSION:
         raise StartupError(
             f'component "{component}" speaks API {api}, this episteme speaks '
@@ -132,14 +150,15 @@ def _server_factory(component: str | None) -> Callable[[Path, str | None], Any]:
 
 def serve_stdio(vault_arg: str | None, project: str | None, component: str | None = None) -> None:
     """Validate the vault and run the stdio server of ``component`` (``None``: the legacy
-    monolith); a startup error exits with 2."""
+    monolith); a startup error exits with 2. The component is found before the vault is
+    resolved and loaded after, so a bad vault imports nothing heavy."""
     from episteme.core.errors import StartupError
 
     try:
-        factory = _server_factory(component)
+        entry = _find_server(component)
         vault = resolve_vault(vault_arg)
         _check_fts5()
-        server = factory(vault, project)
+        server = _load_factory(entry, component)(vault, project)
     except StartupError as exc:
         print(f"episteme: {exc}", file=sys.stderr)
         sys.exit(2)

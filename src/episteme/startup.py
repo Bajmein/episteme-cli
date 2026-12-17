@@ -75,7 +75,8 @@ def resolve_vault(arg: str | None) -> Path:
 def _default_vault_raw() -> str:
     """The default vault path as a string, set up (owner-only) when missing or incomplete."""
     path = default_vault()
-    ensure_vault(path)
+    if not path.exists() or path.is_dir():  # a file there: _check_vault_path reports it
+        ensure_vault(path)
     return str(path)
 
 

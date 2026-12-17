@@ -233,7 +233,7 @@ def test_zones_of_a_refused_path_is_empty_and_touches_no_disk(
         raise AssertionError("the disk was touched")
 
     vault = Vault(docs_vault)
-    monkeypatch.setattr(os.path, "islink", boom)
+    monkeypatch.setattr(os.path, "realpath", boom)
 
     assert vault.zones_of("/etc/passwd") == []
     assert vault.zones_of("docs/../../x.md") == []
@@ -305,6 +305,21 @@ def test_holds_is_false_when_zones_of_is_empty(
     # a docs symlink: its lexical zone is served, so only the zones_of guard decides
     assert not idx.holds("docs/claude-code/sym-to-mem.md")
     idx.close()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="directory symlinks need privileges on Windows")
+def test_reindex_through_a_linked_directory_does_not_hold_the_note(docs_vault: Path) -> None:
+    (docs_vault / "memory" / "fabrik" / "j").symlink_to(
+        docs_vault / "docs" / "claude-code", target_is_directory=True
+    )
+    idx = Index(Vault(docs_vault), "x.db", NO_DOCS)
+    idx.refresh()
+
+    idx.reindex("memory/fabrik/j/hooks-guide.md")
+
+    paths = {r["path"] for r in idx.conn.execute("select path from notes")}
+    idx.close()
+    assert "memory/fabrik/j/hooks-guide.md" not in paths
 
 
 def test_reject_oversize_ignores_a_path_with_no_zones(

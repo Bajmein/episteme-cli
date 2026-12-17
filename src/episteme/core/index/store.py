@@ -241,15 +241,20 @@ class Index:
         self.generation += 1
         return True
 
-    def holds(self, rel: str) -> bool:
+    def holds(self, rel: str, *, full: bool = False) -> bool:
         """Whether this index keeps the note at ``rel``: the mode of its zone, and of the file a
-        symlink points at, must both be served (see ``serves``)."""
+        symlink points at, must both be served (see ``serves``).
+
+        The default shortcut (only a symlinked leaf is resolved) assumes ``rel`` comes from
+        ``scan_notes``, which never enters a linked directory. ``full=True`` resolves the whole
+        path, for a ``rel`` that does not come from the scan.
+        """
         if self.zones == ALL_ZONES:
             return True
         lexical = self.vault.zone_for(rel)
         if not serves(self.zones, lexical.mode if lexical else READ_ONLY):
             return False  # decided without touching the disk
-        if not os.path.islink(self.vault.root / rel):
+        if not full and not os.path.islink(self.vault.root / rel):
             return True
         zones = self.vault.zones_of(rel)
         return bool(zones) and all(serves(self.zones, z.mode if z else READ_ONLY) for z in zones)
@@ -270,7 +275,7 @@ class Index:
 
     def reindex(self, rel: str) -> None:
         """Reindex one note right after a tool wrote it."""
-        item = self._load(rel) if self.holds(rel) else None
+        item = self._load(rel) if self.holds(rel, full=True) else None
 
         self._in_transaction(
             self.conn, lambda: self._apply([] if item else [rel], [item] if item else [])

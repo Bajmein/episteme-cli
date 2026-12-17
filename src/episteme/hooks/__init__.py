@@ -9,18 +9,30 @@ The contract of ``handle`` (component packages implement it as is)::
 
     handle(payload: dict) -> dict | None
 
-``payload`` has at least:
+``payload`` has:
 
 - ``client``: ``"claude"``, ``"agy"`` or ``"copilot"``.
 - ``event``: the event name the client gave (``SessionStart``, ``UserPromptSubmit``, ``Stop``...).
 - ``input``: the JSON of stdin, already parsed (``{}`` when it was empty or not an object).
-- ``project_dir``: the project root, as a string.
+- ``project_dir``: the project root as a string: the nearest folder, from the client's cwd up,
+  with a ``.episteme/config.toml`` (the cwd itself when there is none).
+- ``args``: the extra flags of argv the dispatcher does not consume (e.g. ``["--wait"]``).
+- ``session_id``: ``session_id``/``sessionId`` of the input or ``CLAUDE_CODE_SESSION_ID``; ``None``.
 
-It returns ``None`` (nothing to say) or a dict with the optional keys ``context`` (text for the
-model) and ``notice`` (one line for the person). Other keys are ignored. The dispatcher joins
-what every component returned and renders it in the client's format. A component that raises
-is skipped (one line on stderr) and the others go on. The hook always exits 0 and prints valid
-JSON (``{}`` when there is nothing to say). A hook never blocks the client.
+It returns ``None`` (nothing to say) or a dict with these optional keys; others are ignored:
+
+- ``context``: text for the model.
+- ``notice``: one line for the person.
+- ``response``: a dict merged shallowly into the client's output (after the render). If two
+  components give the same key, the first in name order wins and stderr gets a line.
+- ``exit_code``: an int. The hook exits with the highest one. When it is not 0, the notices go
+  to stderr (what Claude reads on exit 2) instead of ``systemMessage``.
+
+The dispatcher joins what every component returned (components in name order) and renders it
+in the client's format. A component that raises is skipped (one line on stderr) and the others
+go on. There is no timeout: one that waits (the messages waiter) blocks inside ``handle``. The
+hook prints valid JSON (``{}`` when there is nothing to say) and exits 0 unless a component asks
+for another code. A hook never blocks the client.
 """
 
 from __future__ import annotations

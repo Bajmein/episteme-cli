@@ -60,7 +60,8 @@ def main(argv: list[str] | None = None) -> None:
     if argv[:1] == ["hook"]:
         from episteme.hooks import main as hook_main
 
-        hook_main(argv[1:])
+        if code := hook_main(argv[1:]):
+            sys.exit(code)
         return
     if _is_legacy(argv):
         args = parse_args(argv)

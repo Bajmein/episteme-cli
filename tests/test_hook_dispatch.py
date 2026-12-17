@@ -24,7 +24,8 @@ def handle(payload):
     if payload["input"].get("boom"):
         raise RuntimeError("boom")
     sys.stderr.write("payload " + json.dumps(sorted(payload)) + "\\n")
-    return {"context": "memory says hi", "notice": "memory notice", "extra": 1}
+    code = payload["input"].get("exit", 0)
+    return {"context": "memory says hi", "notice": "memory notice", "extra": 1, "exit_code": code}
 '''
 
 
@@ -175,7 +176,7 @@ def test_end_to_end_claude_gets_context_and_notice(tmp_path: Path, vault: Path) 
         },
         "systemMessage": "memory notice",
     }
-    assert '["client", "event", "input", "project_dir"]' in proc.stderr
+    assert '["args", "client", "event", "input", "project_dir", "session_id"]' in proc.stderr
 
 
 def test_end_to_end_a_raising_component_gives_valid_json_and_exit_0(
@@ -196,3 +197,96 @@ def test_end_to_end_garbage_on_stdin_gives_empty_json(tmp_path: Path, vault: Pat
         input="not json", capture_output=True, text=True, timeout=60, env=env, check=False,
     )
     assert proc.returncode == 0 and json.loads(proc.stdout) == {}
+
+
+def _stub(monkeypatch: pytest.MonkeyPatch, results: dict[str, dict]) -> list[dict]:
+    seen: list[dict] = []
+
+    def call(name: str, payload: dict) -> dict:
+        seen.append(payload)
+        return results[name]
+
+    monkeypatch.setattr(dispatch, "_call", call)
+    return seen
+
+
+def _stdin(monkeypatch: pytest.MonkeyPatch, data: dict) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(data)))
+
+
+@pytest.mark.usefixtures("fake_component")
+def test_the_payload_carries_args_and_the_session_id(
+    tmp_path: Path, vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _allow_fake(monkeypatch)
+    seen = _stub(monkeypatch, {"fake": {}})
+    root = _project(tmp_path, vault, '["fake"]')
+    _stdin(monkeypatch, {"cwd": str(root), "session_id": "s1"})
+    dispatch.main(["--client", "claude", "Stop", "--wait"])
+    assert seen[0]["args"] == ["--wait"] and seen[0]["session_id"] == "s1"
+
+
+@pytest.mark.usefixtures("fake_component")
+def test_the_session_id_falls_back_to_the_environment(
+    tmp_path: Path, vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _allow_fake(monkeypatch)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "env-1")
+    seen = _stub(monkeypatch, {"fake": {}})
+    _stdin(monkeypatch, {"cwd": str(_project(tmp_path, vault, '["fake"]'))})
+    dispatch.main(["--client", "claude", "Stop"])
+    assert seen[0]["session_id"] == "env-1"
+    assert dispatch.session_id({"sessionId": "c"}) == "c"
+
+
+@pytest.mark.usefixtures("fake_component")
+def test_a_cwd_in_a_subfolder_finds_the_project(
+    tmp_path: Path, vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _allow_fake(monkeypatch)
+    seen = _stub(monkeypatch, {"fake": {}})
+    root = _project(tmp_path, vault, '["fake"]')
+    (root / "sub").mkdir()
+    _stdin(monkeypatch, {"cwd": str(root / "sub")})
+    dispatch.main(["--client", "claude", "Stop"])
+    assert seen[0]["project_dir"] == str(root.resolve())
+
+
+@pytest.mark.usefixtures("fake_component")
+def test_response_is_merged_and_the_first_component_wins(
+    tmp_path: Path, vault: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    _allow_fake(monkeypatch)
+    root = _project(tmp_path, vault, '["docs", "fake"]')
+    _stub(monkeypatch, {
+        "docs": {"response": {"decision": "continue", "a": 1}},
+        "fake": {"response": {"decision": "block", "b": 2}},
+    })
+    _stdin(monkeypatch, {"cwd": str(root)})
+    assert dispatch.main(["--client", "claude", "Stop"]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == {"decision": "continue", "a": 1, "b": 2}
+    assert "'decision' given twice" in captured.err
+
+
+@pytest.mark.usefixtures("fake_component")
+def test_exit_code_2_sends_the_notice_to_stderr(
+    tmp_path: Path, vault: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    _allow_fake(monkeypatch)
+    root = _project(tmp_path, vault, '["docs", "fake"]')
+    _stub(monkeypatch, {"docs": {"exit_code": 2, "notice": "wake up"}, "fake": {"exit_code": 0}})
+    _stdin(monkeypatch, {"cwd": str(root)})
+    assert dispatch.main(["--client", "claude", "Stop"]) == 2
+    captured = capsys.readouterr()
+    assert captured.err == "wake up\n"
+    assert json.loads(captured.out) == {}
+
+
+def test_end_to_end_the_process_exits_with_the_component_code(
+    tmp_path: Path, vault: Path
+) -> None:
+    root = _project(tmp_path, vault, '["memory"]')
+    proc = _subprocess_hook(tmp_path, vault, {"cwd": str(root), "exit": 2}, event="Stop")
+    assert proc.returncode == 2
+    assert "memory notice" in proc.stderr

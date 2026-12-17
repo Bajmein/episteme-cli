@@ -14,18 +14,31 @@ from typing import Any
 CLIENTS = ("claude", "agy", "copilot")
 
 
-def main(argv: list[str]) -> None:
-    """Print the hook's JSON answer. Never raises and always exits 0 (the caller returns)."""
+def main(argv: list[str]) -> int:
+    """Print the hook's JSON answer; the exit code is 0 unless a component asks for another."""
     raw = _read_stdin()
     try:
         options = _parse(argv)
-        out, notice = _run(*options, _parse_input(raw)) if options else ({}, "")
-        from episteme.hooks.render import render
-
-        print(render(options[0] if options else "claude", out, notice))
+        if options is None:
+            print("{}")
+            return 0
+        return _answer(*options, _parse_input(raw))
     except Exception as exc:  # a broken hook must not stop the client
         print(f"episteme-hook: {type(exc).__name__}: {exc}", file=sys.stderr)
         print("{}")
+        return 0
+
+
+def _answer(client: str, event: str, args: list[str], data: dict[str, Any]) -> int:
+    from episteme.hooks.render import render
+
+    out, notice, code = _run(client, event, args, data)
+    if code:  # Claude reads stderr on a non-zero exit (2 wakes the model): the notice goes there
+        if notice:
+            print(notice, file=sys.stderr)
+        notice = ""
+    print(render(client, out, notice))
+    return code
 
 
 def _read_stdin() -> str:
@@ -35,17 +48,22 @@ def _read_stdin() -> str:
         return ""
 
 
-def _parse(argv: list[str]) -> tuple[str, str] | None:
-    """``(client, event)`` of ``--client C [event]`` (or ``--client=C``); None without a client."""
-    client, event = "", ""
+def _parse(argv: list[str]) -> tuple[str, str, list[str]] | None:
+    """``(client, event, args)`` of ``--client C [event] [flags]``; None without a client.
+
+    ``args`` are the other flags, which the dispatcher does not consume (e.g. ``["--wait"]``).
+    """
+    client, event, extra = "", "", []
     args = iter(argv)
     for arg in args:
         flag, equals, value = arg.partition("=")
         if flag == "--client":
             client = value if equals else next(args, "")
-        elif not arg.startswith("-"):
+        elif arg.startswith("-"):
+            extra.append(arg)
+        else:
             event = arg
-    return (client, event) if client in CLIENTS else None
+    return (client, event, extra) if client in CLIENTS else None
 
 
 def _parse_input(raw: str) -> dict[str, Any]:
@@ -56,8 +74,9 @@ def _parse_input(raw: str) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def project_dir(client: str, data: dict[str, Any]) -> Path:
-    """The project folder: Claude's ``cwd``, agy's first workspace, Copilot's project dir or cwd."""
+def start_dir(client: str, data: dict[str, Any]) -> Path:
+    """Where the client says the session is: Claude's ``cwd``, agy's first workspace, Copilot's
+    project dir or cwd. Not yet the project root."""
     root: object
     if client == "agy":
         paths = data.get("workspacePaths")
@@ -74,27 +93,46 @@ def vault_dir() -> Path:
     return Path(os.environ.get("EPISTEME_VAULT") or Path.home() / ".episteme")
 
 
-def _run(client: str, event: str, data: dict[str, Any]) -> tuple[dict[str, Any], str]:
-    """The answer for the client and the line for the person."""
-    from episteme.core.project_config import trusted_components
+def session_id(data: dict[str, Any]) -> str | None:
+    """The session id of the input, or Claude's ``CLAUDE_CODE_SESSION_ID``; None without one."""
+    found = data.get("session_id") or data.get("sessionId")
+    found = found or os.environ.get("CLAUDE_CODE_SESSION_ID")
+    return found if isinstance(found, str) and found else None
+
+
+def _run(
+    client: str, event: str, args: list[str], data: dict[str, Any]
+) -> tuple[dict[str, Any], str, int]:
+    """The answer for the client, the line for the person and the exit code."""
+    from episteme.core.project_config import find_project_root, trusted_components
     from episteme.hooks.render import output
 
-    root = project_dir(client, data)
+    vault = vault_dir()
+    start = start_dir(client, data)
+    root = find_project_root(start, exclude_vault=vault)
+    active = trusted_components(vault, root) if root else ()
     event = str(data.get("hook_event_name") or data.get("hookEventName") or event)
-    active = trusted_components(vault_dir(), root)
-    payload = {"client": client, "event": event, "input": data, "project_dir": str(root)}
-    contexts, notices = _collect(active, payload)
+    payload = {
+        "client": client,
+        "event": event,
+        "input": data,
+        "project_dir": str(root or start),
+        "args": args,
+        "session_id": session_id(data),
+    }
+    results = [_call(name, payload) for name in sorted(active)]
+    contexts, notices = _texts(results)
     if event == "SessionStart" and data.get("source") == "startup":
         notices.extend(_startup_notices(active))
-    return output(client, event, "\n\n".join(contexts)), "\n".join(notices)
+    out = {**output(client, event, "\n\n".join(contexts)), **_responses(results)}
+    return out, "\n".join(notices), max([0, *_codes(results)])
 
 
-def _collect(active: tuple[str, ...], payload: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """The ``context`` and ``notice`` strings of each active component that has a hook."""
+def _texts(results: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
+    """The ``context`` and ``notice`` strings of the results."""
     contexts: list[str] = []
     notices: list[str] = []
-    for name in active:
-        result = _call(name, payload)
+    for result in results:
         for key, into in (("context", contexts), ("notice", notices)):
             value = result.get(key)
             if isinstance(value, str) and value.strip():
@@ -102,8 +140,32 @@ def _collect(active: tuple[str, ...], payload: dict[str, Any]) -> tuple[list[str
     return contexts, notices
 
 
+def _responses(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """The ``response`` dicts merged shallowly; the first component wins a repeated key."""
+    merged: dict[str, Any] = {}
+    for result in results:
+        response = result.get("response")
+        for key, value in (response.items() if isinstance(response, dict) else ()):
+            if key in merged:
+                print(f"episteme-hook: response key {key!r} given twice", file=sys.stderr)
+            else:
+                merged[key] = value
+    return merged
+
+
+def _codes(results: list[dict[str, Any]]) -> list[int]:
+    return [
+        code
+        for result in results
+        if isinstance(code := result.get("exit_code"), int) and not isinstance(code, bool)
+    ]
+
+
 def _call(name: str, payload: dict[str, Any]) -> dict[str, Any]:
-    """``handle(payload)`` of component ``name``; ``{}`` when it has none, fails or says nothing."""
+    """``handle(payload)`` of component ``name``; ``{}`` when it has none, fails or says nothing.
+
+    There is no timeout: a component that waits (the messages waiter) blocks inside ``handle``.
+    """
     from episteme.core.components import HOOKS, find
 
     entry = find(HOOKS, name)

@@ -97,7 +97,7 @@ Tras ese refactor, el análisis 8419179 sobre `0dd494b` dio 9,29 de code health 
 | `scripts/measure_uptake.py` | 8,11 | 9,69 |
 | `engine.py` | 8,42 | 9,69 |
 | `prompting.py` | 8,74 | 9,69 |
-| `tools/reading.py` | 8,88 | 10,00 |
+| `core/reading.py` | 8,88 | 10,00 |
 | `tools/memories.py` | 8,99 | 10,00 |
 | `tools/hooks.py` | 8,99 | 9,69 |
 

@@ -6,7 +6,7 @@ import json
 import os
 import shutil
 import sys
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -85,3 +85,20 @@ async def mcp_client(
         ):
             await session.initialize()
             yield Client(session)
+
+
+@pytest.fixture(autouse=True)
+def _forget_fake_component() -> Iterator[None]:
+    """Drop ``episteme_fake*`` from ``sys.modules`` after each test (see ``fake_component.py``)."""
+    yield
+    from fake_component import purge_fake_modules
+
+    purge_fake_modules()
+
+
+@pytest.fixture
+def fake_component(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The fake component of ``fake_component.py`` (API_VERSION 1), installed in ``tmp_path``."""
+    from fake_component import install_fake_component
+
+    return install_fake_component(tmp_path, monkeypatch)

@@ -6,10 +6,10 @@ Only the standard library at import time: ``episteme --version`` and ``episteme 
 from __future__ import annotations
 
 import contextlib
-import importlib
 import os
 import sqlite3
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -104,26 +104,61 @@ def _check_vault_path(raw: str) -> Path:
     return path
 
 
-def _build_server(component: str | None, vault: Path, project: str | None) -> Any:
-    """The MCP server of ``component`` (``episteme.servers.<component>``), or, for ``None``, the
-    legacy one that serves everything from ``index.db``. Imported here to keep startup light."""
+def _find_server(component: str | None) -> Any:
+    """The ``episteme.servers`` entry point of ``component`` without importing it; ``None`` for
+    the legacy monolith."""
+    from episteme.core import components
+    from episteme.core.errors import StartupError
+
     if component is None:
+        return None
+    entry = components.find(components.SERVERS, component)
+    if entry is None:
+        raise StartupError(
+            f'component "{component}" is not installed. Run: episteme add {component}'
+        )
+    return entry
+
+
+def _component_api(module: str) -> Any:
+    """``API_VERSION`` of the entry point's module or, failing that, of its root package."""
+    api = getattr(sys.modules[module], "API_VERSION", None)
+    if api is None:
+        api = getattr(sys.modules.get(module.partition(".")[0]), "API_VERSION", None)
+    return api
+
+
+def _load_factory(entry: Any, component: str | None) -> Callable[[Path, str | None], Any]:
+    """``build_server`` of the entry point, or the legacy one when ``entry`` is ``None``. The
+    component must export an ``API_VERSION`` equal to ``episteme.core.API_VERSION``."""
+    from episteme.core import components
+    from episteme.core.errors import StartupError
+
+    if entry is None:
         from episteme.server import build_server
 
-        return build_server(vault, project)
-    module = importlib.import_module(f"episteme.servers.{component}")
-    return module.build_server(vault, project)
+        return build_server
+    factory = entry.load()
+    api = _component_api(entry.module)
+    if api != components.API_VERSION:
+        raise StartupError(
+            f'component "{component}" speaks API {api}, this episteme speaks '
+            f"{components.API_VERSION}. Upgrade episteme or the component."
+        )
+    return factory
 
 
 def serve_stdio(vault_arg: str | None, project: str | None, component: str | None = None) -> None:
     """Validate the vault and run the stdio server of ``component`` (``None``: the legacy
-    monolith); a startup error exits with 2."""
+    monolith); a startup error exits with 2. The component is found before the vault is
+    resolved and loaded after, so a bad vault imports nothing heavy."""
     from episteme.core.errors import StartupError
 
     try:
+        entry = _find_server(component)
         vault = resolve_vault(vault_arg)
         _check_fts5()
-        server = _build_server(component, vault, project)
+        server = _load_factory(entry, component)(vault, project)
     except StartupError as exc:
         print(f"episteme: {exc}", file=sys.stderr)
         sys.exit(2)

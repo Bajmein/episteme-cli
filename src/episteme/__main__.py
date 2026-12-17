@@ -25,6 +25,24 @@ def _print_version() -> None:
     print(f"episteme {version('episteme-cli')}")
 
 
+def _status_quiet(argv: list[str]) -> int | None:
+    """Exit code of ``episteme status --component <c> --quiet`` (0 installed, 1 not), or ``None``
+    for any other ``status`` call. Only ``importlib.metadata``: no typer, rich or mcp."""
+    rest = argv[1:]
+    if "--quiet" not in rest:
+        return None
+    rest.remove("--quiet")
+    if len(rest) == 2 and rest[0] == "--component":
+        name = rest[1]
+    elif len(rest) == 1 and rest[0].startswith("--component="):
+        name = rest[0].partition("=")[2]
+    else:
+        return None
+    from episteme.core.components import installed
+
+    return 0 if installed(name) else 1
+
+
 def _hook_noop() -> None:
     """Stub of ``episteme hook`` until M2.5: drain stdin, print ``{}`` and exit 0."""
     sys.stdin.read()
@@ -43,6 +61,8 @@ def main(argv: list[str] | None = None) -> None:
     if argv in (["--version"], ["-V"]):
         _print_version()
         return
+    if argv[:1] == ["status"] and (code := _status_quiet(argv)) is not None:
+        sys.exit(code)
     if argv[:1] == ["hook"]:
         _hook_noop()
         return

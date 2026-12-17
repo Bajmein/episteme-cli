@@ -296,10 +296,29 @@ def test_a_junction_is_not_entered_by_the_zone_filtered_scan(
     assert leaked not in _held(docs_vault, zones)
 
 
-def test_zones_of_with_no_zones_is_not_held(docs_vault: Path) -> None:
-    idx = Index(Vault(docs_vault), "x.db", ONLY_DOCS)
+def test_holds_is_false_when_zones_of_is_empty(
+    linked_vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    idx = Index(Vault(linked_vault), "x.db", ONLY_DOCS)
+    monkeypatch.setattr(Vault, "zones_of", lambda *_: [])
 
-    assert not idx.holds("../outside.md")
+    # a docs symlink: its lexical zone is served, so only the zones_of guard decides
+    assert not idx.holds("docs/claude-code/sym-to-mem.md")
+    idx.close()
+
+
+def test_reject_oversize_ignores_a_path_with_no_zones(
+    linked_vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    big = linked_vault / "docs" / "claude-code" / "big.md"
+    big.write_text("# Big\n\n" + "x " * (1024 * 1024 + 10), encoding="utf-8")
+    engine = Engine(linked_vault, "fabrik", db_name="docs.db", zones=ONLY_DOCS)
+    with engine.session():
+        with pytest.raises(EpistemeError, match="2 MB"):
+            engine._reject_oversize("docs/claude-code/big")
+        monkeypatch.setattr(Vault, "zones_of", lambda *_: [])
+
+        engine._reject_oversize("docs/claude-code/big")  # plain not_found, no stat
 
 
 @pytest.fixture

@@ -120,12 +120,20 @@ def _run(
         "args": args,
         "session_id": session_id(data),
     }
-    results = [_call(name, payload) for name in sorted(active)]
+    results = [_call(name, payload) for name in _hooked(active)]
     contexts, notices = _texts(results)
     if event == "SessionStart" and data.get("source") == "startup":
         notices.extend(_startup_notices(active))
     out = {**output(client, event, "\n\n".join(contexts)), **_responses(results)}
     return out, "\n".join(notices), max([0, *_codes(results)])
+
+
+def _hooked(active: tuple[str, ...]) -> list[str]:
+    """The active components that registered a hook, in name order. The names come from the
+    entry points, not from the trust file's bytes."""
+    from episteme.core.components import HOOKS, names
+
+    return [name for name in names(HOOKS) if name in active]
 
 
 def _texts(results: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
@@ -185,6 +193,7 @@ def _startup_notices(active: tuple[str, ...]) -> list[str]:
     from importlib.metadata import PackageNotFoundError, version
 
     from episteme.core.components import installed
+    from episteme.core.project_config import COMPONENTS
     from episteme.hooks.update import INSTALL_HINT, update_notice
 
     notices = []
@@ -192,8 +201,8 @@ def _startup_notices(active: tuple[str, ...]) -> list[str]:
         notices.append(f"episteme no está en el PATH: instálalo con {INSTALL_HINT}")
     notices.extend(
         f"falta el componente {name}: episteme add {name}"
-        for name in active
-        if not installed(name)
+        for name in COMPONENTS  # known names, not the trust file's bytes
+        if name in active and not installed(name)
     )
     try:
         notice = update_notice(version("episteme-cli"))

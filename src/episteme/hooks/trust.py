@@ -42,11 +42,18 @@ def trusted_entry(servers: object, root: Path) -> tuple[str, dict[str, Any]] | N
     if not isinstance(servers, dict):
         return None
     for key, server in servers.items():
-        if not (isinstance(key, str) and SERVER_KEY.fullmatch(key) and isinstance(server, dict)):
-            continue
-        if trusted_server(server.get("command"), server.get("args", []), root):
+        if _is_entry(key, server) and trusted_server(
+            server.get("command"), server.get("args", []), root
+        ):
             return key, server
     return None
+
+
+def _is_entry(key: object, server: object) -> bool:
+    """Whether ``key`` is ``episteme`` or ``episteme-<c>`` and ``server`` is an object."""
+    if not isinstance(server, dict):
+        return False
+    return isinstance(key, str) and SERVER_KEY.fullmatch(key) is not None
 
 
 def trusted_server(command: object, args: object, root: Path) -> bool:
@@ -169,9 +176,14 @@ def _flags(args: list[str], root: Path) -> tuple[list[str], set[str]] | None:
 
 def _runner_ok(words: list[str], flags: set[str]) -> bool:
     """uv/uvx name a package; ``uv run`` needs ``--directory`` or it runs the project's own."""
-    if "run" in words and "tool" not in words and "--directory" not in flags:
+    if _runs_project(words) and "--directory" not in flags:
         return False
     return any(word in PACKAGES for word in words)
+
+
+def _runs_project(words: list[str]) -> bool:
+    """``uv run``, not ``uv tool run``."""
+    return "run" in words and "tool" not in words
 
 
 def _flag_value_ok(flag: str, value: str, root: Path) -> bool:

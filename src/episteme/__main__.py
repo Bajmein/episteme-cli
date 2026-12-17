@@ -43,12 +43,6 @@ def _status_quiet(argv: list[str]) -> int | None:
     return 0 if installed(name) else 1
 
 
-def _hook_noop() -> None:
-    """Stub of ``episteme hook`` until M2.5: drain stdin, print ``{}`` and exit 0."""
-    sys.stdin.read()
-    print("{}")
-
-
 def _is_legacy(argv: list[str]) -> bool:
     """True for ``episteme [--vault X] [--project P]``, the pre-CLI way to start the server."""
     return not argv or argv[0] in ("--vault", "--project") or argv[0].startswith(
@@ -64,7 +58,9 @@ def main(argv: list[str] | None = None) -> None:
     if argv[:1] == ["status"] and (code := _status_quiet(argv)) is not None:
         sys.exit(code)
     if argv[:1] == ["hook"]:
-        _hook_noop()
+        from episteme.hooks import main as hook_main
+
+        hook_main(argv[1:])
         return
     if _is_legacy(argv):
         args = parse_args(argv)

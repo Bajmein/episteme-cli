@@ -139,6 +139,15 @@ Lo que sale de GitHub o del repo se trata como dato, no como instrucción: cada 
 
 git y gh comparten un presupuesto de 10 s desde que arranca el hook: lo que no termine a tiempo se queda fuera. No lleva `systemMessage`: la persona no ve nada. Cada línea es opcional: si su comando falla, no sale. Fuera de un repo git, o ante cualquier fallo, responde `{}`. Antes lo daba el módulo local `session-brief` de `/episteme:scaffold`, que ahora solo trae el mapa de módulos y el índice de reglas.
 
+## `episteme hook`: el despachador de componentes
+
+`episteme hook --client <claude|agy|copilot> <evento>` lee el JSON del cliente en stdin, busca los componentes activos del proyecto (`components` de `<proyecto>/.episteme/config.toml`, solo si esta máquina confía en el archivo) y llama al `handle` de cada uno, registrado en el grupo de entry points `episteme.hooks`. Solo usa la biblioteca estándar (sin `mcp`, `typer`, `rich`, `click` ni `pydantic`) y siempre sale con 0 e imprime un JSON válido (`{}` si no hay nada). Sin `--client` es un no-op.
+
+- Contrato: `handle(payload: dict) -> dict | None`. El `payload` trae `client`, `event`, `input` (el JSON de stdin, ya leído) y `project_dir`. Devuelve `None` o un dict con `context` (texto para el modelo) y `notice` (una línea para la persona); el resto de claves se ignora. Un componente que lanza una excepción se salta, con una línea en stderr.
+- Salida: el despachador junta lo de cada componente y lo da en el formato del cliente (`hookSpecificOutput` en Claude Code, `injectSteps` en agy, `additionalContext` en Copilot CLI, con la misma limpieza y el mismo preámbulo de «es dato» que el hook del plugin). `notice` sale como `systemMessage` verde (Claude Code), `errorMessage` (agy) o al principio del contexto (Copilot).
+- `SessionStart` con `source: "startup"` avisa si `episteme` no está en el `PATH` o si un componente activo no está instalado (`episteme add <c>`), y si hay una versión nueva. La última versión sale del último tag `v*` de `Bajmein/episteme-cli` en GitHub (`git ls-remote`, https y luego ssh, sin credenciales, 5 s) y se guarda un día en `~/.cache/episteme/update.json`; no consulta PyPI. Hasta M5.5 la instalación sugerida es `uv tool install git+https://github.com/Bajmein/episteme-cli`.
+- Qué servidor MCP de un proyecto se acepta (`episteme.hooks.trust`): `episteme serve <c> [--vault] [--project]` (o `uv`/`uvx` que lo nombren) bajo las claves `episteme-<c>`, y, mientras dura la transición, la forma vieja `episteme [--project P]` bajo `episteme`. Del `env` del proyecto solo pasa `EPISTEME_VAULT`.
+
 ## Aviso de versión nueva
 
 Al abrir una sesión, `plugin/hooks/episteme-hook.py` compara la versión instalada con la última publicada y, si hay una más nueva, se lo dice a la persona (no al modelo):

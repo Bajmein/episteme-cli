@@ -614,6 +614,8 @@ class Vault:
             return DirListing(mtime_ns, [], [])
         for entry in entries:
             rel = f"{reldir}/{entry.name}" if reldir else entry.name
+            if entry.is_junction():
+                continue  # an NTFS junction is a directory link: is_dir() says True, islink() False
             if entry.is_dir(follow_symlinks=False):
                 if not entry.name.startswith("."):
                     subdirs.append(rel)
@@ -636,12 +638,12 @@ class Vault:
                     best = zone
         return best
 
-    def zones_of(self, rel: str, *, follow: bool = True) -> list[Zone | None]:
+    def zones_of(self, rel: str) -> list[Zone | None]:
         """The zone (``None``: no zone, so read-only) of ``rel`` as a tool may spell it (``./a``,
         ``a//b``, ``a\\b``) and, when it resolves elsewhere through a symlink, of its real path.
 
         A path ``_relative_parts`` refuses (absolute, ``..``) has no zones: ``[]``, and the disk
-        is not touched. ``follow=False`` only resolves a note that is itself a symlink.
+        is not touched.
         """
         try:
             lexical = _relative_parts(rel)[1].as_posix()
@@ -649,10 +651,9 @@ class Vault:
             return []
         paths = [lexical]
         try:
-            if follow or os.path.islink(self.root / lexical):
-                real = self.rel(self.resolve(lexical))
-                if real != lexical:
-                    paths.append(real)
+            real = self.rel(self.resolve(lexical))
+            if real != lexical:
+                paths.append(real)
         except (EpistemeError, ValueError, OSError):
             pass
         return [self.zone_for(p) for p in paths]

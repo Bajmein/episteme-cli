@@ -251,8 +251,8 @@ class Index:
             return False  # decided without touching the disk
         if not os.path.islink(self.vault.root / rel):
             return True
-        return all(serves(self.zones, z.mode if z else READ_ONLY)
-                   for z in self.vault.zones_of(rel))
+        zones = self.vault.zones_of(rel)
+        return bool(zones) and all(serves(self.zones, z.mode if z else READ_ONLY) for z in zones)
 
     def _stored_signatures(self) -> dict[str, tuple[int, int]]:
         return {

@@ -235,11 +235,71 @@ def test_zones_of_a_refused_path_is_empty_and_touches_no_disk(
     vault = Vault(docs_vault)
     monkeypatch.setattr(os.path, "islink", boom)
 
-    assert vault.zones_of("/etc/passwd", follow=False) == []
+    assert vault.zones_of("/etc/passwd") == []
     assert vault.zones_of("docs/../../x.md") == []
 
 
 MEMORY_NOTE = "memory/fabrik/ym-note.md"
+
+
+class _JunctionEntry:
+    """A ``DirEntry`` that reports itself as an NTFS junction (a directory link on Windows)."""
+
+    def __init__(self, entry: os.DirEntry[str]) -> None:
+        self._entry = entry
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._entry, name)
+
+    def is_junction(self) -> bool:
+        return True
+
+
+class _Listing(list[object]):
+    """What ``os.scandir`` returns: iterable and a context manager."""
+
+    def __enter__(self) -> _Listing:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+
+@pytest.fixture
+def junction_named_j(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every directory called ``j`` is a junction during the scan."""
+    real = os.scandir
+
+    def scandir(path: str | os.PathLike[str]) -> _Listing:
+        with real(path) as it:
+            return _Listing([_JunctionEntry(e) if e.name == "j" else e for e in it])
+
+    monkeypatch.setattr(os, "scandir", scandir)
+
+
+def _plant_note(root: Path, base: str) -> str:
+    (root / base).mkdir(parents=True)
+    (root / base / "j-note.md").write_text("---\ntitle: J\n---\njunctionword\n", encoding="utf-8")
+    return f"{base}/j-note.md"
+
+
+@pytest.mark.usefixtures("junction_named_j")
+@pytest.mark.parametrize(("zones", "base"), [
+    (NO_DOCS, "memory/fabrik/j"),  # memory/x/j -> docs/...
+    (ONLY_DOCS, "docs/claude-code/j"),  # docs/x/j -> memory/...
+])
+def test_a_junction_is_not_entered_by_the_zone_filtered_scan(
+    docs_vault: Path, zones: str, base: str
+) -> None:
+    leaked = _plant_note(docs_vault, base)
+
+    assert leaked not in _held(docs_vault, zones)
+
+
+def test_zones_of_with_no_zones_is_not_held(docs_vault: Path) -> None:
+    idx = Index(Vault(docs_vault), "x.db", ONLY_DOCS)
+
+    assert not idx.holds("../outside.md")
 
 
 @pytest.fixture

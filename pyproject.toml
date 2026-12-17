@@ -105,10 +105,12 @@ paths = ["src", "scripts", "tests", "plugin", "plugin-docs"]
 # (and ignored) since 0.18 so hooks installed before still validate.
 # _claude_config is an autouse pytest fixture (tests that start the server with a transcript root).
 # fake_component is a pytest fixture requested by name for its side effect (tests/conftest.py).
+# _forget_fake_component is its autouse teardown.
 # Typer callbacks and commands are registered by their decorators, never called by name.
 ignore_names = [
     "row_factory", "anyio_backend", "pytestmark", "do_GET", "log_message", "ignore_aliases",
     "trigger", "_claude_config", "fake_component",
+    "_forget_fake_component",
 ]
 ignore_decorators = ["@*.callback", "@*.command"]
 

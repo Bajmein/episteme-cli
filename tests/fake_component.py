@@ -8,7 +8,9 @@ It registers ``fake`` in the three groups and ``solo`` (a CLI app with a single 
 
 from __future__ import annotations
 
+import importlib
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -16,8 +18,7 @@ import pytest
 SERVER = '''\
 from mcp.server.mcpserver import MCPServer
 
-API_VERSION = {api}
-
+{api_line}
 
 def build_server(vault, project=None):
     server = MCPServer("fake")
@@ -79,15 +80,34 @@ fake = episteme_fake.hook:handle
 """
 
 
+def purge_fake_modules() -> None:
+    """Forget ``episteme_fake*`` (imported modules and finder caches)."""
+    for name in [m for m in sys.modules if m == "episteme_fake" or m.startswith("episteme_fake.")]:
+        del sys.modules[name]
+    importlib.invalidate_caches()
+
+
 def install_fake_component(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api_version: int = 1
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    api_version: int = 1,
+    api_in_init: bool = False,
 ) -> Path:
-    """Write the fake component under ``tmp_path/site`` and make it importable; returns that dir."""
+    """Write the fake component under ``tmp_path/site`` and make it importable; returns that dir.
+
+    ``api_in_init`` puts ``API_VERSION`` in ``episteme_fake/__init__.py`` instead of ``server.py``
+    (the conftest purges ``episteme_fake*`` from ``sys.modules`` after every test).
+    """
+    purge_fake_modules()
     site = tmp_path / "site"
     package = site / "episteme_fake"
     package.mkdir(parents=True)
-    (package / "__init__.py").write_text("", encoding="utf-8", newline="")
-    (package / "server.py").write_text(SERVER.format(api=api_version), encoding="utf-8", newline="")
+    api_line = f"API_VERSION = {api_version}\n"
+    (package / "__init__.py").write_text(
+        api_line if api_in_init else "", encoding="utf-8", newline=""
+    )
+    server = SERVER.format(api_line="" if api_in_init else api_line)
+    (package / "server.py").write_text(server, encoding="utf-8", newline="")
     (package / "cli.py").write_text(CLI, encoding="utf-8", newline="")
     (package / "hook.py").write_text(HOOK, encoding="utf-8", newline="")
     dist = site / "episteme_fake-0.0.0.dist-info"

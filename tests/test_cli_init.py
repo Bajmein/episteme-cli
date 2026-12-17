@@ -10,6 +10,9 @@ from pathlib import Path
 import pytest
 from cli_env import Env, make_env
 
+from episteme.cli import _common
+from episteme.core import components
+from episteme.core.project_config import Trust, record_trust, trust_state, trusted_components
 from episteme.core.vault import load_config
 from episteme.startup import DEFAULT_TOML
 
@@ -76,12 +79,144 @@ def test_init_rejects_a_file_as_vault(env: Env) -> None:
     assert "not a directory" in out
 
 
-def test_init_detects_clients_in_order_and_registers_nothing(
+def test_init_global_detects_clients_in_order_and_registers_nothing(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}" if name != "agy" else None)
-    code, out = env.run("init")
+    code, out = env.run("init", "--global")
     assert code == 0
     order = ("claude: /bin/claude", "agy: not found", "copilot: /bin/copilot")
     assert [out.index(line) for line in order] == sorted(out.index(line) for line in order)
     assert [p.name for p in env.project.iterdir()] == [".git"]
+
+
+def test_init_global_leaves_the_project_alone(env: Env) -> None:
+    code, out = env.run("init", "--global")
+    assert code == 0
+    assert (env.vault / "episteme.toml").is_file()
+    assert not (env.project / ".episteme").exists()
+    assert "Project config" not in out
+
+
+def test_init_in_a_new_project_creates_and_trusts_its_config(env: Env) -> None:
+    code, out = env.run("init")
+    assert code == 0
+    config = env.project / ".episteme" / "config.toml"
+    assert config.read_text(encoding="utf-8") == 'project = "project"\ncomponents = []\n'
+    assert f"Project config created: {config}" in out
+    assert trust_state(env.vault, env.project) is Trust.TRUSTED
+    assert "Components: -" in out
+    assert "episteme add" not in out
+
+
+def test_init_twice_keeps_the_project_config(env: Env) -> None:
+    env.run("init")
+    config = env.project / ".episteme" / "config.toml"
+    config.write_text('project = "mine"\ncomponents = ["memory"]\n', encoding="utf-8")
+    record_trust(env.vault, env.project)
+    code, out = env.run("init")
+    assert code == 0
+    assert "already trusted" in out
+    assert "project = \"mine\"" in config.read_text(encoding="utf-8")
+
+
+def test_init_completes_an_existing_vault_without_episteme_toml(env: Env) -> None:
+    env.vault.mkdir()
+    (env.vault / "note.md").write_text("x", encoding="utf-8")
+    code, out = env.run("init", "--global")
+    assert code == 0
+    assert f"Vault created: {env.vault}" in out
+    assert (env.vault / "episteme.toml").read_text(encoding="utf-8") == DEFAULT_TOML
+    assert (env.vault / "note.md").read_text(encoding="utf-8") == "x"
+
+
+def test_init_in_a_project_completes_a_vault_made_by_record_trust(env: Env) -> None:
+    env.vault.mkdir()
+    (env.vault / ".index").mkdir()
+    assert env.run("init")[0] == 0
+    assert load_config(env.vault).zones
+
+
+def _foreign_clone(env: Env) -> Path:
+    config = env.project / ".episteme" / "config.toml"
+    config.parent.mkdir()
+    config.write_text('project = "theirs"\ncomponents = ["memory"]\n', encoding="utf-8")
+    return config
+
+
+def test_init_asks_before_trusting_a_foreign_config(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _foreign_clone(env)
+    monkeypatch.setattr(_common, "interactive", lambda: True)
+    code, out = env.run("init", input="y\n")
+    assert code == 0
+    assert "unknown on this machine" in out
+    assert "project='theirs'" in out
+    assert trust_state(env.vault, env.project) is Trust.TRUSTED
+
+
+def test_init_does_not_trust_a_foreign_config_when_declined(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _foreign_clone(env)
+    monkeypatch.setattr(_common, "interactive", lambda: True)
+    code, out = env.run("init", input="n\n")
+    assert code == 1
+    assert "not applied" in out
+    assert trust_state(env.vault, env.project) is Trust.UNKNOWN
+
+
+def test_init_without_a_terminal_does_not_trust_a_foreign_config(env: Env) -> None:
+    _foreign_clone(env)
+    code, out = env.run("init")
+    assert code == 1
+    assert "no terminal" in out
+    assert trust_state(env.vault, env.project) is Trust.UNKNOWN
+
+
+def test_init_yes_trusts_a_foreign_config(env: Env) -> None:
+    _foreign_clone(env)
+    assert env.run("init", "--yes")[0] == 0
+    assert trust_state(env.vault, env.project) is Trust.TRUSTED
+
+
+def test_init_rejects_an_invalid_project_config(env: Env) -> None:
+    config = _foreign_clone(env)
+    config.write_text('components = ["nope"]\n', encoding="utf-8")
+    code, out = env.run("init", "--yes")
+    assert code == 1
+    assert "components must be a list" in out
+    assert trust_state(env.vault, env.project) is Trust.UNKNOWN
+
+
+def test_init_reports_declared_components_that_are_not_installed(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _foreign_clone(env)
+    monkeypatch.setattr(components, "installed", lambda name: False)
+    code, out = env.run("init", "--yes")
+    assert code == 0
+    assert "Components: memory" in out
+    assert "memory: not installed; run `episteme add memory`" in out
+
+
+def test_init_does_not_flag_an_installed_component(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _foreign_clone(env)
+    monkeypatch.setattr(components, "installed", lambda name: True)
+    code, out = env.run("init", "--yes")
+    assert code == 0
+    assert "not installed" not in out
+
+
+def test_trusted_components_needs_a_trusted_config(env: Env) -> None:
+    env.run("init")
+    assert trusted_components(env.vault, env.project) == ()
+    (env.project / ".episteme" / "config.toml").write_text(
+        'components = ["docs"]\n', encoding="utf-8"
+    )
+    assert trusted_components(env.vault, env.project) == ()  # changed since it was trusted
+    record_trust(env.vault, env.project)
+    assert trusted_components(env.vault, env.project) == ("docs",)

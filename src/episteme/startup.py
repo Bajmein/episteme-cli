@@ -73,17 +73,30 @@ def resolve_vault(arg: str | None) -> Path:
 
 
 def _default_vault_raw() -> str:
-    """The default vault path as a string, creating it (owner-only) when missing."""
+    """The default vault path as a string, set up (owner-only) when missing or incomplete."""
+    path = default_vault()
+    if not path.exists() or path.is_dir():  # a file there: _check_vault_path reports it
+        ensure_vault(path)
+    return str(path)
+
+
+def ensure_vault(path: Path) -> bool:
+    """Make ``path`` a vault: create the folder and its ``episteme.toml`` when missing.
+
+    An existing folder without ``episteme.toml`` is completed; an existing ``episteme.toml`` is
+    never touched. Returns True when the file was written.
+    """
     from episteme.core.perms import FILE_MODE, make_private_dir
     from episteme.core.vault import CONFIG_FILE
 
-    path = default_vault()
-    if not path.exists():
-        make_private_dir(path)
+    make_private_dir(path)
+    try:
         fd = os.open(path / CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-            fh.write(DEFAULT_TOML)
-    return str(path)
+    except FileExistsError:
+        return False
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+        fh.write(DEFAULT_TOML)
+    return True
 
 
 def _check_vault_path(raw: str) -> Path:

@@ -68,6 +68,20 @@ def test_default_vault_is_created(tmp_path: Path) -> None:
     assert "checkpoint" not in toml.read_text(encoding="utf-8")
 
 
+def test_default_vault_without_toml_is_completed(tmp_path: Path) -> None:
+    (tmp_path / ".episteme" / ".index").mkdir(parents=True)
+    _start(env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+    assert (tmp_path / ".episteme" / "episteme.toml").is_file()
+
+
+def test_default_vault_that_is_a_file_fails_cleanly(tmp_path: Path) -> None:
+    (tmp_path / ".episteme").write_text("x", encoding="utf-8")
+    proc = _start(env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+    assert proc.returncode != 0
+    assert "does not exist or is not a directory" in proc.stderr
+    assert "Traceback" not in proc.stderr
+
+
 def test_explicit_missing_vault_is_not_created(tmp_path: Path) -> None:
     env = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
     proc = _start("--vault", str(tmp_path / "nope"), env=env)

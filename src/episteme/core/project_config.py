@@ -22,8 +22,10 @@ import tomllib
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import tomlkit
+if TYPE_CHECKING:
+    import tomlkit
 
 PROJECT_DIR = ".episteme"
 PROJECT_FILE = "config.toml"
@@ -342,6 +344,36 @@ def record_trust(vault: Path, root: Path, data: bytes | None = None) -> None:
     atomic_write(_trust_path(vault), text + "\n")
 
 
+def trusted_components(vault: Path, root: Path) -> tuple[str, ...]:
+    """The ``components`` of ``root``'s trusted ``config.toml``; empty when it is absent, not
+    trusted or invalid. Standard library only, so ``episteme hook`` can call it."""
+    try:
+        state, data = read_trusted(vault, root)
+        if state is not Trust.TRUSTED or data is None:
+            return ()
+        return parse_project_config(root, data).components
+    except ProjectConfigError:
+        return ()
+
+
+def new_project_text(root: Path) -> str:
+    """The starting ``config.toml``: the folder name as ``project`` and no components."""
+    name = re.sub(r"[^A-Za-z0-9._-]", "-", root.resolve().name)[:64].lstrip(".-")
+    head = f"project = {json.dumps(name)}\n" if name else ""
+    return f"{head}components = []\n"
+
+
+def create_project_config(root: Path) -> bytes:
+    """Write the starting ``config.toml`` of ``root`` (which must not have one) and return it."""
+    folder = config_path(root).parent
+    if _is_redirect(folder):
+        raise ProjectConfigError(f"{folder} must be a folder, not a link.")
+    folder.mkdir(exist_ok=True)
+    text = new_project_text(root)
+    atomic_write(config_path(root), text)
+    return text.encode("utf-8")
+
+
 # Writing ----------------------------------------------------------------------------------
 
 
@@ -363,6 +395,8 @@ def atomic_write(path: Path, text: str) -> None:
 
 def _descend(doc: tomlkit.TOMLDocument, parents: tuple[str, ...]) -> dict:
     """The table at ``parents`` in ``doc``, created when missing."""
+    import tomlkit
+
     node = doc
     for part in parents:
         if part not in node:
@@ -411,6 +445,8 @@ def write_project_setting(vault: Path, root: Path, change: Change) -> None:
     ``ProjectConfigError`` for a key outside the closed list or a value that does not fit. The
     file is written only after the whole result validates, and only the touched key changes.
     """
+    import tomlkit
+
     _check_settable(change.path)
     target = config_path(root)
     check_outside_vault(vault, root)

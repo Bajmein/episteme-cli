@@ -27,6 +27,7 @@ FROM_SOURCE = re.compile(  # the only ``--from``: episteme-cli's repo (HTTPS or 
     r"git\+(?:https://|ssh://git@)github\.com/Bajmein/episteme-cli(?:\.git)?(?:@[\w./-]+)?"
     r"|episteme-(?:cli|memory)(?:[<>=!~][<>=!~\w.*+,-]*)?"
 )
+SERVER_FLAGS = {"--vault", "--project"}  # what follows ``serve <c>``
 PROJECT_ENV = {"EPISTEME_VAULT"}  # the only variables a project's server entry may set
 
 
@@ -141,66 +142,80 @@ def _within(path: str, root: Path) -> bool:
 def _known_args(args: list[str], root: Path, program: str) -> bool:
     """The runner's own options come first (uv stops reading them at the command), then the
     package, then the server's tail."""
-    name = program.removesuffix(".exe")
-    if name == "episteme":
+    if program.removesuffix(".exe") == "episteme":
         return _tail_ok(args, root)
-    if name == "uvx":
-        start, flag = 0, "--from"
-    elif args[:2] == ["tool", "run"]:
-        start, flag = 2, "--from"
-    elif args[:1] == ["run"]:
-        start, flag = 1, "--directory"
-    else:
+    start = _runner_start(args, program)
+    if start is None:
         return False
-    prefix = _prefix(args, start, flag, root)
+    index, flag = start
+    prefix = _prefix(args, index, flag, root)
     if prefix is None:
         return False
     index, given = prefix
-    if flag == "--directory" and not given:
-        return False  # ``uv run`` without it runs the project's own
-    allowed = PACKAGES if given else OWN_PACKAGES
+    return (given or flag == "--from") and _package_ok(args, index, given, root)
+
+
+def _runner_start(args: list[str], program: str) -> tuple[int, str] | None:
+    """Where the runner's options begin and the only one it may have: ``--from`` for uvx and
+    ``uv tool run``, ``--directory`` for ``uv run``."""
+    if program.removesuffix(".exe") == "uvx":
+        return 0, "--from"
+    if args[:2] == ["tool", "run"]:
+        return 2, "--from"
+    return (1, "--directory") if args[:1] == ["run"] else None
+
+
+def _package_ok(args: list[str], index: int, sourced: bool, root: Path) -> bool:
+    """A program of episteme at ``index`` (any when ``sourced``, else only the own packages) and
+    then the server's tail."""
+    allowed = PACKAGES if sourced else OWN_PACKAGES
     return index < len(args) and args[index] in allowed and _tail_ok(args[index + 1 :], root)
 
 
+def _option(args: list[str], index: int) -> tuple[str, str, int] | None:
+    """``(name, value, next index)`` of the option at ``index``, as ``--x v`` or ``--x=v``."""
+    name, equals, value = args[index].partition("=")
+    if equals:
+        return name, value, index + 1
+    return (name, args[index + 1], index + 2) if index + 1 < len(args) else None
+
+
+def _option_ok(
+    option: tuple[str, str, int] | None, names: set[str], root: Path
+) -> TypeGuard[tuple[str, str, int]]:
+    """Whether ``option`` is one of ``names`` with a value ``_flag_value_ok`` accepts."""
+    return option is not None and option[0] in names and _flag_value_ok(*option[:2], root)
+
+
 def _prefix(args: list[str], start: int, flag: str, root: Path) -> tuple[int, bool] | None:
-    """Walk the runner's options from ``start``: only ``flag`` (once or more), with a valid
-    value. ``(index of the first non-option, whether ``flag`` was given)``; None for any other."""
+    """Walk the runner's options from ``start``: only ``flag``, with a valid value. ``(index of
+    the first non-option, whether ``flag`` was given)``; None for any other option."""
     index, given = start, False
     while index < len(args) and args[index].startswith("-"):
-        name, equals, value = args[index].partition("=")
-        index += 1
-        if not equals and index < len(args):
-            value, index = args[index], index + 1
-        if name != flag or not _flag_value_ok(name, value, root):
+        option = _option(args, index)
+        if not _option_ok(option, {flag}, root):
             return None
-        given = True
+        index, given = option[2], True
     return index, given
 
 
 def _tail_ok(words: list[str], root: Path) -> bool:
     """The server's own arguments: ``[serve <c>]`` and then only ``--vault`` (absolute, outside
     ``root``) and ``--project <name>``."""
-    index = 0
     if words[:1] == ["serve"]:
         if len(words) < 2 or COMPONENT.fullmatch(words[1]) is None:
             return False
-        index = 2
-    return _tail_flags_ok(words[index:], root)
+        words = words[2:]
+    return _tail_flags_ok(words, root)
 
 
 def _tail_flags_ok(words: list[str], root: Path) -> bool:
     index = 0
     while index < len(words):
-        name, equals, value = words[index].partition("=")
-        index += 1
-        if name not in {"--vault", "--project"}:
+        option = _option(words, index)
+        if not _option_ok(option, SERVER_FLAGS, root):
             return False
-        if not equals:
-            if index >= len(words):
-                return False
-            value, index = words[index], index + 1
-        if not _flag_value_ok(name, value, root):
-            return False
+        index = option[2]
     return True
 
 

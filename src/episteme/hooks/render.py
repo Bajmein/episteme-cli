@@ -7,6 +7,8 @@ import os
 import unicodedata
 from typing import Any
 
+from episteme.hooks.clients import agy_interactive
+
 CONTEXT_EVENTS = {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolBatch"}
 NOTICE_STYLE = "\x1b[1;32m"
 NOTICE_PREFIX = "episteme · aviso: "  # agy shows errorMessage in red: say it is not a failure
@@ -23,7 +25,7 @@ def output(client: str, event: str, text: str) -> dict[str, Any]:
     agy reads a ``systemMessage`` step as the system's word and Copilot takes ``additionalContext``
     as trusted: the preamble says what follows is data. Lines lose escapes and control characters.
     """
-    text = _printable(text)
+    text = printable(text)
     if not text.strip():
         return {}
     if client == "claude":
@@ -36,7 +38,7 @@ def output(client: str, event: str, text: str) -> dict[str, Any]:
     return {"additionalContext": text}
 
 
-def _printable(text: str) -> str:
+def printable(text: str) -> str:
     return "\n".join(_printable_line(line) for line in text.split("\n"))
 
 
@@ -47,7 +49,7 @@ def _printable_line(line: str) -> str:
 
 def render(client: str, out: dict[str, Any], notice: str) -> str:
     """The hook's stdout: the answer, with the notice in the client's way of showing it."""
-    notice = _printable(notice)
+    notice = printable(notice)
     if not notice.strip():
         return json.dumps(out, ensure_ascii=False)
     if client == "claude":
@@ -55,6 +57,8 @@ def render(client: str, out: dict[str, Any], notice: str) -> str:
         return json.dumps({**out, "systemMessage": painted}, ensure_ascii=False)
     if client == "copilot":
         return json.dumps(_copilot_answer(out, notice), ensure_ascii=False)
+    if not agy_interactive():  # an errorMessage under ``agy -p`` marks the turn as an error
+        return json.dumps(out, ensure_ascii=False)
     steps = [*out.get("injectSteps", []), {"errorMessage": {"userMessage": NOTICE_PREFIX + notice}}]
     return json.dumps({**out, "injectSteps": steps}, ensure_ascii=False)
 

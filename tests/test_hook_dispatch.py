@@ -68,6 +68,16 @@ class Hook:
         self.monkeypatch.setattr(dispatch, "_call", call)
         self.monkeypatch.setattr(dispatch, "_hooked", sorted)
 
+    def spy(self) -> None:
+        """Record the payloads of the real components, which still answer."""
+        real = dispatch._call
+
+        def call(name: str, payload: dict) -> dict:
+            self.seen.append(payload)
+            return real(name, payload)
+
+        self.monkeypatch.setattr(dispatch, "_call", call)
+
     def run(self, data: dict, *argv: str) -> tuple[int, dict, str]:
         """``(exit code, stdout JSON, stderr)`` of ``--client claude`` (or ``argv``)."""
         self.monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(data)))
@@ -120,8 +130,10 @@ def test_the_fake_component_is_called_with_the_payload(fake_hook: Hook) -> None:
 
 
 def test_the_real_fake_component_says_nothing_without_known_keys(fake_hook: Hook) -> None:
+    fake_hook.spy()
     root = fake_hook.project('["fake"]')
     assert fake_hook.run({"cwd": str(root)}) == (0, {}, "")
+    assert [p["client"] for p in fake_hook.seen] == ["claude"]  # it was called, and said nothing
 
 
 def test_event_name_of_the_input_wins(fake_hook: Hook) -> None:
@@ -143,7 +155,6 @@ def test_the_session_id_falls_back_to_the_environment(fake_hook: Hook) -> None:
     fake_hook.stub({"fake": {}})
     fake_hook.run({"cwd": str(fake_hook.project('["fake"]'))})
     assert fake_hook.seen[0]["session_id"] == "env-1"
-    assert dispatch.session_id({"sessionId": "c"}) == "c"
 
 
 def test_a_cwd_in_a_subfolder_finds_the_project(fake_hook: Hook) -> None:
@@ -230,3 +241,55 @@ def test_end_to_end_the_process_exits_with_the_component_code(hook: Hook) -> Non
     proc = _process(hook, {"cwd": str(root), "exit": 2}, "--client", "claude", "Stop")
     assert proc.returncode == 2
     assert "memory notice" in proc.stderr
+
+
+@pytest.mark.parametrize(
+    ("argv", "event", "args"),
+    [
+        (["--client", "claude", "Stop", "--timeout", "10"], "Stop", ["--timeout", "10"]),
+        (["--client=agy", "--wait", "Stop"], "Stop", ["--wait"]),
+        (["Stop", "--client", "copilot", "extra"], "Stop", ["extra"]),
+    ],
+)
+def test_only_the_first_positional_is_the_event(
+    argv: list[str], event: str, args: list[str]
+) -> None:
+    parsed = dispatch._parse(argv)
+    assert parsed is not None and parsed[1:] == (event, args)
+
+
+def test_a_response_dict_merges_one_level_into_the_generated_one() -> None:
+    ours = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "c"}}
+    theirs = {"hookSpecificOutput": {"permissionDecision": "allow", "hookEventName": "X"}}
+    merged = dispatch._merge(ours, theirs)
+    assert merged["hookSpecificOutput"] == {
+        "hookEventName": "X", "additionalContext": "c", "permissionDecision": "allow",
+    }
+
+
+def test_response_lists_concatenate() -> None:
+    assert dispatch._merge({"injectSteps": [1]}, {"injectSteps": [2]}) == {"injectSteps": [1, 2]}
+
+
+def test_any_other_clash_is_won_by_the_response_with_a_warning(capsys) -> None:
+    assert dispatch._merge({"k": "a"}, {"k": {"b": 1}}) == {"k": {"b": 1}}
+    assert "replaces the generated one" in capsys.readouterr().err
+
+
+def test_a_response_key_without_a_clash_is_added() -> None:
+    assert dispatch._merge({"a": 1}, {"b": 2}) == {"a": 1, "b": 2}
+
+
+def test_the_notice_on_stderr_is_cleaned(fake_hook: Hook) -> None:
+    fake_hook.stub({"fake": {"exit_code": 2, "notice": "a\x1b[31mb"}})
+    root = fake_hook.project('["fake"]')
+    assert fake_hook.run({"cwd": str(root)})[2] == "a[31mb\n"
+
+
+def test_a_session_start_adds_the_startup_notices_to_the_answer(hook: Hook) -> None:
+    hook.monkeypatch.setattr(dispatch, "_startup_notices", lambda active: ["hello there"])
+    root = hook.project(None)
+    data = {"cwd": str(root), "source": "startup"}
+    code, out, _ = hook.run(data, "--client", "claude", "SessionStart")
+    assert (code, out) == (0, {"systemMessage": "hello there"})
+    assert hook.run({**data, "source": "clear"}, "--client", "claude", "SessionStart")[1] == {}

@@ -64,9 +64,65 @@ def test_server_keys_are_episteme_dash_component_or_the_old_one() -> None:
 
 
 def test_project_env_keeps_only_the_whitelist() -> None:
-    env = {"EPISTEME_VAULT": "/v", "EPISTEME_TODAY": "2026-01-01", "PATH": "/evil", "N": 1}
-    assert trust.project_env(env) == {"EPISTEME_VAULT": "/v"}
-    assert trust.project_env("nope") == {}
+    vault = os.path.abspath("/srv/vault")
+    env = {"EPISTEME_VAULT": vault, "EPISTEME_TODAY": "2026-01-01", "PATH": "/evil", "N": 1}
+    assert trust.project_env(env, ROOT) == {"EPISTEME_VAULT": vault}
+    assert trust.project_env("nope", ROOT) == {}
+
+
+@pytest.mark.parametrize("vault", ["./evil", "evil", "", os.path.join(str(ROOT), "vault")])
+def test_project_env_refuses_a_vault_that_is_relative_or_inside_the_project(vault: str) -> None:
+    assert trust.project_env({"EPISTEME_VAULT": vault}, ROOT) == {}
+
+
+BAD_COMMANDS = [
+    ("uvx", ["serve", "episteme"]),
+    ("uv", ["tool", "run", "serve", "episteme"]),
+    ("uvx", ["tool", "episteme"]),
+    ("uvx", ["episteme", "serve", "memory"]),
+    ("uvx", ["episteme"]),
+    ("uvx", ["--from", TAG, "serve", "episteme"]),
+    ("uvx", ["--from", TAG, "tool", "episteme-cli"]),
+    ("uvx", ["episteme-cli", "memory", "serve"]),
+    ("uv", ["tool", "run", "episteme", "serve", "memory"]),
+    ("uv", ["episteme-cli", "serve", "memory"]),
+    ("uv", ["run", "episteme", "serve", "memory"]),
+    ("uv", ["tool", "episteme-cli"]),
+    ("episteme", ["memory", "serve"]),
+    ("episteme", ["tool", "run", "episteme"]),
+]
+
+
+@pytest.mark.parametrize(("command", "args"), BAD_COMMANDS)
+def test_commands_in_the_wrong_order_are_refused(command: str, args: list[str]) -> None:
+    assert not trust.trusted_server(command, args, ROOT)
+
+
+@pytest.mark.parametrize("source", [
+    "git+https://github.com/evil/episteme-cli@v1",
+    "git+https://github.com/Bajmein/episteme-cli-evil@v1",
+    "git+https://evil.example/Bajmein/episteme-cli@v1",
+    "git+ssh://evil@github.com/Bajmein/episteme-cli@v1",
+    "git+https://github.com/Bajmein/episteme-cli@v1 --index-url=x",
+    "https://github.com/Bajmein/episteme-cli",
+    "episteme", "evil-package", "episteme-memory-evil", "./local",
+])
+@pytest.mark.parametrize("form", ["split", "equals"])
+def test_a_from_other_than_episteme_cli_is_refused(source: str, form: str) -> None:
+    flag = ["--from", source] if form == "split" else [f"--from={source}"]
+    assert not trust.trusted_server("uvx", [*flag, "episteme-cli"], ROOT)
+
+
+def test_uvx_without_from_takes_only_an_own_package() -> None:
+    assert trust.trusted_server("uvx", ["episteme-cli", "serve", "docs"], ROOT)
+    assert trust.trusted_server("uv", ["tool", "run", "episteme-memory"], ROOT)
+
+
+def test_uv_run_with_a_directory_runs_the_program_of_that_project() -> None:
+    directory = os.path.abspath("/src/episteme-cli")
+    run = ["run", "--directory", directory]
+    assert trust.trusted_server("uv", [*run, "episteme", "serve", "memory"], ROOT)
+    assert not trust.trusted_server("uv", [*run, "python", "x.py"], ROOT)
 
 
 # update -----------------------------------------------------------------------------------
@@ -153,7 +209,8 @@ def test_claude_notice_is_a_green_system_message(monkeypatch: pytest.MonkeyPatch
     assert out == {"systemMessage": f"{render.NOTICE_STYLE}news{render.NOTICE_RESET}"}
 
 
-def test_agy_notice_is_an_error_message_step() -> None:
+def test_agy_notice_is_an_error_message_step(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(render, "agy_interactive", lambda: True)
     out = json.loads(render.render("agy", {}, "news"))
     assert out["injectSteps"] == [{"errorMessage": {"userMessage": render.NOTICE_PREFIX + "news"}}]
 
@@ -164,3 +221,9 @@ def test_copilot_notice_rides_with_the_context_or_is_progress() -> None:
     assert json.loads(render.render("copilot", {}, "news")) == {
         "type": "progress", "message": "news"
     }
+
+
+def test_agy_headless_drops_the_notice(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(render, "agy_interactive", lambda: False)
+    out = {"injectSteps": [{"systemMessage": {"systemMessage": "ctx"}}]}
+    assert json.loads(render.render("agy", out, "news")) == out

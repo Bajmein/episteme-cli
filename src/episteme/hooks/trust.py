@@ -17,9 +17,9 @@ from typing import Any, TypeGuard
 
 SERVER_NAMES = {"episteme", "episteme.exe"}
 RUNNERS = {"uv", "uv.exe", "uvx", "uvx.exe"}
-PACKAGES = {"episteme", "episteme-cli", "episteme-memory"}
+PACKAGES = {"episteme", "episteme-cli", "episteme-memory"}  # programs a trusted source provides
+OWN_PACKAGES = PACKAGES - {"episteme"}  # what uv may download without ``--from`` (not PyPI's own)
 VALUE_FLAGS = {"--vault", "--project", "--from", "--directory"}
-WORDS = {"run", "tool"}
 NO_CWD = "NoDefaultCurrentDirectoryInExePath"  # Windows' own spelling
 PROJECT_NAME = re.compile(r"\w[\w.-]*")
 COMPONENT = re.compile(r"[a-z][a-z0-9-]*")
@@ -31,10 +31,21 @@ FROM_SOURCE = re.compile(  # the only ``--from``: episteme-cli's repo (HTTPS or 
 PROJECT_ENV = {"EPISTEME_VAULT"}  # the only variables a project's server entry may set
 
 
-def project_env(env: object) -> dict[str, str]:
-    """Of the project's own ``env``, only the whitelisted keys (uv needs the user's PATH)."""
+def project_env(env: object, root: Path) -> dict[str, str]:
+    """Of the project's own ``env``, only the whitelisted keys (uv needs the user's PATH).
+
+    ``EPISTEME_VAULT`` must be absolute and outside ``root``, like ``--vault``.
+    """
     items = env.items() if isinstance(env, dict) else ()
-    return {k: v for k, v in items if isinstance(v, str) and k in PROJECT_ENV}
+    return {
+        k: v
+        for k, v in items
+        if isinstance(v, str) and k in PROJECT_ENV and _vault_ok(v, root)
+    }
+
+
+def _vault_ok(value: str, root: Path) -> bool:
+    return os.path.isabs(value) and not _within(value, root)
 
 
 def trusted_entry(servers: object, root: Path) -> tuple[str, dict[str, Any]] | None:
@@ -71,8 +82,8 @@ def trusted_server(command: object, args: object, root: Path) -> bool:
         return False
     name = _program(command)
     if name in SERVER_NAMES:
-        return _known_args(args, root, runner=False)
-    return name in RUNNERS and _known_args(args, root, runner=True)
+        return _known_args(args, root, name)
+    return name in RUNNERS and _known_args(args, root, name)
 
 
 def _listed(command: str) -> bool:
@@ -128,29 +139,37 @@ def _within(path: str, root: Path) -> bool:
         return False
 
 
-def _known_args(args: list[str], root: Path, runner: bool) -> bool:
-    """Only the server's flags with allowed values, ``run``, ``tool``, the package names and
-    ``serve <component>``."""
+def _known_args(args: list[str], root: Path, program: str) -> bool:
+    """Only the server's flags with allowed values and the words of ``_words_ok``."""
     parsed = _flags(args, root)
-    if parsed is None:
-        return False
-    words, flags = parsed
-    if not _words_ok(words):
-        return False
-    return not runner or _runner_ok(words, flags)
+    return parsed is not None and _words_ok(*parsed, program)
 
 
-def _words_ok(words: list[str]) -> bool:
-    """``serve`` takes exactly one component name, last; every other word is a known one."""
-    if "serve" not in words:
-        return _known(words)
-    index = words.index("serve")
-    rest = words[index + 1 :]
-    return len(rest) == 1 and COMPONENT.fullmatch(rest[0]) is not None and _known(words[:index])
+def _words_ok(words: list[str], flags: set[str], program: str) -> bool:
+    """The positions of the words: episteme takes ``[serve <c>]``; uvx and ``uv tool run`` a
+    package first, then ``[serve <c>]``; ``uv run`` needs ``--directory``."""
+    name = program.removesuffix(".exe")
+    if name == "episteme":
+        return _serve_tail_ok(words)
+    if name == "uvx":
+        return _package_ok(words, "--from" in flags)
+    if words[:2] == ["tool", "run"]:
+        return _package_ok(words[2:], "--from" in flags)
+    return words[:1] == ["run"] and "--directory" in flags and _package_ok(words[1:], True)
 
 
-def _known(words: list[str]) -> bool:
-    return all(word in WORDS | PACKAGES for word in words)
+def _package_ok(words: list[str], sourced: bool) -> bool:
+    """The first word is a program of episteme (any with ``--from``/``--directory``, else only
+    the own packages); what follows is ``[serve <c>]``."""
+    allowed = PACKAGES if sourced else OWN_PACKAGES
+    return bool(words) and words[0] in allowed and _serve_tail_ok(words[1:])
+
+
+def _serve_tail_ok(words: list[str]) -> bool:
+    """Nothing, or ``serve`` and one component name."""
+    if not words:
+        return True
+    return len(words) == 2 and words[0] == "serve" and COMPONENT.fullmatch(words[1]) is not None
 
 
 def _flags(args: list[str], root: Path) -> tuple[list[str], set[str]] | None:
@@ -172,18 +191,6 @@ def _flags(args: list[str], root: Path) -> tuple[list[str], set[str]] | None:
             return None
         flags.add(flag)
     return words, flags
-
-
-def _runner_ok(words: list[str], flags: set[str]) -> bool:
-    """uv/uvx name a package; ``uv run`` needs ``--directory`` or it runs the project's own."""
-    if _runs_project(words) and "--directory" not in flags:
-        return False
-    return any(word in PACKAGES for word in words)
-
-
-def _runs_project(words: list[str]) -> bool:
-    """``uv run``, not ``uv tool run``."""
-    return "run" in words and "tool" not in words
 
 
 def _flag_value_ok(flag: str, value: str, root: Path) -> bool:

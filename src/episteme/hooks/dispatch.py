@@ -30,12 +30,12 @@ def main(argv: list[str]) -> int:
 
 
 def _answer(client: str, event: str, args: list[str], data: dict[str, Any]) -> int:
-    from episteme.hooks.render import render
+    from episteme.hooks.render import printable, render
 
     out, notice, code = _run(client, event, args, data)
     if code:  # Claude reads stderr on a non-zero exit (2 wakes the model): the notice goes there
         if notice:
-            print(notice, file=sys.stderr)
+            print(printable(notice), file=sys.stderr)
         notice = ""
     print(render(client, out, notice))
     return code
@@ -51,19 +51,20 @@ def _read_stdin() -> str:
 def _parse(argv: list[str]) -> tuple[str, str, list[str]] | None:
     """``(client, event, args)`` of ``--client C [event] [flags]``; None without a client.
 
-    ``args`` are the other flags, which the dispatcher does not consume (e.g. ``["--wait"]``).
+    Only the first positional is the event; every other word or flag goes to ``args`` (the
+    dispatcher does not consume them, e.g. ``["--wait"]``, ``["--timeout", "10"]``).
     """
-    client, event, extra = "", "", []
+    client, event, extra = "", None, []
     args = iter(argv)
     for arg in args:
         flag, equals, value = arg.partition("=")
         if flag == "--client":
             client = value if equals else next(args, "")
-        elif arg.startswith("-"):
-            extra.append(arg)
-        else:
+        elif event is None and not arg.startswith("-"):
             event = arg
-    return (client, event, extra) if client in CLIENTS else None
+        else:
+            extra.append(arg)
+    return (client, event or "", extra) if client in CLIENTS else None
 
 
 def _parse_input(raw: str) -> dict[str, Any]:
@@ -93,18 +94,12 @@ def vault_dir() -> Path:
     return Path(os.environ.get("EPISTEME_VAULT") or Path.home() / ".episteme")
 
 
-def session_id(data: dict[str, Any]) -> str | None:
-    """The session id of the input, or Claude's ``CLAUDE_CODE_SESSION_ID``; None without one."""
-    found = data.get("session_id") or data.get("sessionId")
-    found = found or os.environ.get("CLAUDE_CODE_SESSION_ID")
-    return found if isinstance(found, str) and found else None
-
-
 def _run(
     client: str, event: str, args: list[str], data: dict[str, Any]
 ) -> tuple[dict[str, Any], str, int]:
     """The answer for the client, the line for the person and the exit code."""
     from episteme.core.project_config import find_project_root, trusted_components
+    from episteme.hooks.clients import is_startup, session_id
     from episteme.hooks.render import output
 
     vault = vault_dir()
@@ -118,13 +113,13 @@ def _run(
         "input": data,
         "project_dir": str(root or start),
         "args": args,
-        "session_id": session_id(data),
+        "session_id": session_id(client, data),
     }
     results = [_call(name, payload) for name in _hooked(active)]
     contexts, notices = _texts(results)
-    if event == "SessionStart" and data.get("source") == "startup":
+    if is_startup(client, event, data):
         notices.extend(_startup_notices(active))
-    out = {**output(client, event, "\n\n".join(contexts)), **_responses(results)}
+    out = _merge(output(client, event, "\n\n".join(contexts)), _responses(results))
     return out, "\n".join(notices), max([0, *_codes(results)])
 
 
@@ -159,6 +154,24 @@ def _responses(results: list[dict[str, Any]]) -> dict[str, Any]:
             else:
                 merged[key] = value
     return merged
+
+
+def _merge(out: dict[str, Any], response: dict[str, Any]) -> dict[str, Any]:
+    """``response`` over the generated ``out``: dicts merge one level (``response`` wins inside),
+    lists concatenate, any other clash is won by ``response`` with a line on stderr."""
+    merged = dict(out)
+    for key, value in response.items():
+        merged[key] = _combine(key, merged[key], value) if key in merged else value
+    return merged
+
+
+def _combine(key: str, ours: Any, theirs: Any) -> Any:
+    if isinstance(ours, dict) and isinstance(theirs, dict):
+        return {**ours, **theirs}
+    if isinstance(ours, list) and isinstance(theirs, list):
+        return [*ours, *theirs]
+    print(f"episteme-hook: response key {key!r} replaces the generated one", file=sys.stderr)
+    return theirs
 
 
 def _codes(results: list[dict[str, Any]]) -> list[int]:

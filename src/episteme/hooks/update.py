@@ -1,0 +1,119 @@
+"""Newer-release check: the last ``v*`` tag of episteme-cli's GitHub repo, cached a day.
+
+It asks GitHub (``git ls-remote``), never PyPI. ``git`` runs without a shell, without the
+person's or the repo's config, and with only the https and ssh transports.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess  # nosec B404
+import tempfile
+import time
+from pathlib import Path
+
+UPDATE_REPOS = (
+    "https://github.com/Bajmein/episteme-cli",
+    "git@github.com:Bajmein/episteme-cli.git",
+)
+UPDATE_TIMEOUT = 5  # seconds per git ls-remote
+UPDATE_TTL = 24 * 3600  # seconds a check, or a failed one, is cached
+GIT_SAFE = ("git", "-c", "core.fsmonitor=false")  # never a repo's fsmonitor command
+GIT_PROTOCOLS = (  # only the transports of UPDATE_REPOS
+    "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+    "-c", "protocol.ssh.allow=always",
+)
+GIT_URL = "git+https://github.com/Bajmein/episteme-cli"
+INSTALL_HINT = f"uv tool install {GIT_URL}"
+
+
+def remote_tag() -> str | None:
+    """The newest ``v*`` tag of episteme-cli's repo, or None when no remote answers.
+
+    ``EPISTEME_UPDATE_REPO`` replaces the repos (for tests): then every protocol is allowed.
+    """
+    override = os.environ.get("EPISTEME_UPDATE_REPO")
+    repos = (override,) if override else UPDATE_REPOS
+    env = {
+        **os.environ,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_DIR": os.devnull,  # no repo: its .git/config (insteadOf, helpers) is never read
+        "GIT_SSH_COMMAND": f"ssh -o BatchMode=yes -o ConnectTimeout={UPDATE_TIMEOUT}",
+    }
+    for repo in repos:
+        tag = _ls_remote(repo, env, protected=not override)
+        if tag is not None:
+            return tag or None
+    return None
+
+
+def _ls_remote(repo: str, env: dict[str, str], protected: bool) -> str | None:
+    """The first tag line of one repo ("" when it has none); None when the call failed."""
+    command = [
+        *GIT_SAFE, *(GIT_PROTOCOLS if protected else ()),
+        "ls-remote", "--tags", "--refs", "--sort=-v:refname", "--", repo, "v*",
+    ]
+    try:
+        # git from PATH, without a shell and with a fixed list of arguments
+        run = subprocess.run(  # nosec B603
+            command,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            env=env,
+            cwd=tempfile.gettempdir(),
+            timeout=UPDATE_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if run.returncode != 0:
+        return None
+    return run.stdout.partition("\n")[0].rpartition("refs/tags/")[2]
+
+
+def cache_path() -> Path:
+    folder = os.environ.get("EPISTEME_UPDATE_CACHE")
+    return (Path(folder) if folder else Path.home() / ".cache" / "episteme") / "update.json"
+
+
+def latest_tag() -> str | None:
+    """``remote_tag``, asked at most once a day: the answer, even None, is cached."""
+    path = cache_path()
+    try:
+        cached = json.loads(path.read_text(encoding="utf-8"))
+        if time.time() - cached["checked"] < UPDATE_TTL:
+            return cached["latest"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass  # no cache yet, or a broken one: ask GitHub
+    latest = remote_tag()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"checked": time.time(), "latest": latest}), "utf-8", newline="")
+    return latest
+
+
+def newer(installed: str, latest: str) -> bool:
+    """Whether ``latest`` is a higher ``X.Y.Z`` than ``installed``; False if one is unreadable."""
+    try:
+        return _numbers(latest) > _numbers(installed)
+    except ValueError:
+        return False
+
+
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.removeprefix("v").split("."))
+
+
+def update_notice(installed: str) -> str:
+    """The newer-release notice for the person, or "" when up to date or the check failed."""
+    try:
+        latest = latest_tag()
+    except OSError:  # a failed check (or cache write) only costs the notice
+        return ""
+    if not latest or not newer(installed, latest):
+        return ""
+    hint = os.environ.get("EPISTEME_UPDATE_HINT") or f"uv tool install --force {GIT_URL}"
+    return f"episteme {latest} disponible (tienes v{installed.removeprefix('v')}): {hint}"

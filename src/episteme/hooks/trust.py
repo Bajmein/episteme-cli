@@ -19,7 +19,6 @@ SERVER_NAMES = {"episteme", "episteme.exe"}
 RUNNERS = {"uv", "uv.exe", "uvx", "uvx.exe"}
 PACKAGES = {"episteme", "episteme-cli", "episteme-memory"}  # programs a trusted source provides
 OWN_PACKAGES = PACKAGES - {"episteme"}  # what uv may download without ``--from`` (not PyPI's own)
-VALUE_FLAGS = {"--vault", "--project", "--from", "--directory"}
 NO_CWD = "NoDefaultCurrentDirectoryInExePath"  # Windows' own spelling
 PROJECT_NAME = re.compile(r"\w[\w.-]*")
 COMPONENT = re.compile(r"[a-z][a-z0-9-]*")
@@ -140,57 +139,69 @@ def _within(path: str, root: Path) -> bool:
 
 
 def _known_args(args: list[str], root: Path, program: str) -> bool:
-    """Only the server's flags with allowed values and the words of ``_words_ok``."""
-    parsed = _flags(args, root)
-    return parsed is not None and _words_ok(*parsed, program)
-
-
-def _words_ok(words: list[str], flags: set[str], program: str) -> bool:
-    """The positions of the words: episteme takes ``[serve <c>]``; uvx and ``uv tool run`` a
-    package first, then ``[serve <c>]``; ``uv run`` needs ``--directory``."""
+    """The runner's own options come first (uv stops reading them at the command), then the
+    package, then the server's tail."""
     name = program.removesuffix(".exe")
     if name == "episteme":
-        return _serve_tail_ok(words)
+        return _tail_ok(args, root)
     if name == "uvx":
-        return _package_ok(words, "--from" in flags)
-    if words[:2] == ["tool", "run"]:
-        return _package_ok(words[2:], "--from" in flags)
-    return words[:1] == ["run"] and "--directory" in flags and _package_ok(words[1:], True)
+        start, flag = 0, "--from"
+    elif args[:2] == ["tool", "run"]:
+        start, flag = 2, "--from"
+    elif args[:1] == ["run"]:
+        start, flag = 1, "--directory"
+    else:
+        return False
+    prefix = _prefix(args, start, flag, root)
+    if prefix is None:
+        return False
+    index, given = prefix
+    if flag == "--directory" and not given:
+        return False  # ``uv run`` without it runs the project's own
+    allowed = PACKAGES if given else OWN_PACKAGES
+    return index < len(args) and args[index] in allowed and _tail_ok(args[index + 1 :], root)
 
 
-def _package_ok(words: list[str], sourced: bool) -> bool:
-    """The first word is a program of episteme (any with ``--from``/``--directory``, else only
-    the own packages); what follows is ``[serve <c>]``."""
-    allowed = PACKAGES if sourced else OWN_PACKAGES
-    return bool(words) and words[0] in allowed and _serve_tail_ok(words[1:])
-
-
-def _serve_tail_ok(words: list[str]) -> bool:
-    """Nothing, or ``serve`` and one component name."""
-    if not words:
-        return True
-    return len(words) == 2 and words[0] == "serve" and COMPONENT.fullmatch(words[1]) is not None
-
-
-def _flags(args: list[str], root: Path) -> tuple[list[str], set[str]] | None:
-    """The words of ``args`` and the flags that took a value; None if a value is not allowed."""
-    words: list[str] = []
-    flags: set[str] = set()
-    index = 0
-    while index < len(args):
-        flag, equals, value = args[index].partition("=")
+def _prefix(args: list[str], start: int, flag: str, root: Path) -> tuple[int, bool] | None:
+    """Walk the runner's options from ``start``: only ``flag`` (once or more), with a valid
+    value. ``(index of the first non-option, whether ``flag`` was given)``; None for any other."""
+    index, given = start, False
+    while index < len(args) and args[index].startswith("-"):
+        name, equals, value = args[index].partition("=")
         index += 1
-        if flag not in VALUE_FLAGS:
-            words.append(args[index - 1])
-            continue
-        if not equals and index >= len(args):
-            return None
-        if not equals:
+        if not equals and index < len(args):
             value, index = args[index], index + 1
-        if not _flag_value_ok(flag, value, root):
+        if name != flag or not _flag_value_ok(name, value, root):
             return None
-        flags.add(flag)
-    return words, flags
+        given = True
+    return index, given
+
+
+def _tail_ok(words: list[str], root: Path) -> bool:
+    """The server's own arguments: ``[serve <c>]`` and then only ``--vault`` (absolute, outside
+    ``root``) and ``--project <name>``."""
+    index = 0
+    if words[:1] == ["serve"]:
+        if len(words) < 2 or COMPONENT.fullmatch(words[1]) is None:
+            return False
+        index = 2
+    return _tail_flags_ok(words[index:], root)
+
+
+def _tail_flags_ok(words: list[str], root: Path) -> bool:
+    index = 0
+    while index < len(words):
+        name, equals, value = words[index].partition("=")
+        index += 1
+        if name not in {"--vault", "--project"}:
+            return False
+        if not equals:
+            if index >= len(words):
+                return False
+            value, index = words[index], index + 1
+        if not _flag_value_ok(name, value, root):
+            return False
+    return True
 
 
 def _flag_value_ok(flag: str, value: str, root: Path) -> bool:
@@ -198,4 +209,4 @@ def _flag_value_ok(flag: str, value: str, root: Path) -> bool:
         return FROM_SOURCE.fullmatch(value) is not None
     if flag == "--project":  # a name for episteme, never a folder for uv
         return PROJECT_NAME.fullmatch(value) is not None
-    return not _within(value, root)  # --directory, --vault
+    return _vault_ok(value, root)  # --directory, --vault: absolute and outside the project

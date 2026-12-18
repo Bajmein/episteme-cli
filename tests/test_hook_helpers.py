@@ -27,6 +27,10 @@ TRUSTED = [
     ("episteme", ["serve", "memory", "--project", "demo"]),
     ("episteme", ["serve", "docs", "--vault", os.path.abspath("/srv/vault")]),
     ("episteme", ["--project", "demo"]),
+    ("episteme", ["serve", "memory", "--project=demo", "--vault", os.path.abspath("/srv/v")]),
+    ("uvx", ["episteme-cli", "serve", "memory", "--project", "demo"]),
+    ("uv", ["run", "--directory", os.path.abspath("/src/e"), "episteme", "serve", "docs"]),
+    ("uvx", ["--from", TAG, "episteme", "serve", "memory", "--project", "demo"]),
     ("uvx", ["--from", TAG, "episteme", "serve", "messages"]),
     ("uvx", ["--from", "episteme-cli==1.0.0", "episteme", "serve", "memory"]),
     ("uv", ["tool", "run", "--from", TAG, "episteme-cli", "serve", "memory"]),
@@ -70,12 +74,23 @@ def test_project_env_keeps_only_the_whitelist() -> None:
     assert trust.project_env("nope", ROOT) == {}
 
 
-@pytest.mark.parametrize("vault", ["./evil", "evil", "", os.path.join(str(ROOT), "vault")])
+@pytest.mark.parametrize(
+    "vault", ["./evil", "evil", "", "../vault", str(ROOT), os.path.join(str(ROOT), "vault")]
+)
 def test_project_env_refuses_a_vault_that_is_relative_or_inside_the_project(vault: str) -> None:
     assert trust.project_env({"EPISTEME_VAULT": vault}, ROOT) == {}
 
 
 BAD_COMMANDS = [
+    ("uvx", ["episteme", "serve", "memory", "--from", "git+https://github.com/Bajmein/episteme-cli"]),
+    ("uv", ["run", "episteme", "serve", "memory", "--directory", "/tmp/other"]),
+    ("uv", ["run", "--directory", "/tmp", "--project", "proj", "episteme", "serve", "memory"]),
+    ("uv", ["run", "--directory", "..", "episteme", "serve", "memory"]),
+    ("uv", ["run", "--directory=/tmp", "--from", TAG, "episteme", "serve", "memory"]),
+    ("uvx", ["--directory", "/tmp", "episteme-cli", "serve", "memory"]),
+    ("uvx", ["--from", TAG, "--project", "p", "episteme", "serve", "memory"]),
+    ("episteme", ["serve", "memory", "--vault", "rel"]),
+    ("episteme", ["serve", "memory", "--from", TAG]),
     ("uvx", ["serve", "episteme"]),
     ("uv", ["tool", "run", "serve", "episteme"]),
     ("uvx", ["tool", "episteme"]),
@@ -227,3 +242,9 @@ def test_agy_headless_drops_the_notice(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(render, "agy_interactive", lambda: False)
     out = {"injectSteps": [{"systemMessage": {"systemMessage": "ctx"}}]}
     assert json.loads(render.render("agy", out, "news")) == out
+
+
+def test_a_non_list_inject_steps_is_ignored_not_raised(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(render, "agy_interactive", lambda: True)
+    out = json.loads(render.render("agy", {"injectSteps": "oops"}, "news"))
+    assert out["injectSteps"] == [{"errorMessage": {"userMessage": render.NOTICE_PREFIX + "news"}}]

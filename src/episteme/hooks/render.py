@@ -59,7 +59,9 @@ def render(client: str, out: dict[str, Any], notice: str) -> str:
         return json.dumps(_copilot_answer(out, notice), ensure_ascii=False)
     if not agy_interactive():  # an errorMessage under ``agy -p`` marks the turn as an error
         return json.dumps(out, ensure_ascii=False)
-    steps = [*out.get("injectSteps", []), {"errorMessage": {"userMessage": NOTICE_PREFIX + notice}}]
+    previous = out.get("injectSteps")
+    step = {"errorMessage": {"userMessage": NOTICE_PREFIX + notice}}
+    steps = [*(previous if isinstance(previous, list) else []), step]
     return json.dumps({**out, "injectSteps": steps}, ensure_ascii=False)
 
 

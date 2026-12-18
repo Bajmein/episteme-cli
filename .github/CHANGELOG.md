@@ -22,6 +22,10 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 - El paquete pasa a llamarse `episteme-cli` (antes `episteme-memory`) y sus enlaces apuntan a `Bajmein/episteme-cli`. `episteme [--vault] [--project]` y `python -m episteme --vault …` siguen arrancando el servidor, sin subcomando, para las instalaciones y hooks actuales.
 - `episteme serve memory` nombra sus comandos como `/episteme-memory:setup`, `/episteme-memory:sesion` y `/episteme-memory:mantencion` en los avisos de hooks y de tools quitados, y tiene su propio texto de «sin resultados» en `search`; el servidor `episteme` conserva los de v0.42. `tools/reading.py` pasa a `core/reading.py` con un perfil `docs` (sin `priority_min`, `valid` ni `project`) para `episteme-docs`.
 
+### Corregido
+
+- En Windows, una junction NTFS de directorio ya no atraviesa el filtro de zonas del índice: el escaneo del vault la ignora, así que `memory.db` no recoge notas de `docs/` ni `docs.db` notas de `memory/` (#221).
+
 ## [0.42.0] - 2026-12-05
 
 ### Añadido

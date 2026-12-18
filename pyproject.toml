@@ -110,7 +110,7 @@ paths = ["src", "scripts", "tests", "plugin", "plugin-docs"]
 ignore_names = [
     "row_factory", "anyio_backend", "pytestmark", "do_GET", "log_message", "ignore_aliases",
     "trigger", "_claude_config", "fake_component",
-    "_forget_fake_component",
+    "_forget_fake_component", "junction_named_j",
 ]
 ignore_decorators = ["@*.callback", "@*.command"]
 

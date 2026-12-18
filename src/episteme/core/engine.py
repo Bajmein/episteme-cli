@@ -177,7 +177,8 @@ class Engine:
         """``invalid_argument`` when ``note`` is a file on disk the index skips for its size."""
         self._reject_unserved(note)  # a file of a zone not served is never stat-ed here
         cand = note if note.lower().endswith(".md") else note + ".md"
-        if not all(self._serves_zone(z) for z in self.vault.zones_of(cand)):
+        zones = self.vault.zones_of(cand)
+        if not (zones and all(self._serves_zone(z) for z in zones)):
             return  # e.g. a file outside every zone on a docs-only server: plain not_found
         path = self.vault.resolve(cand)
         try:

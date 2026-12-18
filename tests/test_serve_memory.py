@@ -233,13 +233,107 @@ def test_zones_of_a_refused_path_is_empty_and_touches_no_disk(
         raise AssertionError("the disk was touched")
 
     vault = Vault(docs_vault)
-    monkeypatch.setattr(os.path, "islink", boom)
+    monkeypatch.setattr(os.path, "realpath", boom)
 
-    assert vault.zones_of("/etc/passwd", follow=False) == []
+    assert vault.zones_of("/etc/passwd") == []
     assert vault.zones_of("docs/../../x.md") == []
 
 
 MEMORY_NOTE = "memory/fabrik/ym-note.md"
+
+
+class _JunctionEntry:
+    """A ``DirEntry`` that reports itself as an NTFS junction (a directory link on Windows)."""
+
+    def __init__(self, entry: os.DirEntry[str]) -> None:
+        self._entry = entry
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._entry, name)
+
+    def is_junction(self) -> bool:
+        return True
+
+
+class _Listing(list[object]):
+    """What ``os.scandir`` returns: iterable and a context manager."""
+
+    def __enter__(self) -> _Listing:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+
+@pytest.fixture
+def junction_named_j(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every directory called ``j`` is a junction during the scan."""
+    real = os.scandir
+
+    def scandir(path: str | os.PathLike[str]) -> _Listing:
+        with real(path) as it:
+            return _Listing([_JunctionEntry(e) if e.name == "j" else e for e in it])
+
+    monkeypatch.setattr(os, "scandir", scandir)
+
+
+def _plant_note(root: Path, base: str) -> str:
+    (root / base).mkdir(parents=True)
+    (root / base / "j-note.md").write_text("---\ntitle: J\n---\njunctionword\n", encoding="utf-8")
+    return f"{base}/j-note.md"
+
+
+@pytest.mark.usefixtures("junction_named_j")
+@pytest.mark.parametrize(("zones", "base"), [
+    (NO_DOCS, "memory/fabrik/j"),  # memory/x/j -> docs/...
+    (ONLY_DOCS, "docs/claude-code/j"),  # docs/x/j -> memory/...
+])
+def test_a_junction_is_not_entered_by_the_zone_filtered_scan(
+    docs_vault: Path, zones: str, base: str
+) -> None:
+    leaked = _plant_note(docs_vault, base)
+
+    assert leaked not in _held(docs_vault, zones)
+
+
+def test_holds_is_false_when_zones_of_is_empty(
+    linked_vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    idx = Index(Vault(linked_vault), "x.db", ONLY_DOCS)
+    monkeypatch.setattr(Vault, "zones_of", lambda *_: [])
+
+    # a docs symlink: its lexical zone is served, so only the zones_of guard decides
+    assert not idx.holds("docs/claude-code/sym-to-mem.md")
+    idx.close()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="directory symlinks need privileges on Windows")
+def test_reindex_through_a_linked_directory_does_not_hold_the_note(docs_vault: Path) -> None:
+    (docs_vault / "memory" / "fabrik" / "j").symlink_to(
+        docs_vault / "docs" / "claude-code", target_is_directory=True
+    )
+    idx = Index(Vault(docs_vault), "x.db", NO_DOCS)
+    idx.refresh()
+
+    idx.reindex("memory/fabrik/j/hooks-guide.md")
+
+    paths = {r["path"] for r in idx.conn.execute("select path from notes")}
+    idx.close()
+    assert "memory/fabrik/j/hooks-guide.md" not in paths
+
+
+def test_reject_oversize_ignores_a_path_with_no_zones(
+    linked_vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    big = linked_vault / "docs" / "claude-code" / "big.md"
+    big.write_text("# Big\n\n" + "x " * (1024 * 1024 + 10), encoding="utf-8")
+    engine = Engine(linked_vault, "fabrik", db_name="docs.db", zones=ONLY_DOCS)
+    with engine.session():
+        with pytest.raises(EpistemeError, match="2 MB"):
+            engine._reject_oversize("docs/claude-code/big")
+        monkeypatch.setattr(Vault, "zones_of", lambda *_: [])
+
+        engine._reject_oversize("docs/claude-code/big")  # plain not_found, no stat
 
 
 @pytest.fixture

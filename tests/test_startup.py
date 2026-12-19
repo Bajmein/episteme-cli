@@ -8,9 +8,6 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
-import pytest
-from conftest import mcp_client
-
 import episteme
 from episteme.core.vault import Session, load_config
 from episteme.startup import DEFAULT_TOML
@@ -55,86 +52,72 @@ def test_hook_noop_prints_empty_json_without_heavy_imports() -> None:
     assert not roots & {"mcp", "rich", "typer", "click", "pydantic"}
 
 
-def test_serve_with_a_missing_vault_does_not_import_rich(tmp_path: Path) -> None:
-    proc, roots = _imported_roots("serve", "memory", "--vault", str(tmp_path / "nope"))
+def test_serve_with_a_missing_vault_does_not_import_rich(
+    fake_component: Path, tmp_path: Path
+) -> None:
+    proc, roots = _imported_roots("serve", "fake", "--vault", str(tmp_path / "nope"))
     assert proc.returncode == 2
     assert "rich" not in roots
 
 
-def test_default_vault_is_created(tmp_path: Path) -> None:
-    _start(env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+def test_default_vault_is_created(fake_component: Path, tmp_path: Path) -> None:
+    _start("serve", "fake", env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
     toml = tmp_path / ".episteme" / "episteme.toml"
     assert toml.is_file()
     assert "checkpoint" not in toml.read_text(encoding="utf-8")
 
 
-def test_default_vault_without_toml_is_completed(tmp_path: Path) -> None:
+def test_default_vault_without_toml_is_completed(fake_component: Path, tmp_path: Path) -> None:
     (tmp_path / ".episteme" / ".index").mkdir(parents=True)
-    _start(env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+    _start("serve", "fake", env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
     assert (tmp_path / ".episteme" / "episteme.toml").is_file()
 
 
-def test_default_vault_that_is_a_file_fails_cleanly(tmp_path: Path) -> None:
+def test_default_vault_that_is_a_file_fails_cleanly(fake_component: Path, tmp_path: Path) -> None:
     (tmp_path / ".episteme").write_text("x", encoding="utf-8")
-    proc = _start(env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+    proc = _start("serve", "fake", env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
     assert proc.returncode != 0
     assert "does not exist or is not a directory" in proc.stderr
     assert "Traceback" not in proc.stderr
 
 
-def test_explicit_missing_vault_is_not_created(tmp_path: Path) -> None:
+def test_explicit_missing_vault_is_not_created(fake_component: Path, tmp_path: Path) -> None:
     env = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
-    proc = _start("--vault", str(tmp_path / "nope"), env=env)
+    proc = _start("serve", "fake", "--vault", str(tmp_path / "nope"), env=env)
     assert proc.returncode != 0
     assert "does not exist" in proc.stderr
     assert not (tmp_path / ".episteme").exists()
 
 
-def test_relative_vault_fails(tmp_path: Path) -> None:
-    proc = _start("--vault", "tests/fixtures/vault")
+def test_relative_vault_fails(fake_component: Path, tmp_path: Path) -> None:
+    proc = _start("serve", "fake", "--vault", "tests/fixtures/vault")
     assert proc.returncode != 0
     assert "not absolute" in proc.stderr
 
 
-def test_missing_vault_fails(tmp_path: Path) -> None:
-    proc = _start("--vault", str(tmp_path / "nope"))
+def test_missing_vault_fails(fake_component: Path, tmp_path: Path) -> None:
+    proc = _start("serve", "fake", "--vault", str(tmp_path / "nope"))
     assert proc.returncode != 0
     assert "does not exist" in proc.stderr
     assert not (tmp_path / "nope").exists()
 
 
-def test_vault_without_toml_fails(tmp_path: Path) -> None:
+def test_vault_without_toml_fails(fake_component: Path, tmp_path: Path) -> None:
     (tmp_path / "notes").mkdir()
-    proc = _start("--vault", str(tmp_path / "notes"))
+    proc = _start("serve", "fake", "--vault", str(tmp_path / "notes"))
     assert proc.returncode != 0
     assert "episteme.toml" in proc.stderr
     assert not (tmp_path / "notes" / ".index").exists()
 
 
-def test_env_var_is_used(tmp_path: Path) -> None:
-    proc = _start(env={"EPISTEME_VAULT": str(tmp_path / "nope")})
+def test_env_var_is_used(fake_component: Path, tmp_path: Path) -> None:
+    proc = _start("serve", "fake", env={"EPISTEME_VAULT": str(tmp_path / "nope")})
     assert proc.returncode != 0
     assert "does not exist" in proc.stderr
 
 
-@pytest.mark.anyio
-async def test_starts_with_valid_vault(vault: Path) -> None:
-    async with mcp_client(vault) as client:
-        info = await client.session.list_tools()
-        assert isinstance(info.tools, list)
-
-
 def test_package_version_comes_from_the_installed_metadata() -> None:
     assert episteme.__version__ == metadata.version("episteme-cli")
-
-
-@pytest.mark.anyio
-async def test_server_reports_the_package_version_on_initialize(vault: Path) -> None:
-    async with mcp_client(vault) as client:
-        server_info = client.session.server_info
-
-    assert server_info is not None
-    assert server_info.version == metadata.version("episteme-cli")
 
 
 def test_default_toml_session_block_uncommented_loads_the_defaults(tmp_path: Path) -> None:

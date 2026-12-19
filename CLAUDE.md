@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-Servidor MCP en Python que sirve un vault Markdown compatible con Obsidian (documentación y memoria de proyectos). El contrato de cada tool está en su docstring; el detalle para personas, en `docs/`.
+CLI y núcleo común (`episteme.core`) de episteme en Python: base sin módulos que instala, arranca y despacha los componentes (memory, docs, messages) sobre un vault Markdown compatible con Obsidian. El contrato de cada comando está en su docstring; el detalle para personas, en `docs/`.
 
-Este repo es `episteme-cli` (antes `episteme`; la carpeta local se renombrará): la CLI `episteme`, el núcleo común y los servidores MCP `memory`, `docs` y `messages`, y lo único que va a PyPI. Mientras duran las olas 2 a 5 del rediseño, el código sigue siendo el de v0.42.0 (un solo servidor `episteme`); el plan y su estado están en `REDESIGN-PLAN.md`.
+Este repo es `episteme-cli` (antes `episteme`; la carpeta local se renombrará): la CLI `episteme` y el núcleo común (`episteme.core`), sin módulos, y lo único que va a PyPI. Los servidores MCP `memory`, `docs` y `messages` y el plugin viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`, y se registran por entry points (`episteme.servers`, `episteme.cli`, `episteme.hooks`). `episteme` sin subcomando es un alias temporal de `episteme serve memory` (hasta M5.2). El plan y su estado están en `REDESIGN-PLAN.md`.
 
 ## Comandos
 
@@ -10,14 +10,14 @@ Este repo es `episteme-cli` (antes `episteme`; la carpeta local se renombrará):
 uv sync                                  # dependencias solo con uv (uv add), nunca pip
 uv run ruff check && uv run pytest -n auto   # antes de cada commit (un archivo o un test suelto, sin -n)
 uv run ty check                          # job lint del CI: si tocas tipos
-uv run bandit -c pyproject.toml -r src scripts plugin plugin-docs -q
+uv run bandit -c pyproject.toml -r src scripts -q
 uv run vulture && uv run deptry .        # si borras código o cambias dependencias
 uv run zizmor .github/workflows          # si tocas .github/workflows
 ```
 
 | Cambias | Corres |
 |---|---|
-| Python de `src/`, `scripts/`, `plugin/` o `tests/` | `ruff check`, `ty check`, `pytest -n auto`, `bandit` |
+| Python de `src/`, `scripts/` o `tests/` | `ruff check`, `ty check`, `pytest -n auto`, `bandit` |
 | Borras código | lo anterior + `vulture` |
 | `pyproject.toml` o `uv.lock` | lo anterior + `deptry .` |
 | `.github/workflows/` | `zizmor` |
@@ -30,8 +30,8 @@ Python: el paquete pide `>=3.14` (`requires-python`, ruff `py314`); aquí y en e
 
 ## Invariantes
 
-- **Alcance cerrado.** El agente llega al vault solo por tools MCP o por los subcomandos administrativos de la CLI (`episteme config`, `episteme memory recall`, `episteme docs remove`), siempre con aprobación: van con `Bash(episteme <sub> *)` en `ask`, nunca en `allow` ni con `Bash(episteme *)`, y se documentan en una skill bajo demanda. Nunca toca el vault directo (ni Bash, ni Read/Edit/Write sobre `~/.episteme`); `scripts/` es de la persona, en local. Fuera de `memory/`, los tools escriben solo en zonas con tool propio (`docs`, `sesiones` con `session`, `planes` con `plan`), y `recall`, que solo escribe `[recall] groups` de `episteme.toml`. No hay mover, renombrar, borrar, sync, web, HTTP ni embeddings; única excepción: `docs(action="remove")` mueve una suite entera a `.index/trash/` y quita su zona de `episteme.toml`. (Hoy `recall` y `docs(action="remove")` son tools MCP; por P9 pasan a la CLI: `episteme memory recall list|add|remove` y `episteme docs remove <suite> [--yes]`.) Nada de tools, parámetros u opciones sin pedido.
-- **Paquetes.** `memory/`, `docs/`, `session/`, `plans/` y `core/index/` reexportan en `__init__.py`: `from episteme import memory`, no el módulo interno. El núcleo común está en `episteme.core` (`from episteme.core import vault`; `docs/` y `messages/` no importan `memory`, `prompting` ni `session`).
+- **Alcance cerrado.** El agente llega al vault solo por tools MCP o por los subcomandos administrativos de la CLI (`episteme config`, `episteme memory recall`, `episteme docs remove`), siempre con aprobación: van con `Bash(episteme <sub> *)` en `ask`, nunca en `allow` ni con `Bash(episteme *)`, y se documentan en una skill bajo demanda. Nunca toca el vault directo (ni Bash, ni Read/Edit/Write sobre `~/.episteme`); `scripts/` es de la persona, en local. Los tools MCP y su alcance (zonas con tool propio, sin mover, renombrar, borrar, sync, web, HTTP ni embeddings) los define cada módulo en su repo; `recall` y el borrado de suites son de la CLI (`episteme memory recall list|add|remove`, `episteme docs remove <suite> [--yes]`), que aportan `episteme-memory` y `episteme-docs`. Nada de comandos, parámetros u opciones sin pedido.
+- **Paquetes.** `core/index/` reexporta en `__init__.py`. El núcleo común está en `episteme.core` (`from episteme.core import vault`) y no importa ningún módulo: ni `episteme_memory`, ni `episteme_docs`, ni `episteme_messages`. Los módulos solo se cargan por entry point (`episteme.core.components`).
 - **SDK de MCP 2.x** (`mcp>=2.3,<3`). La clase es `MCPServer`; `instructions=` siempre por keyword (por posición acaba en `title`). Los tipos de `mcp.types` son pydantic en snake_case (`input_schema`, `structured_content`, `is_error`); el camelCase solo sale con `model_dump(by_alias=True)`. Si algo no cuadra, manda el código del SDK en `.venv`.
 - **Tests.** `tests/fixtures/vault/` no se modifica: los tests lo copian a `tmp_path`. Los de integración arrancan el servidor por stdio (`stdio_client`, `ClientSession`).
 - **Multiplataforma.**
@@ -39,7 +39,7 @@ Python: el paquete pide `>=3.14` (`requires-python`, ruff `py314`); aquí y en e
   - Lee con `encoding="utf-8"`; escribe con `newline=""`.
   - Test solo POSIX: `skipif(sys.platform == "win32", reason=…)`. Windows en Linux: `monkeypatch.setattr(os, "path", ntpath)`.
   - Los subprocesos de los tests heredan `os.environ` (sin `SYSTEMROOT`, Python no arranca en Windows).
-- **Cambio de interfaz.** Si cambian un tool, la instalación, los hooks o los permisos, actualiza en el mismo PR `README.md`, `README.en.md`, su documento de `docs/` y lo que lo nombra en `plugin/` (regla `plugin.md`).
+- **Cambio de interfaz.** Si cambian un tool, la instalación, los hooks o los permisos, actualiza en el mismo PR `README.md`, `README.en.md`, su documento de `docs/` y lo que lo nombra en el repo del módulo o en `episteme-agentic`.
 - **`uv_build`** va acotado a la serie menor de uv en `[build-system]`: al subir de serie, cambia la cota a mano.
 
 ## PR y calidad
@@ -67,7 +67,7 @@ Python: el paquete pide `>=3.14` (`requires-python`, ruff `py314`); aquí y en e
 
 | Qué | Dónde |
 |---|---|
-| Invariantes por módulo (se cargan al tocar sus archivos) | `.claude/rules/`: `hookmode`, `maintenance`, `memory`, `plugin`, `readme`, `tools`, `vault` (`hookmode`, `maintenance`, `tools` y `vault` también se cargan con archivos de `src/episteme/core/`) |
+| Invariantes por módulo (se cargan al tocar sus archivos) | `.claude/rules/`: `hookmode`, `readme`, `tools`, `vault` (se cargan con los archivos de `src/episteme/core/` que nombran) |
 | CI, cobertura, Dependabot, Imgbot, CodeScene, scripts de medición, release | [`docs/desarrollo.md`](docs/desarrollo.md) |
 | Plugins e instalación | [`docs/instalacion.md`](docs/instalacion.md) |
 | Por qué se decidió cada cosa | memorias de episteme (`search` con `project="episteme"`) |

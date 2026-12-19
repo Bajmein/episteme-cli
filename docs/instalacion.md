@@ -1,5 +1,7 @@
 # Instalación
 
+> **Nota (M3.5).** Este repo ya no trae el código de los módulos ni el plugin: viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`. Las rutas `plugin/…` y `plugin-docs/…` de este documento son las de v0.42.0, que sigue instalada hasta la migración de la máquina (M5.2); se pueden ver en el historial de git de este repo.
+
 [← Volver al README](../README.md)
 
 Se distribuye en PyPI como `episteme-memory` (el comando sigue siendo `episteme`). Orden de preferencia: 1. `uv tool install episteme-memory` (o `uvx`), 2. `pipx install episteme-memory`, 3. desde GitHub (ver más abajo), 4. `pip install episteme-memory`, solo si no hay uv ni pipx. Basta [uv](https://docs.astral.sh/uv/); git solo hace falta para la vía GitHub. uv consigue Python 3.14 o superior si falta (el servidor comprueba al arrancar que SQLite tiene FTS5).
@@ -48,7 +50,7 @@ Se instala por HTTPS, sin iniciar sesión en GitHub, con el mismo `.mcp.json` de
 
 ## Los plugins
 
-El repo es también un marketplace de Claude Code con dos plugins. `episteme` que trae las skills (en [`plugin/skills/`](../plugin/skills/)) y el agente `episteme:extractor` (en [`plugin/agents/`](../plugin/agents/extractor.md)), que pone al día el estado de la sesión tras `/compact` o `/clear` cuando un hook lo pide, y un hook `SessionStart` (en [`plugin/hooks/`](../plugin/hooks/hooks.json)) que despierta al modelo para que lo lance sin esperar al siguiente mensaje, otro `SessionStart` que da al modelo el estado del trabajo en git y GitHub (ver [Estado del trabajo](hooks.md#estado-del-trabajo)), y un hook `PreToolUse` que aprueba el comando del script del extractor sin regla de permiso (ver [Estado de la sesión](sesion.md)). El servidor no va en el plugin: se sigue registrando en el `.mcp.json` de cada proyecto, fijado a un tag. `episteme-docs` (en [`plugin-docs/`](../plugin-docs/)) trae solo la skill `/episteme-docs:docs` y es opcional: sirve si el vault tiene suites de documentación (zonas `mode = "docs"`); depende de `episteme`, que se instala con él.
+El repo es también un marketplace de Claude Code con dos plugins. `episteme` que trae las skills (en `plugin/skills/`) y el agente `episteme:extractor` (en `plugin/agents/`), que pone al día el estado de la sesión tras `/compact` o `/clear` cuando un hook lo pide, y un hook `SessionStart` (en `plugin/hooks/`) que despierta al modelo para que lo lance sin esperar al siguiente mensaje, otro `SessionStart` que da al modelo el estado del trabajo en git y GitHub (ver [Estado del trabajo](hooks.md#estado-del-trabajo)), y un hook `PreToolUse` que aprueba el comando del script del extractor sin regla de permiso (ver [Estado de la sesión](sesion.md)). El servidor no va en el plugin: se sigue registrando en el `.mcp.json` de cada proyecto, fijado a un tag. `episteme-docs` (en `plugin-docs/`) trae solo la skill `/episteme-docs:docs` y es opcional: sirve si el vault tiene suites de documentación (zonas `mode = "docs"`); depende de `episteme`, que se instala con él.
 
 ```bash
 claude plugin marketplace add Bajmein/episteme
@@ -66,15 +68,15 @@ Los mismos comandos sirven en PowerShell. Después, reinicia Claude Code.
 
 | Skill | Quién la usa | Qué hace |
 |---|---|---|
-| [`/episteme:setup`](../plugin/skills/setup/SKILL.md) | La persona | Conecta un proyecto: registro, hooks, permisos y `CLAUDE.md`; comprueba la configuración, migra desde OMEGA y explica cómo actualizar |
-| [`/episteme:sesion`](../plugin/skills/sesion/SKILL.md) | La persona y el agente | Guarda el estado de la sesión en `sesiones/<proyecto>/` con la plantilla (`guardar`), lo recupera (`retomar`) o muestra la plantilla de un tipo (`plantilla`). Reemplaza a `/episteme:pausa` (ver [Estado de la sesión](sesion.md)) |
-| [`/episteme:mantencion`](../plugin/skills/mantencion/SKILL.md) | Claude, cuando la bienvenida avisa de mantención pendiente o se le pide ordenar las memorias; o la persona | Recorre lo que informa `review`, propone grupo por grupo qué unificar, reemplazar o archivar, y aplica solo lo aprobado |
-| [`/episteme:reminder <texto>`](../plugin/skills/reminder/SKILL.md) | La persona | Guarda un recordatorio de prioridad 5 del proyecto: `reminder` con `due` si el texto trae fecha; sin fecha, `reminder` sin `due`, que sale una vez en la próxima sesión del proyecto |
-| [`/episteme:scaffold`](../plugin/skills/scaffold/SKILL.md) | La persona; o Claude, cuando el hook `doc-review` avisa | Crea o audita `README.md`, `CLAUDE.md`, `.github/` (con `CHANGELOG.md`), `.claude/rules/docs.md` y `.gitignore` desde plantillas, y ofrece módulos locales de desarrollo. No hace commits |
-| [`/episteme-docs:docs [suite]`](../plugin-docs/skills/docs/SKILL.md) | La persona, o Claude cuando se le pide poner al día la documentación | Revisa las suites de documentación de `docs/` del vault contra su fuente y escribe lo que cambió con `docs(action="write")` (ver [Suites de documentación](documentacion.md)) |
-| [`/episteme:agy [tarea]`](../plugin/skills/agy/SKILL.md) | La persona, o Claude cuando se le pide «pásale esto a agy» | Activa agy con episteme en el proyecto o le delega una tarea en modo headless (ver «agy (opcional)») |
-| [`/episteme:copilot`](../plugin/skills/copilot/SKILL.md) | La persona | Activa Copilot CLI con episteme en el proyecto: MCP, hooks y regla (ver «Copilot CLI (opcional)») |
-| [`/episteme:convenciones`](../plugin/skills/convenciones/SKILL.md) | Claude, al hacer un commit o abrir un PR o un issue; o la persona | Formato de commits (Conventional Commits), del cuerpo de un PR y de los issues de error y propuesta. El `CONTRIBUTING.md` o el `CLAUDE.md` del proyecto mandan sobre ella |
+| `/episteme:setup` | La persona | Conecta un proyecto: registro, hooks, permisos y `CLAUDE.md`; comprueba la configuración, migra desde OMEGA y explica cómo actualizar |
+| `/episteme:sesion` | La persona y el agente | Guarda el estado de la sesión en `sesiones/<proyecto>/` con la plantilla (`guardar`), lo recupera (`retomar`) o muestra la plantilla de un tipo (`plantilla`). Reemplaza a `/episteme:pausa` (ver [Estado de la sesión](sesion.md)) |
+| `/episteme:mantencion` | Claude, cuando la bienvenida avisa de mantención pendiente o se le pide ordenar las memorias; o la persona | Recorre lo que informa `review`, propone grupo por grupo qué unificar, reemplazar o archivar, y aplica solo lo aprobado |
+| `/episteme:reminder <texto>` | La persona | Guarda un recordatorio de prioridad 5 del proyecto: `reminder` con `due` si el texto trae fecha; sin fecha, `reminder` sin `due`, que sale una vez en la próxima sesión del proyecto |
+| `/episteme:scaffold` | La persona; o Claude, cuando el hook `doc-review` avisa | Crea o audita `README.md`, `CLAUDE.md`, `.github/` (con `CHANGELOG.md`), `.claude/rules/docs.md` y `.gitignore` desde plantillas, y ofrece módulos locales de desarrollo. No hace commits |
+| `/episteme-docs:docs [suite]` | La persona, o Claude cuando se le pide poner al día la documentación | Revisa las suites de documentación de `docs/` del vault contra su fuente y escribe lo que cambió con `docs(action="write")` (ver [Suites de documentación](documentacion.md)) |
+| `/episteme:agy [tarea]` | La persona, o Claude cuando se le pide «pásale esto a agy» | Activa agy con episteme en el proyecto o le delega una tarea en modo headless (ver «agy (opcional)») |
+| `/episteme:copilot` | La persona | Activa Copilot CLI con episteme en el proyecto: MCP, hooks y regla (ver «Copilot CLI (opcional)») |
+| `/episteme:convenciones` | Claude, al hacer un commit o abrir un PR o un issue; o la persona | Formato de commits (Conventional Commits), del cuerpo de un PR y de los issues de error y propuesta. El `CONTRIBUTING.md` o el `CLAUDE.md` del proyecto mandan sobre ella |
 
 El plugin sigue a la versión del release y el servidor a la versión fijada en cada proyecto: [`episteme-update.py`](#actualizar-episteme) pone al día los dos, en orden. Al pasar de una versión anterior a 0.20.0, vuelve a correr `/episteme:setup` en cada proyecto: los hooks llaman ahora a `context` con `mode`, y la skill quita del `allow` los tools que ya no existen (`surface`, `constraints`, `links` y `docs_status`). Al pasar de una versión anterior a 0.24.0, vuelve a correrlo para añadir el hook `Stop`: el recall del mensaje siguiente usa lo que nombró el agente en su respuesta.
 

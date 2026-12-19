@@ -117,14 +117,11 @@ def _check_vault_path(raw: str) -> Path:
     return path
 
 
-def _find_server(component: str | None) -> Any:
-    """The ``episteme.servers`` entry point of ``component`` without importing it; ``None`` for
-    the legacy monolith."""
+def _find_server(component: str) -> Any:
+    """The ``episteme.servers`` entry point of ``component``, without importing it."""
     from episteme.core import components
     from episteme.core.errors import StartupError
 
-    if component is None:
-        return None
     entry = components.find(components.SERVERS, component)
     if entry is None:
         raise StartupError(
@@ -141,16 +138,12 @@ def _component_api(module: str) -> Any:
     return api
 
 
-def _load_factory(entry: Any, component: str | None) -> Callable[[Path, str | None], Any]:
-    """``build_server`` of the entry point, or the legacy one when ``entry`` is ``None``. The
-    component must export an ``API_VERSION`` equal to ``episteme.core.API_VERSION``."""
+def _load_factory(entry: Any, component: str) -> Callable[[Path, str | None], Any]:
+    """``build_server`` of the entry point. The component must export an ``API_VERSION`` equal
+    to ``episteme.core.API_VERSION``."""
     from episteme.core import components
     from episteme.core.errors import StartupError
 
-    if entry is None:
-        from episteme.server import build_server
-
-        return build_server
     factory = entry.load()
     api = _component_api(entry.module)
     if api != components.API_VERSION:
@@ -161,10 +154,10 @@ def _load_factory(entry: Any, component: str | None) -> Callable[[Path, str | No
     return factory
 
 
-def serve_stdio(vault_arg: str | None, project: str | None, component: str | None = None) -> None:
-    """Validate the vault and run the stdio server of ``component`` (``None``: the legacy
-    monolith); a startup error exits with 2. The component is found before the vault is
-    resolved and loaded after, so a bad vault imports nothing heavy."""
+def serve_stdio(vault_arg: str | None, project: str | None, component: str) -> None:
+    """Validate the vault and run the stdio server of ``component``; a startup error exits
+    with 2. The component is found before the vault is resolved and loaded after, so a bad
+    vault imports nothing heavy."""
     from episteme.core.errors import StartupError
 
     try:

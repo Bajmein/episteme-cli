@@ -142,10 +142,10 @@ def test_hook_resolves_without_heavy_imports(fake_component: Path) -> None:
     assert proc.returncode == 0, proc.stderr
 
 
-@pytest.mark.parametrize(("component", "expected"), [("memory", 0), ("nope", 1)])
+@pytest.mark.parametrize(("component", "expected"), [("fake", 0), ("nope", 1)])
 @pytest.mark.parametrize("spelling", ["split", "equals"])
 def test_status_quiet_reports_through_the_exit_code(
-    component: str, expected: int, spelling: str
+    fake_component: Path, component: str, expected: int, spelling: str
 ) -> None:
     flag = ["--component", component] if spelling == "split" else [f"--component={component}"]
     argv = ["status", *flag, "--quiet"]
@@ -163,8 +163,8 @@ def test_status_quiet_reports_through_the_exit_code(
     assert proc.stdout == "" and proc.stderr == ""
 
 
-def test_status_component_through_typer_behaves_the_same() -> None:
+def test_status_component_through_typer_behaves_the_same(fake_component: Path) -> None:
     runner = CliRunner()
-    assert runner.invoke(app, ["status", "--component", "memory", "--quiet"]).exit_code == 0
+    assert runner.invoke(app, ["status", "--component", "fake", "--quiet"]).exit_code == 0
     result = runner.invoke(app, ["status", "--component", "nope", "--quiet"])
     assert (result.exit_code, result.output) == (1, "")

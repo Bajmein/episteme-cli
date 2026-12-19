@@ -1,5 +1,7 @@
 # Estado de la sesión
 
+> **Nota (M3.5).** Este repo ya no trae el código de los módulos ni el plugin: viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`. Las rutas `plugin/…` y `plugin-docs/…` de este documento son las de v0.42.0, que sigue instalada hasta la migración de la máquina (M5.2); se pueden ver en el historial de git de este repo.
+
 [← Volver al README](../README.md)
 
 episteme guarda el **estado de la sesión**: una nota viva por hilo de trabajo y proyecto, para que tras `/compact`, `/clear` o al día siguiente se retome con lo que vale (el objetivo, lo hecho y cómo se comprobó, lo que falló y por qué, el siguiente paso, las decisiones y las restricciones). No hace falta un `estado.md` en el proyecto ni configurar nada.

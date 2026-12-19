@@ -8,19 +8,20 @@ uv run ruff check
 uv run pytest -n auto   # suite completa; un archivo o un test suelto, sin -n
 # lo que además corre el job lint del CI:
 uv run ty check
-uv run bandit -c pyproject.toml -r src scripts plugin plugin-docs -q
+uv run bandit -c pyproject.toml -r src scripts -q
 uv run vulture
 uv run deptry .
 uv run zizmor .github/workflows
-# arrancar el servidor a mano con el vault de prueba (no lo corre el CI):
-uv run python -m episteme --vault "$PWD/tests/fixtures/vault" --project fabrik
+# arrancar un componente a mano con el vault de prueba (no lo corre el CI; hace falta el
+# componente instalado en el entorno, p. ej. episteme-mod-memory):
+uv run python -m episteme serve memory --vault "$PWD/tests/fixtures/vault" --project fabrik
 ```
 
 Qué correr según lo que cambias:
 
 | Cambias | Corres |
 |---|---|
-| Python de `src/`, `scripts/`, `plugin/` o `tests/` | `ruff check`, `ty check`, `pytest -n auto`, `bandit` |
+| Python de `src/`, `scripts/` o `tests/` | `ruff check`, `ty check`, `pytest -n auto`, `bandit` |
 | Borras código | lo anterior + `vulture` |
 | Dependencias (`pyproject.toml`, `uv.lock`) | lo anterior + `deptry .` |
 | `.github/workflows/` | `zizmor` |
@@ -29,7 +30,7 @@ Qué correr según lo que cambias:
 
 `-n auto` va en los comandos y no en `addopts` de `pyproject.toml`: con `addopts`, `pdb` deja de funcionar y un test suelto arranca más lento (levanta los workers de xdist). `lint` corre siempre, también con solo Markdown: `zizmor` y `deptry` miran lo que no es Python, y `lint` y `test` son los checks obligatorios del ruleset de `main`. `ruff format` no se usa: reformatearía decenas de archivos.
 
-Los tests copian `tests/fixtures/vault/` a un directorio temporal antes de escribir y arrancan el servidor por stdio con el cliente del SDK de MCP.
+Los tests copian `tests/fixtures/vault/` a un directorio temporal antes de escribir. Los de la CLI y del arranque usan un componente falso (`tests/fake_component.py`: un paquete con sus entry points, registrado con `install_fake_component`), porque los módulos reales viven en sus repos; arrancan su servidor por stdio con el cliente del SDK de MCP.
 
 El paquete pide Python 3.14 o superior (`requires-python`); el repo se desarrolla y se prueba en 3.15, fijado en `.python-version`, que es la versión que `uv` usa aquí y en el CI (Linux y Windows).
 
@@ -37,7 +38,7 @@ Dependabot solo abre PR de seguridad. `.github/dependabot.yml` cubre los ecosist
 
 Imgbot comprime las imágenes de `static/` según `.imgbotconfig`: una vez al mes, sin pérdida y solo si ahorra 20 KB o más. El PR sale como `[ImgBot] Optimize images`: el título personalizado (`prTitle`) es solo de los planes de pago, así que al mezclarlo con squash se pone a mano `chore: optimize images`.
 
-El CI tiene cuatro workflows: `ci.yml`, `ci-windows.yml`, `dependency-review.yml` y `release.yml`, que publica en PyPI o TestPyPI solo a mano, con `workflow_dispatch`; un tag ya no publica (ver «Publicar una versión»). `ci.yml` (`lint` y `test` en Linux) corre en `ubuntu-latest`; en un repo público los runners estándar de GitHub no gastan cuota. `setup-uv` guarda en la caché de Actions las dependencias de uv (lo hace por defecto en los runners de GitHub) y el Python de `.python-version` (`cache-python: true`). Los dos jobs `test` (Linux y Windows) corren `uv run pytest -n auto --cov --cov-report=xml` y suben el informe a [Codecov](https://app.codecov.io/gh/Bajmein/episteme) por OIDC (`codecov/codecov-action` con `use_oidc: true`; `id-token: write` va solo en el job `test`), sin token ni secreto, con los flags `linux` y `windows`; Codecov comenta en cada PR la cobertura de las líneas cambiadas, y sus checks son informativos (`codecov.yml`): no bloquean el merge. La configuración de la cobertura está en `[tool.coverage.run]` de `pyproject.toml`: mide `episteme` con ramas y también el servidor que arrancan los tests de integración en un subproceso (`patch = ["subprocess"]`). Para eso, `mcp_client` de `tests/conftest.py` le pasa las variables `COVERAGE_*` y también `TZ`, que el SDK no pasa: sin ella, el servidor usa `/etc/localtime`. En local: `uv run pytest --cov` (o `--cov-report=term-missing` para ver las líneas sin cubrir). `-n auto` (de `pytest-xdist`) reparte los tests entre los núcleos: en CI es lo que baja `test` de unos 9 minutos en Windows y 4,5 en Linux a una fracción; en local sirve para la suite completa (`uv run pytest -n auto`), no para un solo archivo. En Windows, además, se apaga el escaneo en tiempo real de Defender durante el job, porque los tests crean miles de archivos temporales. En un PR, el job `changes` de `ci.yml` salta `test` si solo cambian Markdown, `docs/`, `static/` o `LICENSE` fuera de `src/`, `tests/`, `plugin/` y `plugin-docs/`: un job saltado cuenta como aprobado para el check obligatorio, y en `main` los tests corren siempre. El job `lint` corre además `zizmor` sobre los workflows. `ci-windows.yml` corre los tests en `windows-latest` (en un repo público no gasta cuota) en `main` y en los PR que cambian `src/`, `tests/`, `scripts/`, `plugin/`, `plugin-docs/`, `pyproject.toml`, `uv.lock`, `.python-version` o el propio workflow (y a mano, con `workflow_dispatch`), solo cuando el repo es público (lo es): en un repo privado se saltaría, igual que `dependency-review`. `dependency-review.yml` revisa las dependencias de cada PR (`actions/dependency-review-action`, falla con severidad alta o más) y también corre solo en un repo público. En `ci.yml` y `ci-windows.yml`, un push nuevo cancela la ejecución anterior de la misma rama.
+El CI tiene cuatro workflows: `ci.yml`, `ci-windows.yml`, `dependency-review.yml` y `release.yml`, que publica en PyPI o TestPyPI solo a mano, con `workflow_dispatch`; un tag ya no publica (ver «Publicar una versión»). `ci.yml` (`lint` y `test` en Linux) corre en `ubuntu-latest`; en un repo público los runners estándar de GitHub no gastan cuota. `setup-uv` guarda en la caché de Actions las dependencias de uv (lo hace por defecto en los runners de GitHub) y el Python de `.python-version` (`cache-python: true`). Los dos jobs `test` (Linux y Windows) corren `uv run pytest -n auto --cov --cov-report=xml` y suben el informe a [Codecov](https://app.codecov.io/gh/Bajmein/episteme) por OIDC (`codecov/codecov-action` con `use_oidc: true`; `id-token: write` va solo en el job `test`), sin token ni secreto, con los flags `linux` y `windows`; Codecov comenta en cada PR la cobertura de las líneas cambiadas, y sus checks son informativos (`codecov.yml`): no bloquean el merge. La configuración de la cobertura está en `[tool.coverage.run]` de `pyproject.toml`: mide `episteme` con ramas y también el servidor que arrancan los tests de integración en un subproceso (`patch = ["subprocess"]`). Para eso, `mcp_client` de `tests/conftest.py` le pasa las variables `COVERAGE_*` y también `TZ`, que el SDK no pasa: sin ella, el servidor usa `/etc/localtime`. En local: `uv run pytest --cov` (o `--cov-report=term-missing` para ver las líneas sin cubrir). `-n auto` (de `pytest-xdist`) reparte los tests entre los núcleos: en CI es lo que baja `test` de unos 9 minutos en Windows y 4,5 en Linux a una fracción; en local sirve para la suite completa (`uv run pytest -n auto`), no para un solo archivo. En Windows, además, se apaga el escaneo en tiempo real de Defender durante el job, porque los tests crean miles de archivos temporales. En un PR, el job `changes` de `ci.yml` salta `test` si solo cambian Markdown, `docs/`, `static/` o `LICENSE` fuera de `src/` y `tests/`: un job saltado cuenta como aprobado para el check obligatorio, y en `main` los tests corren siempre. El job `lint` corre además `zizmor` sobre los workflows. `ci-windows.yml` corre los tests en `windows-latest` (en un repo público no gasta cuota) en `main` y en los PR que cambian `src/`, `tests/`, `scripts/`, `pyproject.toml`, `uv.lock`, `.python-version` o el propio workflow (y a mano, con `workflow_dispatch`), solo cuando el repo es público (lo es): en un repo privado se saltaría, igual que `dependency-review`. `dependency-review.yml` revisa las dependencias de cada PR (`actions/dependency-review-action`, falla con severidad alta o más) y también corre solo en un repo público. En `ci.yml` y `ci-windows.yml`, un push nuevo cancela la ejecución anterior de la misma rama.
 
 El banner es `static/banner-episteme.jpg` (1600 px de ancho, JPEG progresivo). El badge de versión de la cabecera es estático: se cambia en cada release, junto con la versión fijada (`episteme-memory==X.Y.Z`) de los ejemplos de instalación.
 
@@ -47,7 +48,7 @@ Los diagramas del README y de `docs/` están en `static/diagrams/`: cada uno es 
 
 Con CI en verde, el PR de release (también pasa por PR) cambia:
 
-- `version` en `pyproject.toml` (luego `uv lock`), en `plugin/.claude-plugin/plugin.json`, en `plugin/.antigravity-plugin/plugin.json` y en `plugin-docs/.claude-plugin/plugin.json`. `tests/test_plugin.py` comprueba que coincidan: sin ese cambio, las skills no se actualizan.
+- `version` en `pyproject.toml` (luego `uv lock`). Los plugins ya no están en este repo (M3.5): su versión se cambia en `episteme-marketplace`.
 - En `README.md` y `README.en.md`, el badge de versión (estático), la línea «**Versión actual: vX.Y.Z.**» («**Current version: vX.Y.Z.**») y la versión fijada (`episteme-memory==X.Y.Z`) de los ejemplos de instalación. En `docs/instalacion.md`, la versión de los ejemplos. El badge de cobertura no se toca.
 - En `.github/CHANGELOG.md`, «Sin publicar» pasa a ser la versión con su fecha.
 
@@ -92,8 +93,6 @@ Tras ese refactor, el análisis 8419179 sobre `0dd494b` dio 9,29 de code health 
 
 | Archivo | Antes | Después |
 | :-- | --: | --: |
-| `scripts/bench_calls.py` | 6,75 | 9,24 |
-| `scripts/migrate_omega.py` | 7,20 | 9,24 |
 | `scripts/measure_uptake.py` | 8,11 | 9,69 |
 | `engine.py` | 8,42 | 9,69 |
 | `prompting.py` | 8,74 | 9,69 |
@@ -124,49 +123,6 @@ Sin `--terms`, mide los `--top` tokens alfabéticos de `--min-len` letras o más
 
 Criterio: adoptar el lematizador si une variantes que hoy se pierden (ganancia de `stem` sobre `exact`) sin el ruido del trigrama; si casi todo lo que añade el trigrama son coincidencias dentro de otras palabras, no compensa. Para usar los backlinks, además, las lecturas vecinas «solo por backlink» tienen que ser una parte visible de las búsquedas reales.
 
-## Medir si los embeddings aportan
-
-Para decidir si vale la pena un módulo de búsqueda semántica, el script compara la búsqueda por palabras con los vecinos de un modelo de embeddings servido por Ollama. Es de solo lectura: recorre las notas con `Vault.iter_notes`, abre `.index/activity.db` con `mode=ro` y no abre ni crea el índice del vault.
-
-```bash
-ollama pull bge-m3
-uv run scripts/measure_semantic.py --vault ~/.episteme [--zone memory] [--url http://localhost:11434] [--model bge-m3] [--queries-file q.txt] [--days 30] [--top-k 5] [--min-score 0.5] [--strong-score 0.65] [--examples 15] [--link-score 0.7]
-```
-
-Requisitos: Ollama en marcha (`ollama serve`) y el modelo descargado. La URL solo puede ser `http` en `localhost`, `127.0.0.1` o `::1`; no hay dependencias nuevas. Las consultas salen de `--queries-file` (una por línea) y de las consultas de `search` y las tareas de `context` de los últimos `--days` días del registro de actividad. En CPU, calcular los vectores de unas 500 memorias tarda unos 10 minutos (bge-m3, medido el 15-11-2026).
-
-El informe trae: por consulta, las memorias que daría `search` con sus valores por defecto (las notas con todas las palabras útiles o, si ninguna las tiene, las que tienen alguna, ordenadas por cuántas tienen, hasta 20; es una aproximación, sin BM25) frente a los `--top-k` vecinos sobre `--min-score`, con los nuevos y, entre ellos, los claros (desde `--strong-score`); los pares de memorias muy parecidos en significado que la similitud por tokens no detecta, con cuántos llegan a 0,9; la latencia de la primera llamada y la mediana de las siguientes, y el tiempo de calcular todos los vectores; y un resumen con cuántas consultas ganan algo y cuántas ganan algún vecino claro.
-
-Trae además las huérfanas (memorias activas sin enlaces, sin sesiones ni recordatorios, como en `review`) con hasta 3 memorias de su proyecto o de `_shared` con coseno de `--link-score` o más. De cada candidata dice si `review` ya la ofrece (comparten un archivo o 2 tags) o no, y el resumen cuenta cuántas huérfanas ganan alguna candidata que `review` no da. Sin índice, un enlace se resuelve por ruta exacta o por un nombre único en el vault. Para medir solo esto, sin consultas: `--days 0` y sin `--queries-file`.
-
-Criterio: construir el módulo solo si hay aciertos nuevos claros en español (vecinos nuevos que de verdad responden a la consulta, no ruido). Con bge-m3, los puntajes entre 0,5 y 0,65 traen sobre todo memorias sin relación, y entre los pares de 0,8 a 0,9 hay temas distintos: mira los claros.
-
-### Resultado (15-11-2026)
-
-Corrida con bge-m3 en Ollama 0.12.11, solo CPU, sobre 523 memorias y 147 consultas reales de `search` y `context`.
-
-| Resultado | Consultas |
-| --- | --- |
-| Sin vecinos nuevos | 48 |
-| Solo vecinos débiles (coseno < 0,65, casi todo ruido) | 96 |
-| Un vecino nuevo claro (coseno ≥ 0,65) | 3 |
-
-Latencia: 1,47 s por consulta y 620 s para vectorizar el vault. Pares de memorias: 338 con coseno ≥ 0,8 y ninguno ≥ 0,9.
-
-Conclusión: no se construye el módulo de embeddings: tres aciertos no compensan la dependencia de Ollama, el índice de vectores ni la latencia.
-
-## Medir llamadas por ráfaga
-
-Para ver cuántas llamadas hace un agente al consultar el vault y cuánto ahorran los lotes (`search(match="any")` y `read(notes=[…])`), el script lee el registro de actividad. Es de solo lectura: abre `.index/activity.db` con `mode=ro` y trabaja sobre una copia temporal de las notas; el índice del vault real no se abre ni se crea.
-
-```bash
-uv run scripts/bench_calls.py replay --vault ~/.episteme [--pid N] [--gap 60] [--show]
-uv run scripts/bench_calls.py ab --vault ~/.episteme --project <proyecto> --prompt-file <archivo> [--runs 5] [--out <dir>] [--model <m>] [--claude-bin claude] [--baseline-cmd "<cmd>"]
-```
-
-- `replay` toma la ráfaga más larga de `search` y `read` del registro (llamadas del mismo proceso separadas por menos de `--gap` segundos; `--pid` la limita a un proceso) y la repite dos veces sobre la copia: tal como quedó registrada y por lotes (las búsquedas de una palabra con los mismos filtros, en un `search` con `match="any"`; las lecturas de nota entera, en `read(notes=[…])`). Imprime llamadas, caracteres y milisegundos de cada variante, las rutas únicas que devuelve `search` y cuántas de las notas leídas salen en el `search` por lote. Las consultas y las rutas solo se imprimen con `--show`.
-- `ab` lanza `claude -p` con el mismo prompt contra dos servidores, cada uno con su copia del vault: el de referencia (`--baseline-cmd`, por defecto el tag `v0.6.0`) y el de este checkout. Alterna `--runs` corridas por variante y cuenta lo que cada una deja en el registro de su copia: llamadas por tool, cuántas usan `match="any"` (`search_any`) y `notes` (`read_batch`), caracteres, turnos, coste y tokens, que lee del `usage` del JSON de `claude -p`: «Tokens entrada» (`input_tokens` + `cache_creation_input_tokens` + `cache_read_input_tokens`, lo que entró a la ventana, acumulado en todos los turnos de la corrida), «De caché» (`cache_read_input_tokens`) y «Tokens salida» (`output_tokens`); si falta un campo, la celda muestra `–`. Bajo la tabla, una línea compara la mediana de tokens de entrada de las dos variantes. Las respuestas quedan en `--out` (por defecto `~/.cache/episteme-bench/<fecha>/`) para juzgar la calidad a mano.
-
 ## Medir si las memorias entregadas se leen
 
 Para saber si lo que los hooks entregan (`context` en sus modos `welcome`, `task`, `surface` y `constraints`) llega a leerse, el script cruza el registro de actividad con las lecturas del agente. Es de solo lectura: abre `.index/activity.db` con `mode=ro` y lee la fecha `created` de las memorias desde las notas; no abre ni crea el índice.
@@ -178,45 +134,6 @@ uv run scripts/measure_uptake.py --vault ~/.episteme [--project <proyecto>] [--d
 Imprime una tabla por memoria (entregas por hook, lecturas del agente, las que ocurren en la misma sesión después de una entrega y apariciones en `search`) y un resumen: (a) porcentaje de entregas seguidas de lectura, (b) memorias entregadas `--min-deliveries` veces o más y nunca leídas, (c) memorias de más de `--old-days` días con y sin lectura, (d) sesiones con lecturas y sin ninguna llamada a `remember` o `revise`, (e) búsquedas del agente sin resultados agrupadas por consulta, `match` y `zone`, por frecuencia (es el dato que decide el reintento con prefijo).
 
 Límites: una fila de `context` no distingue la bienvenida del recall, así que se cuentan juntas (`welcome` es solo el subconjunto con `mode=welcome`); las entregas sin sesión no se pueden emparejar con una lectura y cuentan como no seguidas.
-
-## Medir qué trae el recall por mensaje
-
-`activity.db` no guarda el mensaje, así que no dice qué palabra trajo cada memoria del recall por mensaje (`UserPromptSubmit`). Este script lo saca de los transcripts de Claude Code: cada bloque «memorias que pueden venir al caso» es una entrega por memoria, con el mensaje que la disparó, las palabras de ese mensaje (o de la respuesta anterior) que están en el título, los tags o los keywords de la memoria, y si un `read` de esa memoria llegó en el mismo turno, más tarde en la sesión o nunca. Es de solo lectura: lee los transcripts y las notas entregadas, no abre el índice ni `activity.db` y no escribe nada.
-
-```bash
-uv run scripts/measure_prompt_recall.py --vault ~/.episteme [--transcripts ~/.claude/projects] [--days 30] [--top 30] [--show] [--examples 15] [--suggest]
-```
-
-El directorio por defecto es `$CLAUDE_CONFIG_DIR/projects` o, si no está, `~/.claude/projects`. Para medir varios directorios de configuración, repite `--transcripts`. Se saltan los transcripts de subagentes (`subagents/`) y un mismo bloque que aparece en dos archivos (al retomar una sesión) cuenta una vez.
-
-Imprime (a) el resumen: sesiones, mensajes con recall, entregas y el porcentaje leído en el turno, después o nunca; (b) las entregas por origen del mensaje: `persona` (también lo escrito a mitad de turno), `claude-code` (notificaciones, mensajes de otras sesiones y el resumen de continuación, que el recall ya no usa desde el #96) y `sin mensaje`; (c) los términos disparadores, los `--top` con más entregas nunca leídas, con cuántas memorias y mensajes distintos trajeron; (d) las entregas por procedencia de la memoria (propio, `_shared` u otro proyecto del grupo). Con `--show` añade (e) `--examples` entregas nunca leídas con un fragmento del mensaje; sin `--show` no se imprime texto de los mensajes. Con `--suggest` añade (f) las palabras de tus mensajes con 5 entregas o más y ninguna leída, en formato `[recall] ignore` y sin las que ya están en el `episteme.toml` del vault. Al validarlo (02-12-2026), una lista armada con la primera mitad del periodo quitó el 23 % de las entregas de la segunda mitad y perdió 6 de 107 leídas.
-
-Límites: los términos se recalculan sin la rareza del momento (dependía del índice de entonces), así que una palabra frecuente puede salir aunque esa vez no fuera la que decidió; los transcripts que Claude Code ya borró (`cleanupPeriodDays`) no cuentan.
-
-## Medir el grafo de enlaces
-
-Para decidir si conviene que los hooks sugieran memorias vecinas por `related`, el script mide cuánto grafo hay de verdad entre las memorias. Es de solo lectura: recorre el vault con `Vault.iter_notes` y `parse`, y no abre ni crea el índice.
-
-```bash
-uv run scripts/measure_links.py --vault ~/.episteme [--zone memory] [--project <proyecto>] [--examples 15] [--days 30]
-```
-
-Sin índice, un destino se resuelve por ruta exacta (con o sin `.md`) o por nombre base único en el vault; lo demás cuenta como «sin resolver» (el informe lo dice). Solo se miden las memorias activas; con `--project` se miden las de ese proyecto (sus vecinas pueden ser también `_shared`).
-
-El informe trae: memorias activas; enlaces por tipo (`body`, `related`, `supersedes`, `contradicts`) con los no resueltos; memorias con al menos un `related` (saliente o entrante) y su porcentaje; huérfanas (sin enlaces en ningún sentido); la distribución de vecinas `related` activas del mismo proyecto o `_shared` por memoria (0, 1, 2, 3 o más); cuántos de esos pares comparten pocas palabras (Jaccard de tokens < 0,2, es decir, vocabulario distinto) y ejemplos de pares, de menor a mayor similitud.
-
-Además mide lo que hace falta para decidir si el grafo sirve para consultar:
-
-| Qué | Cómo se lee |
-|---|---|
-| Todos los wikilinks | Memorias con algún enlace de cualquier tipo (cuerpo o frontmatter), y cuántas ganan vecinas al recorrer los backlinks: son las que un recorrido solo hacia adelante no alcanza |
-| Origen | Los pares `related` separados en «de OMEGA» (las dos memorias traen `source: omega:…`) y nativos, para ver si los enlaces migrados se comportan distinto |
-| Línea base | El mismo Jaccard para todos los pares de memorias del mismo proyecto, enlazados o no. Sobre 200 000 pares toma uno de cada tantos. Si los pares enlazados no se parecen más que la línea base, el enlace no dice nada sobre el vocabulario |
-| Búsquedas reales | Con el registro de actividad de los últimos `--days` días (30; `0` lo omite): de las memorias leídas después de un `search` en el mismo proceso, cuántas estaban en el resultado, cuántas no estaban pero eran vecinas de un resultado (enlazadas por él, o solo por backlink), cuántas venían de una búsqueda anterior, cuántas ya las había mostrado otro tool o un hook en ese proceso, y cuántas no tienen origen en el registro: estas últimas son las que `search` no supo dar |
-
-La sección de búsquedas reales no filtra por `--project`, lee `activity.db` en modo de solo lectura y sale vacía si el vault no tiene registro. Una lectura «vecina de un resultado» puede ser un enlace que el agente siguió a mano tras leer el resultado: es justo el paso que el grafo ahorraría.
-
-Criterio: vale la pena usar las vecinas si una parte apreciable de las memorias tiene `related` y esas vecinas usan otro vocabulario (es lo que un hook ganaría, porque la búsqueda literal ya encuentra las que comparten palabras). Si casi ninguna memoria tiene `related`, o las vecinas repiten el vocabulario, no compensa. Para usar los backlinks, además, las lecturas vecinas «solo por backlink» tienen que ser una parte visible de las búsquedas reales.
 
 ## Medir el indexador
 

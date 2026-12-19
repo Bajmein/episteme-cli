@@ -3,7 +3,8 @@
 ``install_fake_component(tmp_path, monkeypatch)`` writes ``episteme_fake`` plus its dist-info
 under ``tmp_path`` and puts it on ``sys.path`` and ``PYTHONPATH`` (subprocesses inherit it).
 It registers ``fake`` in the three groups and ``solo`` (a CLI app with a single command) in
-``episteme.cli``.
+``episteme.cli``. With ``as_memory`` the fake server is also registered as ``memory``, the
+component the pre-CLI ``episteme --vault X`` start serves.
 """
 
 from __future__ import annotations
@@ -78,7 +79,7 @@ solo = episteme_fake.cli:build_solo
 [episteme.hooks]
 fake = episteme_fake.hook:handle
 """
-
+MEMORY_SERVER = "memory = episteme_fake.server:build_server\n"
 
 def purge_fake_modules() -> None:
     """Forget ``episteme_fake*`` (imported modules and finder caches)."""
@@ -92,6 +93,7 @@ def install_fake_component(
     monkeypatch: pytest.MonkeyPatch,
     api_version: int = 1,
     api_in_init: bool = False,
+    as_memory: bool = False,
 ) -> Path:
     """Write the fake component under ``tmp_path/site`` and make it importable; returns that dir.
 
@@ -115,7 +117,9 @@ def install_fake_component(
     (dist / "METADATA").write_text(
         "Metadata-Version: 2.1\nName: episteme-fake\nVersion: 0.0.0\n", encoding="utf-8", newline=""
     )
-    (dist / "entry_points.txt").write_text(ENTRY_POINTS, encoding="utf-8", newline="")
+    server_line = "fake = episteme_fake.server:build_server\n"
+    entry_points = ENTRY_POINTS.replace(server_line, server_line + MEMORY_SERVER * as_memory)
+    (dist / "entry_points.txt").write_text(entry_points, encoding="utf-8", newline="")
     monkeypatch.syspath_prepend(str(site))
     old = os.environ.get("PYTHONPATH")
     monkeypatch.setenv("PYTHONPATH", str(site) + (os.pathsep + old if old else ""))

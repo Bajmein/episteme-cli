@@ -7,10 +7,15 @@ import sys
 
 from episteme.startup import serve_stdio
 
+LEGACY_NOTICE = (
+    "episteme: starting without a command is an alias of `episteme serve memory`: it serves "
+    "neither docs nor messages."
+)
+
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="episteme", description="MCP server for an episteme Markdown vault."
+        prog="episteme", description="Alias of `episteme serve memory`."
     )
     parser.add_argument(
         "--vault", help="absolute path of the vault (or EPISTEME_VAULT; default ~/.episteme)"
@@ -65,7 +70,8 @@ def main(argv: list[str] | None = None) -> None:
         return
     if _is_legacy(argv):
         args = parse_args(argv)
-        serve_stdio(args.vault, args.project)
+        print(LEGACY_NOTICE, file=sys.stderr)
+        serve_stdio(args.vault, args.project, "memory")
         return
     from episteme.cli import app
 

@@ -6,10 +6,7 @@ secret scanner would flag it.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
-from conftest import mcp_client
 
 from episteme.core.secrets import REDACTED, find_secrets, redact_secrets
 
@@ -95,34 +92,6 @@ def test_redact_secrets_drops_a_whole_pgp_block_when_it_has_an_end_line() -> Non
     redacted = redact_secrets(text)
 
     assert redacted == f"before\n{REDACTED}\nafter"
-
-
-@pytest.mark.anyio
-async def test_read_and_search_warn_without_redacting_when_a_note_holds_a_key(
-    vault: Path,
-) -> None:
-    token = "gl" + "pat-" + A20
-    note = vault / "docs" / "zorbclave.md"
-    note.write_text(f"# Zorbclave\n\nDeploy con {token} aquí.\n", encoding="utf-8", newline="")
-    async with mcp_client(vault) as c:
-        read = await c.ok("read", note="docs/zorbclave.md")
-        many = await c.ok("read", notes=["docs/zorbclave.md"])
-        found = await c.ok("search", query="zorbclave")
-
-    assert read["warnings"] == ["GitLab token in docs/zorbclave.md"]
-    assert token in read["content"]
-    assert many["notes"][0]["warnings"] == read["warnings"]
-    assert found["warnings"] == read["warnings"]
-
-
-@pytest.mark.anyio
-async def test_read_and_search_have_no_warnings_when_notes_are_clean(vault: Path) -> None:
-    async with mcp_client(vault) as c:
-        found = await c.ok("search", query="watchdog")
-        read = await c.ok("read", note=found["results"][0]["path"])
-
-    assert "warnings" not in found
-    assert "warnings" not in read
 
 
 @pytest.mark.parametrize(

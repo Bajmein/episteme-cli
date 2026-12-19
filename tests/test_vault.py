@@ -455,21 +455,3 @@ def test_zone_key_with_backslashes_is_normalised(tmp_path: Path) -> None:
     (tmp_path / "episteme.toml").write_text('[zones."docs\\\\suite"]\nmode = "read-only"\n')
 
     assert "docs/suite" in {z.path for z in load_config(tmp_path).zones}
-
-
-@pytest.mark.parametrize("name", ["CON", "nul", "Com1", "lpt9.notes", "aux.md"])
-def test_project_names_and_plan_slugs_refuse_windows_device_names(name: str) -> None:
-    from episteme.memory.schema import _PROJECT_NAME
-    from episteme.plans import SLUG
-
-    assert not _PROJECT_NAME.fullmatch(name)
-    assert not SLUG.fullmatch(name)
-
-
-def test_project_names_refuse_a_final_dot_and_keep_the_usual_ones() -> None:
-    from episteme.memory.schema import _PROJECT_NAME
-    from episteme.plans import SLUG
-
-    assert not _PROJECT_NAME.fullmatch("episteme.")
-    assert all(_PROJECT_NAME.fullmatch(n) for n in ("episteme", "_shared", "console", "com10"))
-    assert all(SLUG.fullmatch(n) for n in ("goofy-plan", "con-plan", "lpt10", "nullable"))

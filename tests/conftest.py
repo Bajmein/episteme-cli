@@ -46,11 +46,6 @@ class Client:
         assert not is_error, text
         return json.loads(text) if text and "hook_event" not in arguments else text
 
-    async def error(self, name: str, **arguments: Any) -> str:
-        is_error, text = await self.call(name, **arguments)
-        assert is_error, text
-        return text
-
 
 @asynccontextmanager
 async def mcp_client(

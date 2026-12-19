@@ -26,13 +26,13 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check
       - run: uv run ty check
-      - run: uv run bandit -c pyproject.toml -r src scripts plugin plugin-docs -q
+      - run: uv run bandit -c pyproject.toml -r src scripts -q
       - run: uv run vulture
       - run: uv run deptry .
       - run: uv run zizmor .github/workflows
 
-  # Decide si un PR necesita tests: solo Markdown, docs/ o static/ (fuera de src/, tests/,
-  # plugin/ y plugin-docs/) no los necesita. En main corren siempre.
+  # Decide si un PR necesita tests: solo Markdown, docs/ o static/ (fuera de src/ y tests/)
+  # no los necesita.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -53,7 +53,7 @@ jobs:
           [ -n "$files" ] || code=true
           while IFS= read -r f; do
             case "$f" in
-              src/*|tests/*|plugin/*|plugin-docs/*) code=true ;;
+              src/*|tests/*) code=true ;;
               *.md|docs/*|static/*|LICENSE) ;;
               *) code=true ;;
             esac

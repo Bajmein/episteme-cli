@@ -18,7 +18,7 @@ Los mismos comandos que corre el CI, todos en verde:
 uv run ruff check
 uv run ty check
 uv run pytest -n auto
-uv run bandit -c pyproject.toml -r src scripts plugin plugin-docs -q
+uv run bandit -c pyproject.toml -r src scripts -q
 uv run vulture
 uv run deptry .
 uv run zizmor .github/workflows
@@ -42,7 +42,7 @@ CodeScene revisa además cada PR. El check de CodeScene del PR (quality gate «T
 ## Documentación y registro de cambios
 
 - Un cambio que note quien usa episteme (tools, hooks, skills, scripts, instalación) se anota en [`.github/CHANGELOG.md`](CHANGELOG.md), en «Sin publicar».
-- Si cambia un tool, revisa también `README.md`, `docs/`, los `SKILL.md` de los dos plugins (`plugin/` y `plugin-docs/`), el agente (`plugin/agents/extractor.md`) y `plugin/rules/AGENTS.md`. Si cambian los hooks o los permisos, también `plugin/skills/setup/settings.json`.
+- Si cambia el contrato de un componente (entry points, `episteme hook`, la CLI), revisa también `README.md` y `docs/`. Los tools, skills, agentes y reglas de los plugins viven en los repos de cada módulo (`episteme-memory`, `-docs`, `-messages`, `-agentic`): el cambio que los afecte lleva allí su PR.
 - `README.md` y `docs/` van en español; `README.en.md` es la traducción del `README.md` y se actualiza en el mismo PR; el código, los docstrings y los commits, en inglés.
 
 ## Licencia

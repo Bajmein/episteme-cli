@@ -94,7 +94,7 @@ exclude_dirs = ["tests", ".venv"]
 skips = ["B101"]  # assert is used to narrow types
 
 [tool.vulture]
-paths = ["src", "scripts", "tests"]
+paths = ["src", "scripts", "tests", "vulture_whitelist.py"]
 # sqlite3.Connection.row_factory is set, not read; anyio_backend and pytestmark are pytest hooks;
 # do_GET and log_message are http.server hooks (tests/test_docs_check.py); ignore_aliases is a
 # yaml.SafeDumper hook (markdown._FrontmatterDumper); trigger is a session tool parameter kept
@@ -102,19 +102,11 @@ paths = ["src", "scripts", "tests"]
 # _claude_config is an autouse pytest fixture (tests that start the server with a transcript root).
 # fake_component is a pytest fixture requested by name for its side effect (tests/conftest.py).
 # _forget_fake_component is its autouse teardown.
-# The names after "junction_named_j" are episteme.core API that only the component repos
-# (episteme-memory, -docs and -messages) call.
 # Typer callbacks and commands are registered by their decorators, never called by name.
 ignore_names = [
     "row_factory", "anyio_backend", "pytestmark", "do_GET", "log_message", "ignore_aliases",
     "trigger", "_claude_config", "fake_component",
     "_forget_fake_component", "junction_named_j",
-    "archive_expired", "compact_state", "compose", "docs_zones", "EpistemeServer", "every_days",
-    "FileArg", "HARNESS_PREFIXES", "has_new_secrets", "HookEvent", "IDS", "INVALID_SCHEMA",
-    "isolated", "memories", "need_project", "normalized_dir", "NoteArg", "notify", "NOT_RESERVED",
-    "nudge_every", "plan_zone", "priority", "ProjectArg", "reindex", "_reject_secrets",
-    "reject_shown_cut", "RelativePathArg", "same_worktree", "session_zone", "shown_content",
-    "TOOL_MODES", "update_recall_groups", "used_paths", "write_zones", "zone_removed_text",
 ]
 ignore_decorators = ["@*.callback", "@*.command"]
 

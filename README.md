@@ -64,6 +64,9 @@ episteme es un programa pequeño que corre en tu máquina y es la única puerta 
 
 ## Instalación
 
+> [!WARNING]
+> **Este repo es ahora `episteme-cli`, la base sin módulos.** El plugin, las skills y los servidores de memoria, documentación y mensajes ya no están aquí: viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`, y se instalan desde el marketplace `episteme` (`Bajmein/episteme-marketplace`). El comando `claude plugin marketplace add Bajmein/episteme` de abajo deja de funcionar al mezclarse este cambio, y `episteme` sin subcomando es un alias de `episteme serve memory` (avisa por stderr) hasta que el alias se retire. Las secciones de instalación y uso siguen describiendo v0.42.0 hasta que se migre la documentación (M5.2).
+
 **Necesitas** [uv](https://docs.astral.sh/uv/). uv consigue Python si falta. Git solo hace falta para instalar desde GitHub en vez de PyPI.
 
 ### Opción A · Con la skill (recomendada)

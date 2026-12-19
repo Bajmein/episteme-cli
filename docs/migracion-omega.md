@@ -1,5 +1,7 @@
 # Migración de OMEGA
 
+> **Nota (M3.5).** Este repo ya no trae el código de los módulos ni el plugin: viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`. Las rutas `plugin/…` y `plugin-docs/…` de este documento son las de v0.42.0, que sigue instalada hasta la migración de la máquina (M5.2); se pueden ver en el historial de git de este repo.
+
 [← Volver al README](../README.md)
 
 ```bash

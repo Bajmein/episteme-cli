@@ -1,5 +1,7 @@
 # Hooks
 
+> **Nota (M3.5).** Este repo ya no trae el código de los módulos ni el plugin: viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`. Las rutas `plugin/…` y `plugin-docs/…` de este documento son las de v0.42.0, que sigue instalada hasta la migración de la máquina (M5.2); se pueden ver en el historial de git de este repo.
+
 [← Volver al README](../README.md)
 
 ![Secuencia del día a día: con cada mensaje, antes y después de usar un archivo y al aprobar un plan, un hook llama a un tool de episteme](../static/diagrams/hooks-sesion.png)
@@ -242,7 +244,7 @@ Límites: el rastro «De esta sesión» vive en el proceso del servidor, así qu
 
 Si el servidor va empaquetado en un plugin, `server` pasa a ser el nombre con scope (`plugin:fabrik:episteme`).
 
-Permisos recomendados: `allow` para los tools de consulta (`mcp__episteme__search`, `read`, `review` y `context`; `context` no es de solo lectura solo porque su primera bienvenida puede correr la mantención), para `session` y `plan` (los usan los hooks; el script del extractor no necesita regla: lo aprueba el hook `PreToolUse` del plugin, ver [Estado de la sesión](sesion.md)) y `deny` de `Read` y `Edit` sobre la ruta del vault (`Read(~/.episteme/**)`, `Edit(~/.episteme/**)`; `Edit` ya cubre Write) y de las CLI `obsidian` y `omega` (`Bash(obsidian *)`, `Bash(omega *)`), para que el agente solo use los tools. El `deny` de `Read`/`Edit` es una barrera contra el uso accidental, no un aislamiento: no cubre Bash. La mantención de `context` (archivar las memorias vencidas y el backup) solo corre si está activada en el `episteme.toml` del vault. El [`settings.json`](../plugin/skills/setup/settings.json) de la skill `setup` del plugin trae los hooks y los permisos juntos, listos para fusionar. Tras actualizar la skill, pídele la comprobación de configuración: lista lo que falta o está repetido en los tres `settings` sin tocar nada hasta que apruebes el diff.
+Permisos recomendados: `allow` para los tools de consulta (`mcp__episteme__search`, `read`, `review` y `context`; `context` no es de solo lectura solo porque su primera bienvenida puede correr la mantención), para `session` y `plan` (los usan los hooks; el script del extractor no necesita regla: lo aprueba el hook `PreToolUse` del plugin, ver [Estado de la sesión](sesion.md)) y `deny` de `Read` y `Edit` sobre la ruta del vault (`Read(~/.episteme/**)`, `Edit(~/.episteme/**)`; `Edit` ya cubre Write) y de las CLI `obsidian` y `omega` (`Bash(obsidian *)`, `Bash(omega *)`), para que el agente solo use los tools. El `deny` de `Read`/`Edit` es una barrera contra el uso accidental, no un aislamiento: no cubre Bash. La mantención de `context` (archivar las memorias vencidas y el backup) solo corre si está activada en el `episteme.toml` del vault. El `settings.json` de la skill `setup` del plugin trae los hooks y los permisos juntos, listos para fusionar. Tras actualizar la skill, pídele la comprobación de configuración: lista lo que falta o está repetido en los tres `settings` sin tocar nada hasta que apruebes el diff.
 
 ## Comprobar que los hooks llegan al modelo
 

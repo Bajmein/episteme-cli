@@ -26,8 +26,11 @@ def engine(vault: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
     monkeypatch.setenv("EPISTEME_TODAY", "2026-10-22")
     (vault / NOTE).write_text(BODY, encoding="utf-8", newline="")
     eng = Engine(vault, "fabrik")
-    with eng.session():
-        yield eng
+    try:
+        with eng.session():
+            yield eng
+    finally:
+        eng.index.close()
 
 
 def _code(call, *args, **kwargs) -> str:
@@ -146,6 +149,35 @@ def test_read_an_unknown_heading_lists_the_headings(engine: Engine) -> None:
 
 def test_read_refuses_heading_with_lines(engine: Engine) -> None:
     assert _code(engine.read, NOTE, heading="A", lines="1-2") == "invalid_argument"
+
+
+# -- credentials in notes ------------------------------------------------------------------
+
+
+def test_read_many_and_search_warn_without_redacting_when_a_note_holds_a_key(
+    engine: Engine, vault: Path
+) -> None:
+    token = "gl" + "pat-" + "aB3dE5fG7hJ9kL1mN3pQ"
+    note = vault / "docs" / "zorbclave.md"
+    note.write_text(f"# Zorbclave\n\nDeploy con {token} aquí.\n", encoding="utf-8", newline="")
+    engine.index.refresh()
+
+    read = engine.read("docs/zorbclave.md")
+    many = engine.read_many(["docs/zorbclave.md"])
+    found = engine.search("zorbclave")
+
+    assert read["warnings"] == ["GitLab token in docs/zorbclave.md"]
+    assert token in read["content"]
+    assert many["notes"][0]["warnings"] == read["warnings"]
+    assert found["warnings"] == read["warnings"]
+
+
+def test_read_and_search_have_no_warnings_when_notes_are_clean(engine: Engine) -> None:
+    found = engine.search("watchdog")
+    read = engine.read(found["results"][0]["path"])
+
+    assert "warnings" not in found
+    assert "warnings" not in read
 
 
 # -- links ---------------------------------------------------------------------------------

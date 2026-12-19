@@ -51,8 +51,8 @@ class Client:
 async def mcp_client(
     vault: Path, project: str | None = "fabrik", today: str = TODAY, server: str | None = None
 ) -> AsyncGenerator[Client]:
-    """Start the server over stdio: ``server`` None is the legacy ``episteme --vault``, else
-    ``episteme serve <server>``."""
+    """Start a server over stdio: ``episteme serve <server>``, or the pre-CLI alias
+    ``episteme --vault`` (``serve memory``) when ``server`` is None."""
     from mcp.client.session import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
 
@@ -69,7 +69,7 @@ async def mcp_client(
             **({"TZ": os.environ["TZ"]} if "TZ" in os.environ else {}),
             # With --cov, coverage's subprocess patch measures the server through these.
             **{k: v for k, v in os.environ.items() if k.startswith("COVERAGE_")},
-            # The root a transcript path must lie under (session tool).
+            # The root a transcript path must lie under (Claude Code config of the account).
             **{k: v for k, v in os.environ.items() if k == "CLAUDE_CONFIG_DIR"},
         },
     )

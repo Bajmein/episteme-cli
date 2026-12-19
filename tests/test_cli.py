@@ -106,6 +106,7 @@ def test_is_legacy(argv: list[str], legacy: bool) -> None:
 def test_legacy_start_without_memory_exits_2_and_suggests_add() -> None:
     proc = _run("--vault", os.sep + "nowhere")
     assert proc.returncode == 2
+    assert proc.stdout == ""
     assert "episteme add memory" in proc.stderr
 
 

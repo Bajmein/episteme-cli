@@ -50,7 +50,8 @@ jobs:
         run: |
           code=false
           # la API de archivos no tiene el tope de 20 000 líneas de `gh pr diff`
-          files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename')
+          files=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate \
+            --jq '.[] | .filename, (.previous_filename // empty)')
           [ -n "$files" ] || code=true
           while IFS= read -r f; do
             case "$f" in

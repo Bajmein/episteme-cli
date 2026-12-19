@@ -2,9 +2,6 @@
 paths:
   - src/episteme/core/hookmode.py
   - src/episteme/core/worktree.py
-  - src/episteme/session/**
-  - src/episteme/plans/**
-  - src/episteme/tools/plans.py
 ---
 
 # Modo hook

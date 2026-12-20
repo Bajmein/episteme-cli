@@ -1,0 +1,336 @@
+"""``episteme.install``: the uv receipt, the tag, the commands and the guards (M4.2)."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from episteme.install import manager, tags
+from episteme.install.receipt import Receipt, ReceiptError, parse, read
+
+CLI = "git+file:///src/cli@71b5300"
+RECEIPT = """\
+[tool]
+requirements = [
+    { name = "episteme-cli", git = "file:///src/cli?rev=71b5300" },
+    { name = "episteme-mod-memory", git = "file:///src/mem?rev=v0.42.0" },
+    { name = "rich" },
+]
+python = "3.14"
+entrypoints = [
+    { name = "episteme", install-path = "/home/x/.local/bin/episteme", from = "episteme-cli" },
+]
+
+[tool.options]
+prerelease = "allow"
+"""
+
+
+def test_the_receipt_keeps_the_cli_source_python_options_and_every_with() -> None:
+    receipt = parse(RECEIPT)
+    assert receipt.cli == CLI
+    assert receipt.withs == {"episteme-mod-memory": "git+file:///src/mem@v0.42.0", "rich": "rich"}
+    assert (receipt.python, receipt.prerelease) == ("3.14", "allow")
+
+
+def test_a_pypi_cli_and_a_specifier_are_kept() -> None:
+    text = (
+        '[tool]\nrequirements = [{ name = "episteme-cli", specifier = ">=0.42" }, '
+        '{ name = "x" }]\n'
+    )
+    assert parse(text) == Receipt("episteme-cli>=0.42", {"x": "x"})
+
+
+def test_a_git_source_without_a_ref_and_over_ssh() -> None:
+    text = '[tool]\nrequirements = [{ name = "episteme-cli", git = "ssh://git@github.com/o/r" }]\n'
+    receipt = parse(text)
+    assert receipt.cli == "git+ssh://git@github.com/o/r" and receipt.via_ssh
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[tool]\nrequirements = [{ name = "episteme-cli", editable = "/x" }]\n',  # unknown key
+        '[tool]\nrequirements = [{ name = "episteme-cli" }]\n[tool.options]\nresolution = "x"\n',
+        '[tool]\nrequirements = [{ name = "episteme-cli" }]\nextra = 1\n',
+        '[tool]\nrequirements = [{ name = "episteme-cli" }]\n[extra]\na = 1\n',
+        '[tool]\nrequirements = [{ name = "x" }]\n',  # not the CLI
+        '[tool]\nrequirements = [{ name = "episteme-cli", git = "https://h/r?rev=a&tag=b" }]\n',
+        '[tool]\nrequirements = [{ name = "episteme-cli", git = "https://h/r?subdirectory=x" }]\n',
+        '[tool]\nrequirements = [{ name = "episteme-cli", git = "https://h/r#subdirectory=x" }]\n',
+        "not toml [",
+    ],
+)
+def test_anything_unknown_fails_closed(text: str) -> None:
+    with pytest.raises(ReceiptError):
+        parse(text)
+
+
+def test_a_missing_receipt_is_an_error(tmp_path: Path) -> None:
+    with pytest.raises(ReceiptError):
+        read(tmp_path)
+
+
+def test_a_branch_ref_is_kept() -> None:
+    text = '[tool]\nrequirements = [{ name = "episteme-cli", git = "https://h/r?branch=main" }]\n'
+    assert parse(text).cli == "git+https://h/r@main"
+
+
+# tags ------------------------------------------------------------------------------------
+
+
+def test_the_highest_final_patch_of_the_minor_wins() -> None:
+    found = ["v0.43.0", "v0.42.10", "v0.42.9", "v0.42.11-rc1", "v0.42", "0.42.50", "v1.42.99"]
+    assert tags.highest(found, (0, 42)) == "v0.42.10"
+    assert tags.highest(found, (0, 44)) is None
+
+
+def test_repo_urls() -> None:
+    assert tags.repo_url("memory") == "https://github.com/Bajmein/episteme-memory"
+    assert tags.repo_url("docs", ssh=True) == "ssh://git@github.com/Bajmein/episteme-docs"
+    assert tags.module_dist("messages") == "episteme-mod-messages"
+
+
+def git(*args: str, cwd: Path) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        cwd=cwd, check=True, capture_output=True,
+    )  # fmt: skip
+
+
+def make_repo(path: Path, dist: str, module: str, versions: tuple[str, ...]) -> str:
+    """A git repo with a tiny package (``dist``, import ``module``) tagged ``v<versions>``;
+    its ``file://`` URL. The CLI stand-in has an ``episteme`` script."""
+    (path / "src" / module).mkdir(parents=True)
+    (path / "src" / module / "__init__.py").write_text("def main():\n    pass\n", encoding="utf-8")
+    script = f'[project.scripts]\nepisteme = "{module}:main"\n' if dist == "episteme-cli" else ""
+    (path / "pyproject.toml").write_text(
+        f'[project]\nname = "{dist}"\nversion = "0.0.0"\nrequires-python = ">=3.14"\n'
+        '[build-system]\nrequires = ["uv_build>=0.13.8,<0.15"]\nbuild-backend = "uv_build"\n'
+        f'{script}[tool.uv.build-backend]\nmodule-name = "{module}"\n',
+        encoding="utf-8",
+    )
+    git("init", "-q", "-b", "main", cwd=path)
+    git("add", "-A", cwd=path)
+    git("commit", "-qm", "init", cwd=path)
+    for version in versions:
+        git("tag", f"v{version}", cwd=path)
+    return path.as_uri()
+
+
+def test_module_tag_asks_git_and_takes_the_highest_patch(tmp_path: Path) -> None:
+    url = make_repo(tmp_path, "m", "m", ("0.42.0", "0.42.3", "0.43.0"))
+    assert tags.module_tag(url, (0, 42), protected=False) == "v0.42.3"
+
+
+def test_module_tag_fails_when_the_minor_has_no_tag_or_git_fails(tmp_path: Path) -> None:
+    url = make_repo(tmp_path, "m", "m", ("0.43.0",))
+    with pytest.raises(tags.TagError, match=r"no v0\.42\.\*"):
+        tags.module_tag(url, (0, 42), protected=False)
+    with pytest.raises(tags.TagError, match="could not list"):
+        tags.module_tag((tmp_path / "nope").as_uri(), (0, 42), protected=False)
+
+
+def test_the_default_url_is_not_reachable_over_file(tmp_path: Path) -> None:
+    """A protected call (the default) refuses the file protocol: file:// is only for --source."""
+    url = make_repo(tmp_path, "m", "m", ("0.42.0",))
+    with pytest.raises(tags.TagError):
+        tags.module_tag(url, (0, 42), protected=True)
+
+
+# commands --------------------------------------------------------------------------------
+
+
+def uv_env(tmp_path: Path, receipt: Receipt | None = None) -> manager.Environment:
+    return manager.Environment(tmp_path, "uv", receipt or parse(RECEIPT))
+
+
+def test_the_uv_command_repeats_everything_and_adds_one_with(tmp_path: Path) -> None:
+    command = manager.add_command(uv_env(tmp_path), "episteme-mod-docs", "git+file:///d@v0.42.1")
+    assert command == [
+        "uv", "tool", "install", CLI, "--python", "3.14", "--prerelease", "allow",
+        "--with", "git+file:///src/mem@v0.42.0", "--with", "rich",
+        "--with", "git+file:///d@v0.42.1",
+    ]  # fmt: skip
+
+
+def test_a_second_add_of_the_same_module_replaces_its_with(tmp_path: Path) -> None:
+    command = manager.add_command(uv_env(tmp_path), "episteme-mod-memory", "git+file:///m@v0.42.2")
+    assert command is not None
+    assert command.count("--with") == 2
+    assert "git+file:///m@v0.42.2" in command and "git+file:///src/mem@v0.42.0" not in command
+
+
+def test_drop_command_reinstalls_without_that_with(tmp_path: Path) -> None:
+    command = manager.drop_command(uv_env(tmp_path), "episteme-mod-memory")
+    assert command is not None and "git+file:///src/mem@v0.42.0" not in command
+    assert command[-2:] == ["--with", "rich"]
+
+
+def test_pipx_injects_and_uninjects(tmp_path: Path) -> None:
+    (tmp_path / "pipx_metadata.json").write_text(
+        '{"main_package": {"package": "episteme-cli"}}', encoding="utf-8"
+    )
+    env = manager.environment(tmp_path)
+    assert env.kind == "pipx"
+    assert manager.add_command(env, "episteme-mod-docs", "git+https://h/d@v0.42.1") == [
+        "pipx", "inject", "--force", "episteme-cli", "git+https://h/d@v0.42.1",
+    ]  # fmt: skip
+    assert manager.drop_command(env, "episteme-mod-docs") == [
+        "pipx", "uninject", "episteme-cli", "episteme-mod-docs",
+    ]  # fmt: skip
+
+
+def test_the_environment_is_told_apart_by_its_files(tmp_path: Path) -> None:
+    assert manager.environment(tmp_path).kind == "other"
+    (tmp_path / "uv-receipt.toml").write_text(RECEIPT, encoding="utf-8")
+    assert manager.environment(tmp_path).receipt == parse(RECEIPT)
+
+
+def test_an_unknown_receipt_key_gives_no_command_and_runs_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "uv-receipt.toml").write_text(RECEIPT + "[future]\nx = 1\n", encoding="utf-8")
+    env = manager.environment(tmp_path)
+    assert env.kind == "uv" and env.receipt is None and env.problem
+    monkeypatch.setattr(manager, "execute", lambda command: pytest.fail("ran"))
+    command = manager.add_command(env, "episteme-mod-docs", "git+https://h/d@v0.42.1")
+    assert command is None
+    shown = manager.fallback(env, "add", "episteme-mod-docs", "git+https://h/d@v0.42.1")
+    assert manager.run_or_print(env, command, shown) is False
+    out = capsys.readouterr().out
+    assert "nothing was run" in out and "uv tool install" in out
+    assert "git+https://h/d@v0.42.1" in out
+
+
+def test_other_environments_only_print_a_pip_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    env = manager.environment(tmp_path)
+    monkeypatch.setattr(manager, "execute", lambda command: pytest.fail("ran"))
+    shown = manager.fallback(env, "add", "d", "git+https://h/d@v1")
+    assert manager.run_or_print(env, manager.add_command(env, "d", "x"), shown) is False
+    assert "-m pip install git+https://h/d@v1" in capsys.readouterr().out
+    assert "pip uninstall d" in manager.fallback(env, "remove", "d", "")
+
+
+def test_on_windows_the_command_is_only_printed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(manager, "execute", lambda command: pytest.fail("ran"))
+    env = uv_env(tmp_path)
+    command = manager.add_command(env, "episteme-mod-docs", "git+https://h/d@v0.42.1")
+    assert manager.run_or_print(env, command, "") is False
+    out = capsys.readouterr().out
+    assert "does not reinstall itself on Windows" in out and "uv tool install" in out
+
+
+# guards ----------------------------------------------------------------------------------
+
+
+def fake_ps(monkeypatch: pytest.MonkeyPatch, rows: list[tuple[int, str]] | None) -> None:
+    monkeypatch.setattr(manager, "processes", lambda: rows)
+
+
+def test_busy_does_not_block_on_itself_or_its_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = f"{tmp_path}{os.sep}bin{os.sep}python {tmp_path}{os.sep}bin{os.sep}episteme add memory"
+    fake_ps(monkeypatch, [(os.getpid(), run), (os.getppid(), run), (1, "/usr/bin/other")])
+    assert manager.servers_running(tmp_path) == []
+
+
+def test_busy_sees_another_server_of_the_same_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve = f"{tmp_path}{os.sep}bin{os.sep}python -m episteme serve memory"
+    fake_ps(monkeypatch, [(os.getpid() + 7, serve), (os.getpid() + 8, "/other/prefix/bin/python")])
+    assert manager.servers_running(tmp_path) == [os.getpid() + 7]
+    assert manager.servers_running(Path(f"{tmp_path}2")) == []  # a sibling folder is not it
+
+
+def test_a_running_server_stops_the_reinstall(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_ps(monkeypatch, [(4242, f"{tmp_path}{os.sep}bin{os.sep}python -m episteme serve docs")])
+    monkeypatch.setattr(manager, "execute", lambda command: pytest.fail("ran"))
+    with pytest.raises(manager.InstallError, match="4242"):
+        manager.run_or_print(uv_env(tmp_path), ["uv"], "")
+
+
+def test_not_being_able_to_check_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_ps(monkeypatch, None)
+    with pytest.raises(manager.InstallError, match="unknown"):
+        manager.run_or_print(uv_env(tmp_path), ["uv"], "")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs ps")
+def test_the_real_process_list_includes_this_process() -> None:
+    rows = manager.processes()
+    assert rows is not None and os.getpid() in {pid for pid, _ in rows}
+
+
+def test_free_environments_run_the_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_ps(monkeypatch, [])
+    ran: list[list[str]] = []
+    monkeypatch.setattr(manager, "execute", ran.append)
+    assert manager.run_or_print(uv_env(tmp_path), ["uv", "tool"], "") is True
+    assert ran == [["uv", "tool"]]
+
+
+def test_execute_reports_a_missing_binary_and_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    with pytest.raises(manager.InstallError, match="not in the PATH"):
+        manager.execute(["uv", "tool"])
+    monkeypatch.setattr(shutil, "which", lambda name: sys.executable)
+    with pytest.raises(manager.InstallError, match="failed"):
+        manager.execute(["python", "-c", "raise SystemExit(3)"])
+
+
+# the spike, with real uv and local repos -------------------------------------------------
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv")
+def test_a_real_uv_reinstall_keeps_the_cli_python_options_and_every_with(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The M4.2 spike: install a stand-in CLI with one module, add another, drop the first."""
+    cli = make_repo(tmp_path / "cli", "episteme-cli", "cli_stub", ("0.42.0",))
+    docs = make_repo(tmp_path / "docs", "episteme-mod-docs", "episteme_docs", ("0.42.0", "0.42.3"))
+    mem = make_repo(tmp_path / "mem", "episteme-mod-memory", "episteme_memory", ("0.42.0",))
+    monkeypatch.setenv("UV_TOOL_DIR", str(tmp_path / "tools"))
+    monkeypatch.setenv("UV_TOOL_BIN_DIR", str(tmp_path / "bin"))
+    first = ["uv", "tool", "install", f"git+{cli}@v0.42.0", "--python", "3.14"]
+    first += ["--prerelease", "allow", "--with", f"git+{docs}@v0.42.0"]
+    done = subprocess.run(first, capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        pytest.skip(f"uv could not build the stand-in packages (offline?): {done.stderr[-300:]}")
+    env = manager.environment(tmp_path / "tools" / "episteme-cli")
+    assert env.receipt is not None and env.receipt.python == "3.14"
+    command = manager.add_command(env, "episteme-mod-memory", f"git+{mem}@v0.42.0")
+    assert command is not None
+    manager.execute(command)  # a second add keeps the first --with
+    after = manager.environment(tmp_path / "tools" / "episteme-cli").receipt
+    assert after is not None
+    assert after.cli == f"git+{cli}@v0.42.0"
+    assert (after.python, after.prerelease) == ("3.14", "allow")
+    assert after.withs == {
+        "episteme-mod-docs": f"git+{docs}@v0.42.0",
+        "episteme-mod-memory": f"git+{mem}@v0.42.0",
+    }
+    now = manager.environment(tmp_path / "tools" / "episteme-cli")
+    drop = manager.drop_command(now, "episteme-mod-docs")
+    assert drop is not None
+    manager.execute(drop)
+    final = manager.environment(tmp_path / "tools" / "episteme-cli").receipt
+    assert final is not None and list(final.withs) == ["episteme-mod-memory"]

@@ -51,8 +51,9 @@ def _project_root(vault: Path) -> Path:
     return root
 
 
-def _link_project(vault: Path, assume_yes: bool) -> list[str]:
-    """Create or validate the project's config.toml and trust it; the components it declares."""
+def link_project(vault: Path, assume_yes: bool) -> tuple[Path, list[str]]:
+    """Create or validate the project's config.toml and trust it: the project's folder and the
+    components it declares."""
     from episteme.core.project_config import (
         ProjectConfigError,
         Trust,
@@ -74,7 +75,7 @@ def _link_project(vault: Path, assume_yes: bool) -> list[str]:
             confirm_trust(vault, root, (state, data), assume_yes)
         else:
             typer.echo(f"Project config already trusted: {config_path(root)}")
-        return list(parse_project_config(root, data).components)
+        return root, list(parse_project_config(root, data).components)
     except ProjectConfigError as exc:
         fail(str(exc))
 
@@ -98,7 +99,7 @@ def init(vault: VaultOption = None, glob: GlobalOption = False, yes: YesOption =
     """
     root = _ensure_vault(vault)
     if not glob:
-        _report_components(_link_project(root, yes))
+        _report_components(link_project(root, yes)[1])
     typer.echo("Clients:")
     for client, found in detect_clients():
         typer.echo(f"  {client}: {found or 'not found'}")

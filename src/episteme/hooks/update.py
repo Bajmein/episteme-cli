@@ -34,8 +34,16 @@ def remote_tag() -> str | None:
     ``EPISTEME_UPDATE_REPO`` replaces the repos (for tests): then every protocol is allowed.
     """
     override = os.environ.get("EPISTEME_UPDATE_REPO")
-    repos = (override,) if override else UPDATE_REPOS
-    env = {
+    for repo in (override,) if override else UPDATE_REPOS:
+        tags = ls_tags(repo, protected=not override)
+        if tags is not None:
+            return tags[0] if tags else None
+    return None
+
+
+def git_env() -> dict[str, str]:
+    """The environment of every ``git`` call here: no prompt, no person or repo config."""
+    return {
         **os.environ,
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_CONFIG_NOSYSTEM": "1",
@@ -43,15 +51,14 @@ def remote_tag() -> str | None:
         "GIT_DIR": os.devnull,  # no repo: its .git/config (insteadOf, helpers) is never read
         "GIT_SSH_COMMAND": f"ssh -o BatchMode=yes -o ConnectTimeout={UPDATE_TIMEOUT}",
     }
-    for repo in repos:
-        tag = _ls_remote(repo, env, protected=not override)
-        if tag is not None:
-            return tag or None
-    return None
 
 
-def _ls_remote(repo: str, env: dict[str, str], protected: bool) -> str | None:
-    """The first tag line of one repo ("" when it has none); None when the call failed."""
+def ls_tags(repo: str, protected: bool = True) -> list[str] | None:
+    """The ``v*`` tags of ``repo``, newest first ([] when it has none); None when git failed.
+
+    ``protected`` limits git to the https and ssh transports; without it (a ``--source`` the
+    person gave, or a test) every protocol is allowed.
+    """
     command = [
         *GIT_SAFE, *(GIT_PROTOCOLS if protected else ()),
         "ls-remote", "--tags", "--refs", "--sort=-v:refname", "--", repo, "v*",
@@ -63,7 +70,7 @@ def _ls_remote(repo: str, env: dict[str, str], protected: bool) -> str | None:
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            env=env,
+            env=git_env(),
             cwd=tempfile.gettempdir(),
             timeout=UPDATE_TIMEOUT,
             check=False,
@@ -72,7 +79,7 @@ def _ls_remote(repo: str, env: dict[str, str], protected: bool) -> str | None:
         return None
     if run.returncode != 0:
         return None
-    return run.stdout.partition("\n")[0].rpartition("refs/tags/")[2]
+    return [line.rpartition("refs/tags/")[2] for line in run.stdout.splitlines() if line]
 
 
 def cache_path() -> Path:

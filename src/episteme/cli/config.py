@@ -74,7 +74,7 @@ def _global_get(vault: Path, path: tuple[str, ...]) -> object:
     return node
 
 
-def _global_set(vault: Path, change: Change) -> None:
+def global_set(vault: Path, change: Change) -> None:
     import tomlkit
 
     from episteme.core.project_config import ProjectConfigError, apply_setting, atomic_write
@@ -181,7 +181,7 @@ def _change(key: str, raw: str, opts: _Options) -> None:
     root = existing_vault(opts.vault)
     change = Change(_parse_key(key), parse_value(raw), opts.add)
     if not opts.local:
-        _global_set(root, change)
+        global_set(root, change)
     else:
         try:
             project, _ = _local_root(root, create=True, assume_yes=opts.yes)

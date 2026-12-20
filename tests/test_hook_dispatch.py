@@ -120,6 +120,28 @@ def test_only_the_active_components_are_called(fake_hook: Hook) -> None:
     assert [p["project_dir"] for p in fake_hook.seen] == [str(fake_hook.tmp_path / "proj")]
 
 
+def test_a_component_with_hooks_false_is_not_called(fake_hook: Hook) -> None:
+    fake_hook.stub({"docs": {}, "memory": {}})
+    root = fake_hook.project('["docs", "memory"]')
+    (root / ".episteme" / "config.toml").write_text(
+        'components = ["docs", "memory"]\n[memory]\nhooks = false\n', encoding="utf-8"
+    )
+    record_trust(fake_hook.vault, root)
+    fake_hook.run({"cwd": str(root)})
+    assert len(fake_hook.seen) == 1  # only docs; memory's table says hooks = false
+
+
+def test_hooks_true_or_missing_keeps_the_component(fake_hook: Hook) -> None:
+    fake_hook.stub({"docs": {}, "memory": {}})
+    root = fake_hook.project('["docs", "memory"]')
+    (root / ".episteme" / "config.toml").write_text(
+        'components = ["docs", "memory"]\n[memory]\nhooks = true\n', encoding="utf-8"
+    )
+    record_trust(fake_hook.vault, root)
+    fake_hook.run({"cwd": str(root)})
+    assert len(fake_hook.seen) == 2
+
+
 def test_the_fake_component_is_called_with_the_payload(fake_hook: Hook) -> None:
     fake_hook.stub({"fake": {}})
     root = fake_hook.project('["fake"]')

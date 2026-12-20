@@ -98,14 +98,16 @@ def _run(
     client: str, event: str, args: list[str], data: dict[str, Any]
 ) -> tuple[dict[str, Any], str, int]:
     """The answer for the client, the line for the person and the exit code."""
-    from episteme.core.project_config import find_project_root, trusted_components
+    from episteme.core.project_config import find_project_root, trusted_config
     from episteme.hooks.clients import is_startup, session_id
     from episteme.hooks.render import output
 
     vault = vault_dir()
     start = start_dir(client, data)
     root = find_project_root(start, exclude_vault=vault)
-    active = trusted_components(vault, root) if root else ()
+    config = trusted_config(vault, root) if root else None
+    active = config.components if config else ()
+    tables = config.tables if config else {}
     event = str(data.get("hook_event_name") or data.get("hookEventName") or event)
     payload = {
         "client": client,
@@ -115,12 +117,17 @@ def _run(
         "args": args,
         "session_id": session_id(client, data),
     }
-    results = [_call(name, payload) for name in _hooked(active)]
+    results = [_call(name, payload) for name in _hooked(_with_hooks(active, tables))]
     contexts, notices = _texts(results)
     if is_startup(client, event, data):
         notices.extend(_startup_notices(active))
     out = _merge(output(client, event, "\n\n".join(contexts)), _responses(results))
     return out, "\n".join(notices), max([0, *_codes(results)])
+
+
+def _with_hooks(active: tuple[str, ...], tables: dict[str, dict]) -> tuple[str, ...]:
+    """``active`` without the components whose table says ``hooks = false``."""
+    return tuple(name for name in active if tables.get(name, {}).get("hooks") is not False)
 
 
 def _hooked(active: tuple[str, ...]) -> list[str]:

@@ -12,7 +12,7 @@ import shlex
 import shutil
 import subprocess  # nosec B404
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from episteme.install import receipt as receipt_file
@@ -83,6 +83,17 @@ def drop_command(env: Environment, dist: str) -> list[str] | None:
     return None
 
 
+def update_commands(env: Environment, cli: str, withs: dict[str, str]) -> list[list[str]]:
+    """The commands that put the CLI at the install argument ``cli`` and each distribution of
+    ``withs`` at its argument, keeping every other module; empty when unknown."""
+    if env.kind == "pipx":
+        injects = (["pipx", "inject", "--force", env.venv, spec] for spec in withs.values())
+        return [["pipx", "upgrade", env.venv], *injects]
+    if env.kind == "uv" and env.receipt:
+        return [uv_install(replace(env.receipt, cli=cli), {**env.receipt.withs, **withs})]
+    return []
+
+
 def fallback(env: Environment, verb: str, dist: str, spec: str) -> str:
     """The best command to show when the exact one is unknown."""
     if env.kind == "uv":
@@ -92,6 +103,8 @@ def fallback(env: Environment, verb: str, dist: str, spec: str) -> str:
             f"{extra}"
         )
     pip = [str(env.prefix / "bin" / "python"), "-m", "pip"]
+    if verb == "update":
+        return shlex.join([*pip, "install", "--upgrade", CLI_DIST]) + " <each module>"
     return shlex.join([*pip, "install", spec] if verb == "add" else [*pip, "uninstall", dist])
 
 
@@ -136,10 +149,16 @@ def run_or_print(env: Environment, command: list[str] | None, shown: str) -> boo
 
     It fails with ``InstallError`` when servers of this environment are running.
     """
-    if command is None or _never_runs(env):
-        return _print(env, shlex.join(command) if command else shown)
+    return run_all(env, [command] if command else [], shown)
+
+
+def run_all(env: Environment, commands: list[list[str]], shown: str) -> bool:
+    """``run_or_print`` for several commands, run in order; without any, ``shown`` is printed."""
+    if not commands or _never_runs(env):
+        return _print(env, "\n  ".join(map(shlex.join, commands)) if commands else shown)
     _require_idle(env.prefix)
-    execute(command)
+    for command in commands:
+        execute(command)
     return True
 
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from episteme.core.startup_error import StartupError as StartupError
+
 NOT_FOUND = "not_found"
 AMBIGUOUS = "ambiguous"
 READ_ONLY_ZONE = "read_only_zone"
@@ -19,10 +21,6 @@ class EpistemeError(ToolError):
         super().__init__(f"{code}: {message}")
         self.code = code
         self.message = message
-
-
-class StartupError(Exception):
-    """The server cannot start; the message is printed to stderr."""
 
 
 def invalid(message: str) -> EpistemeError:

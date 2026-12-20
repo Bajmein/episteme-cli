@@ -59,13 +59,13 @@ def _spawn(args: list[str]) -> int:
     return subprocess.run(args, check=False).returncode  # nosec B603
 
 
-def _relaunch(component: str, options: list[str]) -> None:
-    """Run ``episteme _activate`` from the environment that now has the module."""
+def relaunch(args: list[str]) -> bool:
+    """Run ``episteme <args>`` from the environment that was just rebuilt (this process cannot
+    import what it now holds); False when it fails."""
     from episteme.install import manager
 
     exe = Path(sys.prefix) / ("Scripts" if manager.is_windows() else "bin") / "episteme"
-    if _spawn([str(exe), "_activate", component, *options]) != 0:
-        raise typer.Exit(1)
+    return _spawn([str(exe), *args]) == 0
 
 
 def _messages(vault: Path) -> None:
@@ -119,7 +119,8 @@ def add(
     options += ["--client", client] if client else []
     for name in _names(component, declared, root):
         if install_module(name, source):
-            _relaunch(name, options)
+            if not relaunch(["_activate", name, *options]):
+                raise typer.Exit(1)
         else:
             activate(Target(vault_dir, root, name, client, scope))
         if name == "messages":

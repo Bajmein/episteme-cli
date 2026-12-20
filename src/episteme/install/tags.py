@@ -1,4 +1,4 @@
-"""Which tag of a module to install: the highest ``vX.Y.Z`` of the CLI's own minor (``X.Y``)."""
+"""Which tag to install: the highest ``vX.Y.Z`` of a minor (``X.Y``), and which minor is common."""
 
 from __future__ import annotations
 
@@ -41,12 +41,43 @@ def highest(tags: list[str], minor: tuple[int, int]) -> str | None:
     return max(found)[1] if found else None
 
 
-def module_tag(url: str, minor: tuple[int, int], protected: bool = True) -> str:
-    """The tag to install from ``url``; ``TagError`` when git fails or none matches."""
+def published(url: str, protected: bool = True) -> list[str]:
+    """The ``v*`` tags of ``url``; ``TagError`` when git fails."""
     tags = ls_tags(url, protected)
     if tags is None:
         raise TagError(f"could not list the tags of {url}: is it reachable and are you signed in?")
-    tag = highest(tags, minor)
+    return tags
+
+
+def minors(tags: list[str]) -> set[tuple[int, int]]:
+    """The ``(X, Y)`` of every final ``vX.Y.Z`` of ``tags``."""
+    return {(int(m[1]), int(m[2])) for tag in tags if (m := _FINAL.fullmatch(tag))}
+
+
+def common_minor(
+    cli: set[tuple[int, int]], modules: dict[str, set[tuple[int, int]]]
+) -> tuple[tuple[int, int] | None, list[str]]:
+    """The highest minor the CLI and every module have (None without one) and the modules
+    that lack the CLI's highest minor, which is what holds the others back."""
+    target = max(cli.intersection(*modules.values()), default=None)
+    top = max(cli, default=None)
+    held = [name for name, found in modules.items() if target != top and top not in found]
+    return target, held
+
+
+def git_source(argument: str) -> tuple[str, str | None] | None:
+    """``(url, ref)`` of a ``git+<url>[@<ref>]`` install argument; None when it is not git."""
+    if not argument.startswith("git+"):
+        return None
+    url, _, ref = argument.removeprefix("git+").rpartition("@")
+    if not url or "/" in ref:  # no ref: that "@" is the user of an ssh URL
+        return argument.removeprefix("git+"), None
+    return url, ref
+
+
+def module_tag(url: str, minor: tuple[int, int], protected: bool = True) -> str:
+    """The tag to install from ``url``; ``TagError`` when git fails or none matches."""
+    tag = highest(published(url, protected), minor)
     if tag is None:
         raise TagError(f"{url} has no v{minor[0]}.{minor[1]}.* tag (the CLI is that minor).")
     return tag

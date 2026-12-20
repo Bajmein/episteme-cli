@@ -13,8 +13,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-# episteme.core.errors pulls in mcp: import it (and the vault) inside the functions, so that
-# ``episteme --version`` stays light.
+# episteme.core.errors and the vault pull in mcp: import them inside the functions, so that
+# ``episteme --version`` and a startup error stay light (StartupError has its own module).
+CONFIG_FILE = "episteme.toml"  # the same as vault.CONFIG_FILE (a test checks it)
 
 DEFAULT_TOML = """\
 # Vault global de episteme, creado al arrancar sin --vault ni EPISTEME_VAULT.
@@ -48,7 +49,7 @@ mode = "session"
 
 
 def _check_fts5() -> None:
-    from episteme.core.errors import StartupError
+    from episteme.core.startup_error import StartupError
 
     try:
         with contextlib.closing(sqlite3.connect(":memory:")) as conn:
@@ -87,7 +88,6 @@ def ensure_vault(path: Path) -> bool:
     never touched. Returns True when the file was written.
     """
     from episteme.core.perms import FILE_MODE, make_private_dir
-    from episteme.core.vault import CONFIG_FILE
 
     make_private_dir(path)
     try:
@@ -101,8 +101,7 @@ def ensure_vault(path: Path) -> bool:
 
 def _check_vault_path(raw: str) -> Path:
     """The vault at ``raw`` once it is absolute, an existing directory and has the config."""
-    from episteme.core.errors import StartupError
-    from episteme.core.vault import CONFIG_FILE
+    from episteme.core.startup_error import StartupError
 
     path = Path(raw)
     if not path.is_absolute():
@@ -120,7 +119,7 @@ def _check_vault_path(raw: str) -> Path:
 def _find_server(component: str) -> Any:
     """The ``episteme.servers`` entry point of ``component``, without importing it."""
     from episteme.core import components
-    from episteme.core.errors import StartupError
+    from episteme.core.startup_error import StartupError
 
     entry = components.find(components.SERVERS, component)
     if entry is None:
@@ -142,7 +141,7 @@ def _load_factory(entry: Any, component: str) -> Callable[[Path, str | None], An
     """``build_server`` of the entry point. The component must export an ``API_VERSION`` equal
     to ``episteme.core.API_VERSION``."""
     from episteme.core import components
-    from episteme.core.errors import StartupError
+    from episteme.core.startup_error import StartupError
 
     factory = entry.load()
     api = _component_api(entry.module)
@@ -158,7 +157,7 @@ def serve_stdio(vault_arg: str | None, project: str | None, component: str) -> N
     """Validate the vault and run the stdio server of ``component``; a startup error exits
     with 2. The component is found before the vault is resolved and loaded after, so a bad
     vault imports nothing heavy."""
-    from episteme.core.errors import StartupError
+    from episteme.core.startup_error import StartupError
 
     try:
         entry = _find_server(component)

@@ -171,6 +171,8 @@ When compacting, episteme saves the work state; in a new session you pick it up 
 
 </details>
 
+To add modules to a project: `episteme add <memory|docs|messages|agentic>` (installs and activates; with no argument, the ones `.episteme/config.toml` declares) and `episteme remove <component> [--uninstall]`. See [Installation](docs/instalacion.md#añadir-y-quitar-componentes).
+
 ## Limits
 
 - **It searches by words, not by meaning.** «marketing» does not find «mkt»: that is why each memory carries `keywords` with synonyms. With bge-m3 and 147 real queries, only 3 found anything new ([measurement](https://github.com/Bajmein/episteme/blob/main/docs/desarrollo.md#medir-si-los-embeddings-aportan), in Spanish).

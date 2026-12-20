@@ -168,6 +168,8 @@ Al compactar, episteme guarda el estado del trabajo; en una sesión nueva lo ret
 
 </details>
 
+Para sumar módulos al proyecto: `episteme add <memory|docs|messages|agentic>` (instala y activa; sin argumento, los que declara `.episteme/config.toml`) y `episteme remove <componente> [--uninstall]`. Ver [Instalación](docs/instalacion.md#añadir-y-quitar-componentes).
+
 ## Límites
 
 - **Busca por palabras, no por significado.** «marketing» no encuentra «mkt»: por eso cada memoria lleva `keywords` con sinónimos. Con bge-m3 y 147 consultas reales, solo 3 encontraron algo nuevo ([medición](https://github.com/Bajmein/episteme/blob/main/docs/desarrollo.md#medir-si-los-embeddings-aportan)).

@@ -90,11 +90,13 @@ class ProjectConfig:
 
 @dataclass(frozen=True)
 class Change:
-    """One edit: set ``path`` to ``value`` or, with ``add``, append ``value`` to the list there."""
+    """One edit: set ``path`` to ``value`` or, with ``add``, append ``value`` to the list there
+    (with ``drop``, take it out of that list)."""
 
     path: tuple[str, ...]
     value: object
     add: bool = False
+    drop: bool = False
 
 
 def config_path(root: Path) -> Path:
@@ -344,16 +346,40 @@ def record_trust(vault: Path, root: Path, data: bytes | None = None) -> None:
     atomic_write(_trust_path(vault), text + "\n")
 
 
-def trusted_components(vault: Path, root: Path) -> tuple[str, ...]:
-    """The ``components`` of ``root``'s trusted ``config.toml``; empty when it is absent, not
-    trusted or invalid. Standard library only, so ``episteme hook`` can call it."""
+def trusted_config(vault: Path, root: Path) -> ProjectConfig | None:
+    """``root``'s ``config.toml`` parsed, or None when it is absent, not trusted or invalid.
+    Standard library only, so ``episteme hook`` can call it."""
     try:
         state, data = read_trusted(vault, root)
         if state is not Trust.TRUSTED or data is None:
-            return ()
-        return parse_project_config(root, data).components
+            return None
+        return parse_project_config(root, data)
     except ProjectConfigError:
-        return ()
+        return None
+
+
+def trusted_components(vault: Path, root: Path) -> tuple[str, ...]:
+    """The ``components`` of ``root``'s trusted ``config.toml``; empty when it is absent, not
+    trusted or invalid."""
+    config = trusted_config(vault, root)
+    return config.components if config else ()
+
+
+def trusted_projects(vault: Path) -> list[Path]:
+    """The project folders in the trust registry."""
+    return [Path(key) for key in _read_trust(vault)]
+
+
+def prune_trust(vault: Path) -> list[Path]:
+    """Forget the projects whose ``config.toml`` no longer exists; the ones forgotten."""
+    projects = _read_trust(vault)
+    gone = [key for key in projects if not (Path(key) / PROJECT_DIR / PROJECT_FILE).is_file()]
+    if gone:
+        for key in gone:
+            del projects[key]
+        text = json.dumps({"version": 1, "projects": projects}, indent=2, sort_keys=True)
+        atomic_write(_trust_path(vault), text + "\n")
+    return [Path(key) for key in gone]
 
 
 def new_project_text(root: Path) -> str:
@@ -407,10 +433,18 @@ def _descend(doc: tomlkit.TOMLDocument, parents: tuple[str, ...]) -> dict:
     return node
 
 
+def _drop_item(node: dict, key: str, value: object) -> None:
+    if isinstance(node.get(key), list) and value in node[key]:
+        node[key].remove(value)
+
+
 def apply_setting(doc: tomlkit.TOMLDocument, change: Change) -> None:
     """Apply ``change`` to ``doc``; an ``add`` leaves a value already in the list alone."""
     node = _descend(doc, change.path[:-1])
     last = change.path[-1]
+    if change.drop:
+        _drop_item(node, last, change.value)
+        return
     if not change.add:
         node[last] = change.value
         return

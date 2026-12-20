@@ -28,6 +28,15 @@ def fail(message: str) -> NoReturn:
     raise typer.Exit(1)
 
 
+def check_component(name: str) -> str:
+    """``name`` when it is one of the components; otherwise fail and list them."""
+    from episteme.core.project_config import COMPONENTS
+
+    if name not in COMPONENTS:
+        fail(f'"{name}" is not a component; they are: {", ".join(COMPONENTS)}.')
+    return name
+
+
 def interactive() -> bool:
     """True when a person can answer a question (tests patch this)."""
     return sys.stdin.isatty() and sys.stdout.isatty()

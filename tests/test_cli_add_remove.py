@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -80,7 +81,7 @@ class FakeClaude:
         else:
             enabled.pop(plugin, None)  # the real one leaves an empty object behind
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(dump(doc), encoding="utf-8")
+        path.write_text(dump(doc), encoding="utf-8", newline="\n")
 
     def _register(self, plugin: str, root: Path) -> None:
         name = plugin.split("@")[0].removeprefix("episteme-")
@@ -88,14 +89,14 @@ class FakeClaude:
         if name in TEMPLATES:
             (folder / "skills" / name).mkdir(parents=True, exist_ok=True)
             (folder / "skills" / name / "settings.json").write_text(
-                dump(TEMPLATES[name]), encoding="utf-8"
+                dump(TEMPLATES[name]), encoding="utf-8", newline="\n"
             )
         folder.mkdir(parents=True, exist_ok=True)
         index = self.config / "plugins" / "installed_plugins.json"
         index.parent.mkdir(parents=True, exist_ok=True)
         data = json.loads(index.read_text("utf-8")) if index.exists() else {"plugins": {}}
         data["plugins"][plugin] = [{"installPath": str(folder), "projectPath": str(root)}]
-        index.write_text(dump(data), encoding="utf-8")
+        index.write_text(dump(data), encoding="utf-8", newline="\n")
 
 
 @pytest.fixture
@@ -123,7 +124,7 @@ def read(env: Env, rel: str) -> dict:
 def snapshot(env: Env) -> dict[str, bytes]:
     """Every file of the project (not .git) and its bytes."""
     return {
-        str(path.relative_to(env.project)): path.read_bytes()
+        path.relative_to(env.project).as_posix(): path.read_bytes()
         for path in sorted(env.project.rglob("*"))
         if path.is_file() and ".git" not in path.relative_to(env.project).parts
     }
@@ -345,7 +346,7 @@ def seed(env: Env, indent: int) -> None:
         (env.project / rel).parent.mkdir(parents=True, exist_ok=True)
         # Claude Code rewrites its settings file with 2 spaces on every plugin install
         style = 2 if rel == ".claude/settings.local.json" else indent
-        (env.project / rel).write_text(dump(data, style), encoding="utf-8")
+        (env.project / rel).write_text(dump(data, style), encoding="utf-8", newline="\n")
 
 
 @pytest.mark.parametrize("indent", [2, 4])
@@ -417,7 +418,7 @@ def test_what_the_person_changed_after_add_is_left(env: Env, fake: FakeClaude) -
     settings = json.loads(path.read_text(encoding="utf-8"))
     settings["autoMemoryEnabled"] = True  # the person turned it back on
     settings["permissions"]["allow"].append("Bash(git *)")
-    path.write_text(dump(settings), encoding="utf-8")
+    path.write_text(dump(settings), encoding="utf-8", newline="\n")
     env.run("remove", "memory")
     assert json.loads(path.read_text(encoding="utf-8")) == {
         "autoMemoryEnabled": True,
@@ -463,6 +464,7 @@ def machine(env: Env, fake: FakeClaude, monkeypatch: pytest.MonkeyPatch, tmp_pat
     real = manager.environment
     monkeypatch.setattr(manager, "environment", lambda p=None: real(prefix))
     monkeypatch.setattr(manager, "processes", lambda: [])
+    monkeypatch.setattr(manager, "is_windows", lambda: False)  # the POSIX path is under test
     monkeypatch.setattr(manager, "execute", box.ran.append)
     monkeypatch.setattr(add, "_spawn", lambda args: box.relaunched.append(args) or 0)
     monkeypatch.setattr(tags, "cli_minor", lambda: (0, 42))
@@ -556,7 +558,7 @@ def test_no_tag_of_the_minor_stops_before_installing(
 def test_running_servers_stop_the_install(
     env: Env, machine: Machine, module_repo: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    serve = f"{machine.prefix}{'/'}bin/python -m episteme serve memory"
+    serve = f"{machine.prefix}{os.sep}bin{os.sep}python -m episteme serve memory"
     monkeypatch.setattr(manager, "processes", lambda: [(99, serve)])
     code, out = env.run("add", "docs", "--source", module_repo)
     assert code == 1 and "servers of this environment are running (pid 99)" in out
@@ -644,7 +646,8 @@ def test_uninstall_keeps_the_module_while_another_project_activates_it(
     env.run("add", "memory")
     other = other_project(env, tmp_path, "memory")
     code, out = env.run("remove", "memory", "--uninstall")
-    assert code == 0 and "stays installed" in out and str(other) in out
+    assert code == 0 and "stays installed" in out
+    assert os.path.normcase(str(other)) in os.path.normcase(out)  # the registry keeps normcase
     assert machine.ran == []
 
 
@@ -656,8 +659,10 @@ def test_uninstall_forgets_projects_that_no_longer_exist_before_counting(
     gone = other_project(env, tmp_path, "memory")
     shutil.rmtree(gone)
     code, out = env.run("remove", "memory", "--uninstall")
-    assert code == 0 and f"forgot {gone}" in out and len(machine.ran) == 1
-    assert str(gone.resolve()) not in (env.vault / ".index" / "trust.json").read_text("utf-8")
+    assert code == 0 and len(machine.ran) == 1
+    assert os.path.normcase(f"forgot {gone}") in os.path.normcase(out)
+    trust = json.loads((env.vault / ".index" / "trust.json").read_text("utf-8"))["projects"]
+    assert os.path.normcase(str(gone.resolve())) not in trust
 
 
 def test_uninstall_through_pipx_uninjects(

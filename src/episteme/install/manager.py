@@ -143,8 +143,12 @@ def run_or_print(env: Environment, command: list[str] | None, shown: str) -> boo
     return True
 
 
+def is_windows() -> bool:
+    return sys.platform == "win32"
+
+
 def _never_runs(env: Environment) -> bool:
-    return env.kind == "other" or sys.platform == "win32"
+    return env.kind == "other" or is_windows()
 
 
 def _require_idle(prefix: Path) -> None:
@@ -157,7 +161,7 @@ def _require_idle(prefix: Path) -> None:
 def _print(env: Environment, command: str) -> bool:
     if env.problem:
         print(f"The uv receipt {env.problem}; nothing was run.")
-    elif sys.platform == "win32":
+    elif is_windows():
         print("episteme does not reinstall itself on Windows.")
     print(f"Run this yourself:\n  {command}")
     return False

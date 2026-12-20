@@ -258,6 +258,7 @@ def test_busy_sees_another_server_of_the_same_environment(
 def test_a_running_server_stops_the_reinstall(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(manager, "is_windows", lambda: False)  # the POSIX path
     fake_ps(monkeypatch, [(4242, f"{tmp_path}{os.sep}bin{os.sep}python -m episteme serve docs")])
     monkeypatch.setattr(manager, "execute", lambda command: pytest.fail("ran"))
     with pytest.raises(manager.InstallError, match="4242"):
@@ -267,6 +268,7 @@ def test_a_running_server_stops_the_reinstall(
 def test_not_being_able_to_check_fails_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(manager, "is_windows", lambda: False)  # the POSIX path
     fake_ps(monkeypatch, None)
     with pytest.raises(manager.InstallError, match="unknown"):
         manager.run_or_print(uv_env(tmp_path), ["uv"], "")
@@ -281,6 +283,7 @@ def test_the_real_process_list_includes_this_process() -> None:
 def test_free_environments_run_the_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(manager, "is_windows", lambda: False)  # the POSIX path
     fake_ps(monkeypatch, [])
     ran: list[list[str]] = []
     monkeypatch.setattr(manager, "execute", ran.append)

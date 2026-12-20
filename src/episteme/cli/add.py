@@ -61,7 +61,9 @@ def _spawn(args: list[str]) -> int:
 
 def _relaunch(component: str, options: list[str]) -> None:
     """Run ``episteme _activate`` from the environment that now has the module."""
-    exe = Path(sys.prefix) / ("Scripts" if sys.platform == "win32" else "bin") / "episteme"
+    from episteme.install import manager
+
+    exe = Path(sys.prefix) / ("Scripts" if manager.is_windows() else "bin") / "episteme"
     if _spawn([str(exe), "_activate", component, *options]) != 0:
         raise typer.Exit(1)
 

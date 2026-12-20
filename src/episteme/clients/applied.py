@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from episteme.clients import jsonfile
-from episteme.clients.jsonfile import JsonFile
+from episteme.clients.jsonfile import JsonFile, Record
 from episteme.core.perms import make_private_dir
 from episteme.core.project_config import atomic_write
 
@@ -62,15 +62,17 @@ class Applied:
         entry = self.files.setdefault(rel, _new_entry(before or target))
         target.style = _style(entry, target.style)
         old = entry["owners"].get(owner)
-        if old and not _changes(target.doc, fragment):
-            return target  # already there: its bytes (and the order of its lists) stay
-        trial = copy.deepcopy(target.doc)
+        trial, gone = copy.deepcopy(target.doc), []
         if old:
             jsonfile.unmerge(trial, old)
+            gone = jsonfile.prune(trial, entry["created"])
         record = jsonfile.empty_record()
         jsonfile.merge(trial, fragment, record)
+        if _unchanged(old, record, target.doc, fragment):
+            return target  # exactly what is there already: its bytes (and list order) stay
         target.doc = trial
         made = record.pop("created") + _enabled_plugins(before)
+        entry["created"] = [path for path in entry["created"] if path not in gone]
         entry["created"] += [path for path in made if path not in entry["created"]]
         entry["owners"][owner] = record
         target.save()
@@ -125,6 +127,23 @@ def _is_empty_dir(folder: Path) -> bool:
 
 def _new_entry(file: JsonFile) -> dict[str, Any]:
     return {"file_created": not file.existed, "style": file.style, "created": [], "owners": {}}
+
+
+def _same(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Whether two records of ``jsonfile.merge`` changed the same things (order aside)."""
+
+    def canon(record: dict[str, Any]) -> list[str]:
+        items = [("added", e) for e in record["added"]] + [("set", e) for e in record["set"]]
+        return sorted(json.dumps(item, sort_keys=True) for item in items)
+
+    return canon(old) == canon(new)
+
+
+def _unchanged(
+    old: dict[str, Any] | None, record: Record, doc: dict[str, Any], fragment: dict[str, Any]
+) -> bool:
+    """Whether ``fragment`` is already in ``doc`` exactly as ``old`` put it there."""
+    return bool(old) and _same(old, record) and not _changes(doc, fragment)
 
 
 def _changes(doc: dict[str, Any], fragment: dict[str, Any]) -> bool:

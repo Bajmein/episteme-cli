@@ -190,12 +190,16 @@ def unmerge(doc: dict[str, Any], record: Record) -> None:
         _unset(doc, entry)
 
 
-def prune(doc: dict[str, Any], created: list[list[str]]) -> None:
-    """Drop the containers that were created (``record["created"]``) once they are empty."""
+def prune(doc: dict[str, Any], created: list[list[str]]) -> list[list[str]]:
+    """Drop the containers that were created (``record["created"]``) once they are empty; the
+    paths dropped."""
+    dropped = []
     for path in reversed(created):
         parent = _node(doc, path[:-1])
         if isinstance(parent, dict) and parent.get(path[-1]) in ({}, []):
             del parent[path[-1]]
+            dropped.append(path)
+    return dropped
 
 
 def _unset(doc: dict[str, Any], entry: dict[str, Any]) -> None:

@@ -124,22 +124,23 @@ def activate(applied: Applied, component: str, project: str, scope: str) -> None
     ensure_marketplace(root)
     run(["plugin", "install", plugin_id(component), "--scope", scope], root)
     _hold_plugin(applied, component, scope, before)
+    applied.scopes[component] = scope  # from here on `remove` must uninstall it
     fragment = template(component, root)
     if has_package:
         fragment = {**fragment, "enabledMcpjsonServers": [f"episteme-{component}"]}
         applied.apply(MCP_FILE, component, mcp_fragment(component, project))
     applied.apply(SETTINGS_FILE, "base", BASE)
     applied.apply(SETTINGS_FILE, component, fragment)
-    applied.scopes[component] = scope
 
 
 def deactivate(applied: Applied, component: str) -> None:
     """Uninstall the plugin and take out what ``activate`` wrote (not the base block)."""
-    scope = applied.scopes.pop(component, "local")
+    scope = applied.scopes.get(component, "local")
     run(["plugin", "uninstall", plugin_id(component), "--scope", scope], applied.root)
     applied.revert(MCP_FILE, component)
     applied.revert(SETTINGS_FILE, component)
     applied.revert(settings_file(scope), f"plugin:{component}")
+    applied.scopes.pop(component, None)  # only now: a failed step above is retried by `remove`
 
 
 def revert_base(applied: Applied) -> None:

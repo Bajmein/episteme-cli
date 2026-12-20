@@ -101,7 +101,7 @@ def add(
         str | None,
         typer.Argument(help="memory, docs, messages or agentic (default: the project's)."),
     ] = None,
-    scope: ScopeOption = "local",
+    scope: ScopeOption = None,
     client: ClientOption = None,
     source: SourceOption = None,
 ) -> None:
@@ -114,7 +114,8 @@ def add(
         fail("--source needs the component it is for.")
     vault_dir = existing_vault(None)
     root, declared = link_project(vault_dir, False)
-    options = ["--root", str(root), "--scope", scope]
+    options = ["--root", str(root)]
+    options += ["--scope", scope] if scope else []
     options += ["--client", client] if client else []
     for name in _names(component, declared, root):
         if install_module(name, source):

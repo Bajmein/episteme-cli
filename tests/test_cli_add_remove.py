@@ -494,7 +494,7 @@ def test_add_installs_the_module_at_the_highest_patch_and_relaunches(
     assert relaunch[0].endswith(str(Path("bin") / "episteme")) and relaunch[1:4] == [
         "_activate", "docs", "--root",
     ]  # fmt: skip
-    assert "--scope" in relaunch and "--vault" not in relaunch
+    assert "--scope" not in relaunch and "--vault" not in relaunch  # the default is not passed
     assert not (env.project / ".mcp.json").exists()  # the new process writes the files
 
 

@@ -22,8 +22,8 @@ if TYPE_CHECKING:
     from episteme.core.project_config import Change, ProjectConfig
 
 ScopeOption = Annotated[
-    Literal["local", "project"],
-    typer.Option("--scope", help="Where Claude Code installs the plugin: local or project."),
+    Literal["local", "project"] | None,
+    typer.Option("--scope", help="Claude Code plugin scope: local (default) or project."),
 ]
 ClientOption = Annotated[
     str | None, typer.Option("--client", help="Only this client: claude, agy or copilot.")
@@ -49,13 +49,25 @@ def choose_clients(configured: tuple[str, ...], requested: str | None) -> list[s
 @dataclass(frozen=True)
 class Target:
     """Where and what to switch on: the project at ``root`` of ``vault``, for ``component``.
-    ``client`` limits it to one client; ``scope`` is the one of the Claude Code plugin."""
+    ``client`` limits it to one client; ``scope`` is the one of the Claude Code plugin (None:
+    the one the component already has, else local)."""
 
     vault: Path
     root: Path
     component: str
     client: str | None = None
-    scope: str = "local"
+    scope: str | None = None
+
+
+def _scope(applied: Applied, target: Target) -> str:
+    """The plugin scope to use; a component active with another one must be removed first."""
+    has = applied.scopes.get(target.component)
+    if has and target.scope not in (None, has):
+        fail(
+            f"{target.component} is active with --scope {has}: "
+            f"run `episteme remove {target.component}` before using --scope {target.scope}."
+        )
+    return next(scope for scope in (target.scope, has, "local") if scope)
 
 
 def _write_clients(applied: Applied, target: Target, project: str, clients: list[str]) -> None:
@@ -63,7 +75,7 @@ def _write_clients(applied: Applied, target: Target, project: str, clients: list
 
     packaged = target.component != "agentic"
     if "claude" in clients:
-        claude.activate(applied, target.component, project, target.scope)
+        claude.activate(applied, target.component, project, _scope(applied, target))
     if packaged and "agy" in clients:
         agy.activate(applied, target.component, project)
     if packaged and "copilot" in clients:
@@ -109,24 +121,34 @@ def _trusted_config(vault: Path, root: Path) -> ProjectConfig:
     return config
 
 
+def _project_root(vault: Path, root: Path | None) -> Path:
+    from episteme.core.project_config import find_project_root
+
+    return (root or find_project_root(Path.cwd(), vault) or Path.cwd()).resolve()
+
+
+def _installed(name: str) -> bool:
+    """Whether ``name`` can be switched on here (``agentic`` has no package); says why not."""
+    from episteme.core.components import installed
+
+    ready = name == "agentic" or installed(name)
+    if not ready:
+        typer.echo(f"{name}: not installed here; run `episteme add {name}`", err=True)
+    return ready
+
+
 def activate_command(
     component: Annotated[
         str | None, typer.Argument(help="Default: each one the project lists.")
     ] = None,
     root: RootOption = None,
     client: ClientOption = None,
-    scope: ScopeOption = "local",
+    scope: ScopeOption = None,
 ) -> None:
     """Switch COMPONENT on in the project, or resync all it lists (``add`` relaunches this)."""
-    from episteme.core.components import installed
-    from episteme.core.project_config import find_project_root
-
     vault_dir = existing_vault(None)  # the environment (EPISTEME_VAULT) is the one `add` had
-    project = (root or find_project_root(Path.cwd(), vault_dir) or Path.cwd()).resolve()
+    project = _project_root(vault_dir, root)
     listed = _trusted_config(vault_dir, project).components
     names = [check_component(component)] if component else list(listed)
-    for name in names:
-        if name != "agentic" and not installed(name):
-            typer.echo(f"{name}: not installed here; run `episteme add {name}`", err=True)
-            continue
+    for name in filter(_installed, names):
         activate(Target(vault_dir, project, name, client, scope))

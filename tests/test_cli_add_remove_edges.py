@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from cli_env import Env
 from test_cli_add_remove import (  # noqa: F401
+    TEMPLATES,
     FakeClaude,
     Machine,
     add,
@@ -24,6 +25,7 @@ from test_cli_add_remove import (  # noqa: F401
 from test_install import make_repo
 
 from episteme.cli import _activate
+from episteme.clients import claude
 from episteme.core import project_config
 from episteme.install import tags
 
@@ -227,3 +229,92 @@ def test_messages_are_not_turned_on_when_the_install_fails(
     code, out = env.run("add", "messages", "--source", repo, input="y\n")
     assert code == 1 and "no v0.42" in out
     assert (env.vault / "episteme.toml").read_bytes() == before
+
+
+# the review's blockers: failed steps, resync and scope -------------------------------------
+
+
+def test_a_failing_uninstall_can_be_retried(
+    env: Env, fake: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = snapshot(env)
+    assert env.run("add", "memory")[0] == 0
+    down = [True]
+
+    def flaky(args: list[str], root: Path) -> str:
+        if down[0] and args[:2] == ["plugin", "uninstall"]:
+            raise claude.ClaudeError("claude is down")
+        return fake.run(args, root)
+
+    monkeypatch.setattr(claude, "run", flaky)
+    assert env.run("remove", "memory")[0] == 1
+    down[0] = False
+    assert env.run("remove", "memory")[0] == 0
+    assert ["plugin", "uninstall", "episteme-memory@episteme", "--scope", "local"] in fake.calls
+    assert snapshot(env) == before  # also the base block: no orphan owner is left
+
+
+def test_a_failure_after_the_plugin_install_is_undone_by_remove(
+    env: Env, fake: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = snapshot(env)
+
+    def broken(component: str, root: Path) -> dict:
+        raise claude.ClaudeError("template is unreadable")
+
+    real = claude.template
+    monkeypatch.setattr(claude, "template", broken)
+    assert env.run("add", "memory")[0] == 1
+    monkeypatch.setattr(claude, "template", real)
+    assert env.run("remove", "memory")[0] == 0
+    assert ["plugin", "uninstall", "episteme-memory@episteme", "--scope", "local"] in fake.calls
+    assert snapshot(env) == before
+
+
+SMALLER = {"permissions": {"allow": ["mcp__episteme-memory__search"]}}
+
+
+def test_a_resync_takes_out_what_the_new_template_dropped(
+    env: Env, fake: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = snapshot(env)
+    env.run("add", "memory")
+    monkeypatch.setitem(TEMPLATES, "memory", SMALLER)
+    assert env.run("_activate", "memory")[0] == 0
+    settings = read(env, LOCAL)
+    assert "Bash(omega *)" not in settings["permissions"]["deny"]
+    assert "Bash(episteme memory *)" not in settings["permissions"]["ask"]
+    assert "hooks" not in settings and "autoMemoryEnabled" not in settings  # nor empty husks
+    assert env.run("remove", "memory")[0] == 0
+    assert snapshot(env) == before
+
+
+def test_a_resync_without_changes_writes_the_same_bytes(env: Env, fake: FakeClaude) -> None:
+    env.run("add", "memory")
+    env.run("add", "docs")
+    first = snapshot(env)
+    assert env.run("_activate")[0] == 0
+    assert snapshot(env) == first
+
+
+def test_a_project_scope_is_kept_by_a_resync_and_by_a_repeated_add(
+    env: Env, fake: FakeClaude
+) -> None:
+    before = snapshot(env)
+    assert env.run("add", "memory", "--scope", "project")[0] == 0
+    assert env.run("_activate", "memory")[0] == 0
+    assert env.run("add", "memory")[0] == 0
+    assert ["plugin", "install", "episteme-memory@episteme", "--scope", "local"] not in fake.calls
+    assert env.run("remove", "memory")[0] == 0
+    assert snapshot(env) == before
+
+
+def test_another_scope_for_an_active_component_asks_for_remove_first(
+    env: Env, fake: FakeClaude
+) -> None:
+    env.run("add", "memory", "--scope", "project")
+    before = snapshot(env)
+    calls = len(fake.calls)
+    code, out = env.run("add", "memory", "--scope", "local")
+    assert code == 1 and "episteme remove memory" in out
+    assert snapshot(env) == before and len(fake.calls) == calls

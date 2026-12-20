@@ -13,7 +13,7 @@ import copy
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 from episteme.core.project_config import atomic_write
 
@@ -52,7 +52,7 @@ def _indent_ok(indent: object) -> bool:
     return type(indent) is int and 0 <= indent <= 16
 
 
-def is_style(style: object) -> bool:
+def is_style(style: object) -> TypeGuard[dict[str, Any]]:
     """Whether ``style`` is something ``JsonFile`` can write with (it may come from a file)."""
     if not isinstance(style, dict) or style.keys() != default_style().keys():
         return False

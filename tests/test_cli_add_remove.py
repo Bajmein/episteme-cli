@@ -17,7 +17,7 @@ import pytest
 from cli_env import Env, make_env
 from test_install import RECEIPT, make_repo
 
-from episteme.cli import _activate
+from episteme.cli import _activate, _common
 from episteme.clients import claude
 from episteme.core import components, project_config
 from episteme.install import manager, tags
@@ -256,22 +256,25 @@ def test_a_broken_settings_file_stops_before_writing_more(env: Env, fake: FakeCl
 
 
 def test_add_without_a_component_installs_the_declared_ones_after_confirming(
-    env: Env, fake: FakeClaude
+    env: Env, fake: FakeClaude, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (env.project / ".episteme" / "config.toml").write_text(
         'project = "p"\ncomponents = ["memory", "docs"]\n', encoding="utf-8"
     )
-    assert env.run("add", "--yes")[0] == 0  # trusts the clone's file, then applies it
+    monkeypatch.setattr(add, "interactive", lambda: True)
+    monkeypatch.setattr(_common, "interactive", lambda: True)
+    # trusts the clone's file, then applies it
+    assert env.run("add", input="y\ny\n")[0] == 0
     assert read(env, ".mcp.json")["mcpServers"].keys() == {"episteme-memory", "episteme-docs"}
 
 
-def test_add_without_a_component_needs_a_yes_or_a_terminal(env: Env, fake: FakeClaude) -> None:
+def test_add_without_a_component_needs_a_terminal(env: Env, fake: FakeClaude) -> None:
     assert "name a component" in env.run("add")[1]
     project_config.write_project_setting(
         env.vault, env.project, project_config.Change(("components",), "docs", True)
     )
     code, out = env.run("add")
-    assert code == 1 and "Use --yes" in out
+    assert code == 1 and "confirm in a terminal" in out
     assert not (env.project / ".mcp.json").exists()
 
 
@@ -293,13 +296,17 @@ def vault_messages(env: Env) -> object:
 
 def test_messages_stay_off_without_a_terminal(env: Env, fake: FakeClaude) -> None:
     code, out = env.run("add", "messages")
-    assert code == 0 and "enabled = false" in out
+    assert code == 0 and "left as it is" in out
     assert vault_messages(env) is False
 
 
-def test_the_messages_option_turns_them_on(env: Env, fake: FakeClaude) -> None:
-    assert env.run("add", "messages", "--messages")[0] == 0
-    assert vault_messages(env) is True
+def test_declining_keeps_messages_as_they_were(
+    env: Env, fake: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert env.run("config", "set", "messages.enabled", "true")[0] == 0
+    monkeypatch.setattr(add, "interactive", lambda: True)
+    assert env.run("add", "messages", input="n\n")[0] == 0
+    assert vault_messages(env) is True  # installing never turns it off either
 
 
 def test_messages_asks_in_a_terminal(
@@ -312,7 +319,7 @@ def test_messages_asks_in_a_terminal(
 
 def test_the_other_components_do_not_touch_messages(env: Env, fake: FakeClaude) -> None:
     before = (env.vault / "episteme.toml").read_bytes()
-    env.run("add", "docs", "--messages")
+    env.run("add", "docs")
     assert (env.vault / "episteme.toml").read_bytes() == before
 
 
@@ -443,12 +450,13 @@ class Machine:
     ran: list[list[str]] = field(default_factory=list)
     installed: set[str] = field(default_factory=set)
     relaunched: list[list[str]] = field(default_factory=list)
+    prefix: Path = Path()
 
 
 @pytest.fixture
 def machine(env: Env, fake: FakeClaude, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Machine:
-    box = Machine()
     prefix = tmp_path / "tool"
+    box = Machine(prefix=prefix)
     prefix.mkdir()
     (prefix / "uv-receipt.toml").write_text(RECEIPT, encoding="utf-8")
     monkeypatch.setattr(components, "installed", lambda name: name in box.installed)
@@ -484,7 +492,7 @@ def test_add_installs_the_module_at_the_highest_patch_and_relaunches(
     assert relaunch[0].endswith(str(Path("bin") / "episteme")) and relaunch[1:4] == [
         "_activate", "docs", "--root",
     ]  # fmt: skip
-    assert "--scope" in relaunch and "--vault" in relaunch
+    assert "--scope" in relaunch and "--vault" not in relaunch
     assert not (env.project / ".mcp.json").exists()  # the new process writes the files
 
 
@@ -546,9 +554,9 @@ def test_no_tag_of_the_minor_stops_before_installing(
 
 
 def test_running_servers_stop_the_install(
-    env: Env, machine: Machine, module_repo: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    env: Env, machine: Machine, module_repo: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    serve = f"{tmp_path / 'tool'}{'/'}bin/python -m episteme serve memory"
+    serve = f"{machine.prefix}{'/'}bin/python -m episteme serve memory"
     monkeypatch.setattr(manager, "processes", lambda: [(99, serve)])
     code, out = env.run("add", "docs", "--source", module_repo)
     assert code == 1 and "servers of this environment are running (pid 99)" in out

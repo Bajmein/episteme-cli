@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from episteme.cli._common import VaultOption, check_component, existing_vault, fail
+from episteme.cli._common import check_component, existing_vault, fail
 
 UninstallOption = Annotated[
     bool,
@@ -87,14 +87,13 @@ def uninstall_module(vault: Path, component: str) -> None:
 def remove(
     component: Annotated[str, typer.Argument(help="memory, docs, messages or agentic.")],
     uninstall: UninstallOption = False,
-    vault: VaultOption = None,
 ) -> None:
     """Switch COMPONENT off in this project: its MCP entries, hooks, permissions and plugin.
 
     The files go back as they were (what the CLI added is taken out, the rest stays) and
     .episteme/config.toml keeps its other settings.
     """
-    vault_dir = existing_vault(vault)
+    vault_dir = existing_vault(None)
     root = _project(vault_dir)
     deactivate(vault_dir, root, check_component(component))
     typer.echo(f"{component}: removed from {root}")

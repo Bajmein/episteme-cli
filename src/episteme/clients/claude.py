@@ -115,8 +115,10 @@ def _hold_plugin(applied: Applied, component: str, scope: str, before: JsonFile)
     applied.apply(settings_file(scope), f"plugin:{component}", {}, before)
 
 
-def activate(applied: Applied, component: str, project: str, scope: str, has_package: bool) -> None:
-    """Install the plugin, then write the base block, the module's settings and its MCP."""
+def activate(applied: Applied, component: str, project: str, scope: str) -> None:
+    """Install the plugin, then write the base block, the module's settings and its MCP (not
+    for ``agentic``, which has no package)."""
+    has_package = component != "agentic"
     root = applied.root
     before = JsonFile(root / settings_file(scope))
     ensure_marketplace(root)

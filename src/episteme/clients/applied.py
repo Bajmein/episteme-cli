@@ -100,9 +100,13 @@ class Applied:
 
     def _rmdirs(self, folder: Path) -> None:
         """Remove ``folder`` and the empty ones above it, up to the project's root."""
-        while folder != self.root and folder.is_dir() and not any(folder.iterdir()):
+        while folder != self.root and _is_empty_dir(folder):
             folder.rmdir()
             folder = folder.parent
+
+
+def _is_empty_dir(folder: Path) -> bool:
+    return folder.is_dir() and not any(folder.iterdir())
 
 
 def _new_entry(file: JsonFile) -> dict[str, Any]:

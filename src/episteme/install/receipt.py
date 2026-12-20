@@ -67,18 +67,23 @@ def _argument(requirement: object) -> tuple[str, str]:
     return name, name + str(requirement.get("specifier", ""))
 
 
+def _known(table: object, allowed: set[str], what: str) -> dict:
+    """``table`` when it is a table with no key outside ``allowed``; otherwise fail closed."""
+    if not isinstance(table, dict) or set(table) - allowed:
+        raise ReceiptError(f"{what} this code does not know")
+    return table
+
+
 def parse(text: str) -> Receipt:
     """The ``Receipt`` of the receipt's text; ``ReceiptError`` for anything unknown."""
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ReceiptError(f"unreadable: {exc}") from exc
-    tool = data.get("tool")
-    if set(data) != {"tool"} or not isinstance(tool, dict) or set(tool) - _TOOL_KEYS:
+    tool = _known(data.get("tool"), _TOOL_KEYS, "it has keys")
+    if set(data) != {"tool"}:
         raise ReceiptError("it has keys this code does not know")
-    options = tool.get("options", {})
-    if not isinstance(options, dict) or set(options) - _OPTION_KEYS:
-        raise ReceiptError("it has options this code does not know")
+    options = _known(tool.get("options", {}), _OPTION_KEYS, "it has options")
     requirements = dict(_argument(item) for item in tool.get("requirements", ()))
     cli = requirements.pop(CLI_DIST, None)
     if cli is None:

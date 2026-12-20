@@ -9,27 +9,13 @@ from typing import Annotated
 
 import typer
 
-from episteme.cli._activate import ClientOption, ScopeOption, activate
-from episteme.cli._common import (
-    VaultOption,
-    YesOption,
-    check_component,
-    existing_vault,
-    fail,
-    interactive,
-)
+from episteme.cli._activate import ClientOption, ScopeOption, Target, activate
+from episteme.cli._common import check_component, existing_vault, fail, interactive
 from episteme.cli.init import link_project
 
 SourceOption = Annotated[
     str | None,
     typer.Option("--source", help="Git URL of the module instead of GitHub (for tests)."),
-]
-MessagesOption = Annotated[
-    bool | None,
-    typer.Option(
-        "--messages/--no-messages",
-        help="With messages: turn messaging between sessions on or off (default: ask).",
-    ),
 ]
 
 
@@ -80,26 +66,27 @@ def _relaunch(component: str, options: list[str]) -> None:
         raise typer.Exit(1)
 
 
-def _messages(vault: Path, choice: bool | None) -> None:
-    """``[messages] enabled`` of the vault: asked, or given; installing does not turn it on."""
+def _messages(vault: Path) -> None:
+    """``[messages] enabled`` of the vault: asked; installing does not turn it on. To set it
+    without a terminal: ``episteme config set messages.enabled true``."""
     from episteme.cli.config import global_set
     from episteme.core.project_config import Change
 
-    if choice is None:
-        choice = interactive() and typer.confirm("Turn messaging between sessions on?")
-    if choice:
+    if _asked("Turn messaging between sessions on?"):
         global_set(vault, Change(("messages", "enabled"), True))
-    typer.echo(f"messages: enabled = {str(bool(choice)).lower()} in the vault's episteme.toml")
+        typer.echo("messages: enabled = true in the vault's episteme.toml")
+    else:
+        typer.echo("messages: [messages] enabled left as it is (default false)")
 
 
-def _names(component: str | None, declared: list[str], root: Path, yes: bool) -> list[str]:
+def _names(component: str | None, declared: list[str], root: Path) -> list[str]:
     if component:
         return [check_component(component)]
     if not declared:
         fail("name a component (memory, docs, messages, agentic): the project lists none.")
     listed = ", ".join(declared)
-    if not (yes or _asked(f"Install and activate {listed}?")):
-        fail(f"not applied: {listed} are listed in {root}/.episteme/config.toml. Use --yes.")
+    if not _asked(f"Install and activate {listed}?"):
+        fail(f"not applied: {root}/.episteme/config.toml lists {listed}; confirm in a terminal.")
     return declared
 
 
@@ -107,7 +94,6 @@ def _asked(question: str) -> bool:
     return interactive() and typer.confirm(question)
 
 
-# @CodeScene(disable:"Excess Number of Function Arguments") one parameter per Typer option
 def add(
     component: Annotated[
         str | None,
@@ -116,23 +102,20 @@ def add(
     scope: ScopeOption = "local",
     client: ClientOption = None,
     source: SourceOption = None,
-    messages: MessagesOption = None,
-    vault: VaultOption = None,
-    yes: YesOption = False,
 ) -> None:
     """Install COMPONENT (if missing) and activate it in this project.
 
     It registers the MCP server and the hooks for each client (Claude Code, agy, Copilot CLI),
     installs the Claude plugin and lists the component in .episteme/config.toml.
     """
-    vault_dir = existing_vault(vault)
-    root, declared = link_project(vault_dir, yes)
-    options = ["--root", str(root), "--scope", scope, "--vault", str(vault_dir)]
+    vault_dir = existing_vault(None)
+    root, declared = link_project(vault_dir, False)
+    options = ["--root", str(root), "--scope", scope]
     options += ["--client", client] if client else []
-    for name in _names(component, declared, root, yes):
+    for name in _names(component, declared, root):
         if name == "messages":
-            _messages(vault_dir, messages)
+            _messages(vault_dir)
         if install_module(name, source):
             _relaunch(name, options)
         else:
-            activate(vault_dir, root, name, client, scope)
+            activate(Target(vault_dir, root, name, client, scope))

@@ -95,16 +95,16 @@ def merge(
             if current != value:
                 _set(doc, here, value, record)
         elif isinstance(value, dict | list):
-            _merge_container(doc, key, value, record, path)
+            _merge_container(doc, here, value, record)
         elif current != value:
             _set(doc, here, value, record)
 
 
 def _merge_container(
-    doc: dict[str, Any], key: str, value: dict | list, record: Record, path: tuple[str, ...]
+    doc: dict[str, Any], here: list[str], value: dict | list, record: Record
 ) -> None:
-    """Merge a dict or a list into ``doc[key]``, creating the empty container when missing."""
-    here = [*path, key]
+    """Merge a dict or a list into ``doc[here[-1]]``, creating the empty container if missing."""
+    key, path = here[-1], tuple(here[:-1])
     kind = type(value)
     if key not in doc:
         doc[key] = kind()

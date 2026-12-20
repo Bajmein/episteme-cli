@@ -9,12 +9,13 @@ same files again, so ``update`` can use it to resync every registered project.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from episteme.cli._common import VaultOption, detect_clients, existing_vault, fail
+from episteme.cli._common import detect_clients, existing_vault, fail
 
 if TYPE_CHECKING:
     from episteme.clients.applied import Applied
@@ -44,39 +45,49 @@ def choose_clients(configured: tuple[str, ...], requested: str | None) -> list[s
     return chosen or fail("no client found: pass --client claude, agy or copilot.")
 
 
-def _write_clients(
-    applied: Applied, component: str, project: str, clients: list[str], scope: str
-) -> None:
+@dataclass(frozen=True)
+class Target:
+    """Where and what to switch on: the project at ``root`` of ``vault``, for ``component``.
+    ``client`` limits it to one client; ``scope`` is the one of the Claude Code plugin."""
+
+    vault: Path
+    root: Path
+    component: str
+    client: str | None = None
+    scope: str = "local"
+
+
+def _write_clients(applied: Applied, target: Target, project: str, clients: list[str]) -> None:
     from episteme.clients import agy, claude, copilot
 
-    packaged = component != "agentic"
+    packaged = target.component != "agentic"
     if "claude" in clients:
-        claude.activate(applied, component, project, scope, packaged)
+        claude.activate(applied, target.component, project, target.scope)
     if packaged and "agy" in clients:
-        agy.activate(applied, component, project)
+        agy.activate(applied, target.component, project)
     if packaged and "copilot" in clients:
-        copilot.activate(applied, component, project)
+        copilot.activate(applied, target.component, project)
 
 
-def activate(vault: Path, root: Path, component: str, requested: str | None, scope: str) -> None:
-    """Write ``component``'s files for the project at ``root`` and list it in its config."""
+def activate(target: Target) -> None:
+    """Write the component's files for the project and list it in its config."""
     from episteme.clients.applied import Applied
     from episteme.clients.claude import ClaudeError
     from episteme.clients.jsonfile import JsonFileError
     from episteme.core.project_config import ProjectConfigError, write_project_setting
 
-    config = _trusted_config(vault, root)
-    clients = choose_clients(config.clients, requested)
-    applied = Applied(vault, root)
+    config = _trusted_config(target.vault, target.root)
+    clients = choose_clients(config.clients, target.client)
+    applied = Applied(target.vault, target.root)
     try:
-        _write_clients(applied, component, config.project or root.name, clients, scope)
-        for change in _changes(component, requested):
-            write_project_setting(vault, root, change)
+        _write_clients(applied, target, config.project or target.root.name, clients)
+        for change in _changes(target.component, target.client):
+            write_project_setting(target.vault, target.root, change)
     except (ClaudeError, JsonFileError, ProjectConfigError) as exc:
         applied.save()  # keep what was written, so `remove` can undo it
         fail(str(exc))
     applied.save()
-    typer.echo(f"{component}: active in {root} ({', '.join(clients)})")
+    typer.echo(f"{target.component}: active in {target.root} ({', '.join(clients)})")
 
 
 def _changes(component: str, requested: str | None) -> list[Change]:
@@ -104,13 +115,12 @@ def activate_command(
     root: RootOption = None,
     client: ClientOption = None,
     scope: ScopeOption = "local",
-    vault: VaultOption = None,
 ) -> None:
     """Switch COMPONENT on in the project, or resync all it lists (``add`` relaunches this)."""
     from episteme.core.components import installed
     from episteme.core.project_config import find_project_root
 
-    vault_dir = existing_vault(vault)
+    vault_dir = existing_vault(None)  # the environment (EPISTEME_VAULT) is the one `add` had
     project = (root or find_project_root(Path.cwd(), vault_dir) or Path.cwd()).resolve()
     listed = _trusted_config(vault_dir, project).components
     names = [component] if component else list(listed)
@@ -118,4 +128,4 @@ def activate_command(
         if name != "agentic" and not installed(name):
             typer.echo(f"{name}: not installed here; run `episteme add {name}`", err=True)
             continue
-        activate(vault_dir, project, name, client, scope)
+        activate(Target(vault_dir, project, name, client, scope))

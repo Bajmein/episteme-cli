@@ -56,7 +56,8 @@ Se instala por HTTPS, sin iniciar sesión en GitHub, con el mismo `.mcp.json` de
 - **Versión.** El tag más alto `vX.Y.Z` (solo finales) del minor de la CLI, en `https://github.com/Bajmein/episteme-<c>` (SSH si la CLI vino por SSH). `--source <url-git>` cambia el repo y solo sirve para pruebas; es la única forma de usar `file://`.
 - **Qué escribe** (todo queda registrado en `<vault>/.index/applied.json`, para que `remove` lo deshaga): `.mcp.json`, `.agents/mcp_config.json` y `.github/mcp.json` (clave `episteme-<c>`); en `.claude/settings.local.json`, el bloque `base` de la CLI (lo escribe el primer `add` y lo quita el último `remove`) y la plantilla `skills/<c>/settings.json` del plugin que Claude Code instaló; y, en agy y Copilot, una sola entrada de hooks `episteme` (`.agents/hooks.json`, `.github/hooks/episteme.json`) que llama a `episteme hook`. `agentic` solo instala el plugin.
 - **Marketplace.** Antes de instalar el plugin se asegura el marketplace `episteme` (`Bajmein/episteme-marketplace`) si Claude Code no tiene uno con ese nombre; para pruebas basta añadir uno local con ese nombre en un `CLAUDE_CONFIG_DIR` desechable.
-- **Límite.** `remove` devuelve los mismos bytes si el JSON usaba la sangría habitual (2 o 4 espacios, tabulador); Claude Code reescribe `.claude/settings.local.json` con 2 espacios al instalar un plugin.
+- **Límite.** `remove` devuelve los mismos bytes: `add` anota cómo estaba cada archivo (sangría, saltos de línea, JSON en una línea, vacío o sin salto final) y lo escribe igual. Si falta `applied.json`, `remove` no borra nada que no pueda probar que escribió.
+- **Sin terminal.** `add` sin argumento y la pregunta de `messages` piden una terminal; un `config.toml` ajeno se confía antes con `episteme init --yes`, y `[messages] enabled` se cambia con `episteme config set messages.enabled true`. El vault se toma de `EPISTEME_VAULT`.
 
 ## Los plugins
 

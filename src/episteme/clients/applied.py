@@ -1,8 +1,9 @@
 """What ``add`` wrote in each project, kept in the vault so ``remove`` can undo exactly that.
 
-``<vault>/.index/applied.json`` (next to ``trust.json``, owner-only):
-``{"version": 1, "projects": {"<project path>": {"<relative file>": {"file_created": bool,
-"created": [[path]], "owners": {"<owner>": <record of jsonfile.merge>}}}}}``.
+``<vault>/.index/applied.json`` (next to ``trust.json``, owner-only): per project, ``files``
+(``{"<relative file>": {"file_created": bool, "style": {...}, "created": [[path]], "owners":
+{"<owner>": <record of jsonfile.merge>}}}``) and ``scopes`` (the Claude plugin scope of each
+component). ``style`` is how the file was laid out before ``add``.
 The owners are ``base`` (the CLI's own block) and each component.
 """
 
@@ -59,6 +60,7 @@ class Applied:
         restores."""
         target = JsonFile(self.root / rel)
         entry = self.files.setdefault(rel, _new_entry(before or target))
+        target.style = _style(entry, target.style)
         old = entry["owners"].get(owner)
         if old and not _changes(target.doc, fragment):
             return target  # already there: its bytes (and the order of its lists) stay
@@ -82,6 +84,7 @@ class Applied:
         if entry is None or not target.existed:
             self.files.pop(rel, None)
             return
+        target.style = _style(entry, target.style)
         if record := entry["owners"].pop(owner, None):
             jsonfile.unmerge(target.doc, record)
             jsonfile.prune(target.doc, entry["created"])
@@ -90,6 +93,11 @@ class Applied:
             return
         del self.files[rel]
         self._finish(target, entry["file_created"])
+
+    def components(self) -> set[str]:
+        """The components that still own something in this project (not the CLI's ``base``)."""
+        owners = {name for entry in self.files.values() for name in entry["owners"]}
+        return {name.removeprefix("plugin:") for name in owners} - {"base"}
 
     def _finish(self, target: JsonFile, created: bool) -> None:
         if created and not target.doc:
@@ -105,12 +113,18 @@ class Applied:
             folder = folder.parent
 
 
+def _style(entry: dict[str, Any], fallback: dict[str, Any]) -> dict[str, Any]:
+    """The recorded style of the file; ``fallback`` when what is stored is not one."""
+    style = entry.get("style")
+    return style if jsonfile.is_style(style) else fallback
+
+
 def _is_empty_dir(folder: Path) -> bool:
     return folder.is_dir() and not any(folder.iterdir())
 
 
 def _new_entry(file: JsonFile) -> dict[str, Any]:
-    return {"file_created": not file.existed, "created": [], "owners": {}}
+    return {"file_created": not file.existed, "style": file.style, "created": [], "owners": {}}
 
 
 def _changes(doc: dict[str, Any], fragment: dict[str, Any]) -> bool:

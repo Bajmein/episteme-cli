@@ -40,14 +40,48 @@ def _indent(text: str) -> str | int:
     return match.group(1) if "\t" in match.group(1) else len(match.group(1))
 
 
+def default_style() -> dict[str, Any]:
+    return {
+        "indent": 2, "compact": False, "spaced": True, "eol": "\n", "final": True, "blank": False,
+    }
+
+
+def _indent_ok(indent: object) -> bool:
+    if isinstance(indent, str):
+        return set(indent) <= {" ", "\t"}
+    return type(indent) is int and 0 <= indent <= 16
+
+
+def is_style(style: object) -> bool:
+    """Whether ``style`` is something ``JsonFile`` can write with (it may come from a file)."""
+    if not isinstance(style, dict) or style.keys() != default_style().keys():
+        return False
+    flags = all(isinstance(style[key], bool) for key in ("compact", "spaced", "final", "blank"))
+    return flags and _indent_ok(style["indent"]) and style["eol"] in ("\n", "\r\n")
+
+
+def style_of(text: str, doc: dict[str, Any]) -> dict[str, Any]:
+    """How ``text`` is laid out: indent, one line or not, line ending, final newline."""
+    if not text.strip():
+        return {**default_style(), "blank": True}
+    return {
+        "indent": _indent(text),
+        "compact": "\n" not in text.strip() and bool(doc),
+        "spaced": ": " in text,
+        "eol": "\r\n" if "\r\n" in text else "\n",
+        "final": text.endswith("\n"),
+        "blank": False,
+    }
+
+
 class JsonFile:
-    """A JSON object file: ``doc`` is its content, ``save`` writes it back in its own style."""
+    """A JSON object file: ``doc`` is its content, ``save`` writes it back in its own style
+    (``style``, which a caller may replace by the one the file had originally)."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
         self.existed = path.exists()
-        self.indent: str | int = 2
-        self.final_newline = True
+        self.style = default_style()
         self.doc: dict[str, Any] = {}
         if self.existed:
             self._load()
@@ -56,21 +90,33 @@ class JsonFile:
     def _load(self) -> None:
         if self.path.is_symlink() or not self.path.is_file():
             raise JsonFileError(f"{self.path} must be a regular file.")
-        text = self.path.read_text(encoding="utf-8")
+        text = self.path.read_bytes().decode("utf-8")  # no newline translation: CRLF stays
         try:
             doc = json.loads(text) if text.strip() else {}
         except ValueError as exc:
             raise JsonFileError(f"{self.path} is not valid JSON: {exc}") from exc
         if not isinstance(doc, dict):
             raise JsonFileError(f"{self.path} is not a JSON object.")
-        self.doc, self.indent, self.final_newline = doc, _indent(text), text.endswith("\n")
+        self.doc, self.style = doc, style_of(text, doc)
 
     def save(self) -> None:
         if self.existed and self.doc == self._before:
             return  # untouched: its bytes stay
-        text = json.dumps(self.doc, indent=self.indent, ensure_ascii=False)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write(self.path, text + ("\n" if self.final_newline else ""))
+        atomic_write(self.path, self._text())
+
+    def _text(self) -> str:
+        style = self.style
+        if not self.doc and style["blank"]:
+            return ""
+        separators = (", " if style["spaced"] else ",", ": " if style["spaced"] else ":")
+        text = json.dumps(
+            self.doc,
+            indent=None if style["compact"] else style["indent"],
+            separators=separators if style["compact"] else None,
+            ensure_ascii=False,
+        )
+        return text.replace("\n", style["eol"]) + (style["eol"] if style["final"] else "")
 
     def delete(self) -> None:
         self.path.unlink(missing_ok=True)

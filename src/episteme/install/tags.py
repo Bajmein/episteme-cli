@@ -8,7 +8,7 @@ from importlib.metadata import version
 from episteme.hooks.update import ls_tags
 
 OWNER = "Bajmein"
-_FINAL = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+_FINAL = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)", re.ASCII)
 SCHEMES = ("https://", "ssh://", "file://")
 
 
@@ -34,10 +34,11 @@ def cli_minor() -> tuple[int, int]:
 
 
 def highest(tags: list[str], minor: tuple[int, int]) -> str | None:
-    """The highest final ``vX.Y.Z`` of ``tags`` with the given ``(X, Y)``; None without one."""
-    found = [m.groups() for tag in tags if (m := _FINAL.fullmatch(tag))]
-    patches = [int(patch) for x, y, patch in found if (int(x), int(y)) == minor]
-    return f"v{minor[0]}.{minor[1]}.{max(patches)}" if patches else None
+    """The highest final ``vX.Y.Z`` of ``tags`` with the given ``(X, Y)`` (the tag as it is
+    named); None without one."""
+    found = [(int(m[3]), tag) for tag in tags if (m := _FINAL.fullmatch(tag))
+             and (int(m[1]), int(m[2])) == minor]
+    return max(found)[1] if found else None
 
 
 def module_tag(url: str, minor: tuple[int, int], protected: bool = True) -> str:

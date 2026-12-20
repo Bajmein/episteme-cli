@@ -1,0 +1,229 @@
+"""Adversarial cases for ``add`` and ``remove`` (M4.2): the round trip on odd files, the base
+block's lifetime, the clone's config, tags and the hidden command."""
+
+# ruff: noqa: F811
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from cli_env import Env
+from test_cli_add_remove import (  # noqa: F401
+    FakeClaude,
+    Machine,
+    add,
+    config_text,
+    dump,
+    env,
+    fake,
+    machine,
+    read,
+    snapshot,
+)
+from test_install import make_repo
+
+from episteme.cli import _activate
+from episteme.core import project_config
+from episteme.install import tags
+
+FILES = (".mcp.json", ".agents/mcp_config.json", ".github/mcp.json", ".agents/hooks.json")
+LOCAL = ".claude/settings.local.json"
+
+
+def put(env: Env, rel: str, text: str) -> None:
+    path = env.project / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode("utf-8"))
+
+
+def roundtrip(env: Env, *names: str) -> None:
+    before = snapshot(env)
+    for name in names:
+        assert env.run("add", name)[0] == 0
+    for name in reversed(names):
+        assert env.run("remove", name)[0] == 0
+    assert snapshot(env) == before
+
+
+@pytest.mark.parametrize("rel", FILES)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{}",
+        "{}\n",
+        "",
+        '{\n\t"mine": {\n\t\t"a": 1\n\t}\n}\n',
+        '{\r\n  "mine": 1\r\n}\r\n',
+        '{\n    "mine": "ñandú"\n}',
+        '{"mine":1}',
+    ],
+    ids=["empty-obj", "empty-obj-nl", "empty-file", "tabs", "crlf", "no-final-newline", "compact"],
+)
+def test_the_round_trip_on_odd_files(env: Env, fake: FakeClaude, rel: str, text: str) -> None:
+    put(env, rel, text)
+    roundtrip(env, "memory", "docs")
+
+
+def test_the_persons_own_entry_with_our_name_comes_back(env: Env, fake: FakeClaude) -> None:
+    mine = {"mcpServers": {"episteme-memory": {"command": "mine"}}}
+    put(env, ".mcp.json", dump(mine))
+    put(env, ".agents/mcp_config.json", dump(mine))
+    roundtrip(env, "memory")
+
+
+def test_a_permission_the_person_already_had_is_not_removed(env: Env, fake: FakeClaude) -> None:
+    mine = {"permissions": {"deny": ["Bash(obsidian *)", "Read(~/.episteme/**)"]}}
+    put(env, LOCAL, dump(mine))
+    env.run("add", "memory")
+    env.run("remove", "memory")
+    assert read(env, LOCAL) == mine
+
+
+def test_add_twice_then_remove_once_leaves_nothing(env: Env, fake: FakeClaude) -> None:
+    before = snapshot(env)
+    for _ in range(2):
+        assert env.run("add", "memory")[0] == 0
+    assert env.run("remove", "memory")[0] == 0
+    assert snapshot(env) == before
+
+
+def test_remove_twice_is_harmless(env: Env, fake: FakeClaude) -> None:
+    before = snapshot(env)
+    env.run("add", "docs")
+    env.run("remove", "docs")
+    assert env.run("remove", "docs")[0] == 0
+    assert snapshot(env) == before
+
+
+def test_the_base_block_goes_only_with_the_last_component(env: Env, fake: FakeClaude) -> None:
+    deny = "Read(~/.episteme/**)"
+    assert not (env.project / LOCAL).exists()
+    env.run("add", "memory")
+    assert deny in read(env, LOCAL)["permissions"]["deny"]
+    env.run("add", "agentic")
+    env.run("remove", "memory")
+    assert deny in read(env, LOCAL)["permissions"]["deny"]
+    env.run("remove", "agentic")
+    assert not (env.project / LOCAL).exists()
+
+
+def test_the_base_block_goes_with_the_last_activated_component_even_if_more_are_listed(
+    env: Env, fake: FakeClaude
+) -> None:
+    project_config.write_project_setting(
+        env.vault, env.project, project_config.Change(("components",), "docs", True)
+    )
+    env.run("add", "memory")
+    env.run("remove", "memory")  # docs is only listed, never activated here
+    assert not (env.project / LOCAL).exists()
+    assert not (env.project / ".agents").exists()
+
+
+def test_losing_applied_json_never_deletes_anything(env: Env, fake: FakeClaude) -> None:
+    put(env, ".mcp.json", dump({"mcpServers": {"mine": {"command": "x"}}}))
+    env.run("add", "memory")
+    (env.vault / ".index" / "applied.json").unlink()
+    after_add = snapshot(env)
+    code, out = env.run("remove", "memory")
+    assert code == 0, out
+    after = snapshot(env)
+    assert after[".mcp.json"] == after_add[".mcp.json"]  # what it cannot prove it wrote stays
+    assert "mine" in read(env, ".mcp.json")["mcpServers"]
+
+
+def test_a_corrupt_applied_json_is_treated_as_empty(env: Env, fake: FakeClaude) -> None:
+    env.run("add", "memory")
+    (env.vault / ".index" / "applied.json").write_text("{nope", encoding="utf-8")
+    assert env.run("remove", "memory")[0] == 0
+    assert env.run("add", "docs")[0] == 0
+
+
+def test_a_hostile_applied_json_does_not_crash_or_escape(env: Env, fake: FakeClaude) -> None:
+    env.run("add", "memory")
+    key = next(iter(json.loads((env.vault / ".index/applied.json").read_text("utf-8"))["projects"]))
+    evil = {"projects": {key: {"files": {"../../outside.json": {
+        "file_created": True, "created": [], "owners": {"memory": {
+            "added": [], "set": [], "created": []}}}}, "scopes": {"memory": "local"}}}}
+    (env.vault / ".index" / "applied.json").write_text(json.dumps(evil), encoding="utf-8")
+    outside = env.project.parent / "outside.json"
+    outside.write_text("{}", encoding="utf-8")
+    env.run("remove", "memory")
+    assert outside.exists()
+
+
+# the clone's config ----------------------------------------------------------------------
+
+
+def test_a_clone_with_a_foreign_config_is_not_applied_without_confirmation(
+    env: Env, fake: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = env.project / ".episteme" / "config.toml"
+    cfg.write_text('components = ["memory"]\n', encoding="utf-8")
+    before = snapshot(env)
+    assert "no terminal to confirm" in env.run("add")[1]
+    monkeypatch.setattr(_activate, "detect_clients", lambda: [("claude", "/bin/claude")])
+    from episteme.cli import _common
+
+    monkeypatch.setattr(_common, "interactive", lambda: True)
+    code, out = env.run("add", input="n\n")
+    assert code == 1 and "not applied" in out
+    assert snapshot(env) == before and not fake.calls
+
+
+# tags -------------------------------------------------------------------------------------
+
+
+def test_only_final_ascii_tags_count_and_the_real_name_is_returned() -> None:
+    minor = (0, 42)
+    names = ["v0.42.1", "v0.42.10", "v0.42.9", "v0.42.2-rc1", "v0.42.3+x", "0.42.99", "v0.42"]
+    assert tags.highest(names, minor) == "v0.42.10"
+    assert tags.highest(["v0.42.007"], minor) == "v0.42.007"  # not a reconstructed v0.42.7
+    assert tags.highest(["v0.42.\u0663"], minor) is None  # not an ASCII digit
+    assert tags.highest(["v0.42.1\n"], minor) is None
+    assert tags.highest(["v0.43.9", "v1.42.9"], minor) is None
+
+
+# the hidden command ------------------------------------------------------------------------
+
+
+def test_activate_rejects_a_name_that_is_not_a_component(env: Env, fake: FakeClaude) -> None:
+    code, out = env.run("_activate", "../x", "--root", str(env.project))
+    assert code == 1 and "not a component" in out
+    assert "x" not in config_text(env).replace("components", "")
+
+
+def test_a_hostile_style_in_applied_json_falls_back_to_the_files_own(
+    env: Env, fake: FakeClaude
+) -> None:
+    put(env, ".mcp.json", '{\n    "mine": 1\n}\n')
+    env.run("add", "memory")
+    path = env.vault / ".index" / "applied.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for project in data["projects"].values():
+        project["files"][".mcp.json"]["style"] = {"indent": "x", "eol": "\r"}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert env.run("remove", "memory")[0] == 0
+    assert json.loads((env.project / ".mcp.json").read_text("utf-8")) == {"mine": 1}
+
+
+def test_the_scope_is_local_or_project(env: Env, fake: FakeClaude) -> None:
+    code, out = env.run("add", "memory", "--scope", "user")
+    assert code == 2 and "local" in out and not fake.calls
+    assert not (env.project / ".mcp.json").exists()
+
+
+def test_a_source_needs_a_component(env: Env, fake: FakeClaude) -> None:
+    code, out = env.run("add", "--source", "file:///x")
+    assert code == 1 and "needs the component" in out
+
+
+def test_messages_are_not_turned_on_when_the_install_fails(
+    env: Env, machine: Machine, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    repo = make_repo(tmp_path / "r", "episteme-mod-messages", "episteme_messages", ("0.43.0",))
+    monkeypatch.setattr(add, "interactive", lambda: True)
+    before = (env.vault / "episteme.toml").read_bytes()
+    code, out = env.run("add", "messages", "--source", repo, input="y\n")
+    assert code == 1 and "no v0.42" in out
+    assert (env.vault / "episteme.toml").read_bytes() == before

@@ -11,18 +11,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Literal
 
 import typer
 
-from episteme.cli._common import detect_clients, existing_vault, fail
+from episteme.cli._common import check_component, detect_clients, existing_vault, fail
 
 if TYPE_CHECKING:
     from episteme.clients.applied import Applied
     from episteme.core.project_config import Change, ProjectConfig
 
 ScopeOption = Annotated[
-    str, typer.Option("--scope", help="Where Claude Code installs the plugin: local or project.")
+    Literal["local", "project"],
+    typer.Option("--scope", help="Where Claude Code installs the plugin: local or project."),
 ]
 ClientOption = Annotated[
     str | None, typer.Option("--client", help="Only this client: claude, agy or copilot.")
@@ -123,7 +124,7 @@ def activate_command(
     vault_dir = existing_vault(None)  # the environment (EPISTEME_VAULT) is the one `add` had
     project = (root or find_project_root(Path.cwd(), vault_dir) or Path.cwd()).resolve()
     listed = _trusted_config(vault_dir, project).components
-    names = [component] if component else list(listed)
+    names = [check_component(component)] if component else list(listed)
     for name in names:
         if name != "agentic" and not installed(name):
             typer.echo(f"{name}: not installed here; run `episteme add {name}`", err=True)

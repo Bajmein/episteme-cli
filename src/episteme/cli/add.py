@@ -108,14 +108,16 @@ def add(
     It registers the MCP server and the hooks for each client (Claude Code, agy, Copilot CLI),
     installs the Claude plugin and lists the component in .episteme/config.toml.
     """
+    if source and not component:
+        fail("--source needs the component it is for.")
     vault_dir = existing_vault(None)
     root, declared = link_project(vault_dir, False)
     options = ["--root", str(root), "--scope", scope]
     options += ["--client", client] if client else []
     for name in _names(component, declared, root):
-        if name == "messages":
-            _messages(vault_dir)
         if install_module(name, source):
             _relaunch(name, options)
         else:
             activate(Target(vault_dir, root, name, client, scope))
+        if name == "messages":
+            _messages(vault_dir)

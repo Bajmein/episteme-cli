@@ -34,7 +34,6 @@ def deactivate(vault: Path, root: Path, component: str) -> None:
     from episteme.core.project_config import (
         Change,
         ProjectConfigError,
-        trusted_config,
         write_project_setting,
     )
 
@@ -45,8 +44,7 @@ def deactivate(vault: Path, root: Path, component: str) -> None:
         agy.deactivate(applied, component)
         copilot.deactivate(applied, component)
         write_project_setting(vault, root, Change(("components",), component, True, drop=True))
-        config = trusted_config(vault, root)
-        if config is not None and not config.components:
+        if not applied.components():
             for client in (claude, agy, copilot):
                 client.revert_base(applied)
     except (ClaudeError, JsonFileError, ProjectConfigError) as exc:

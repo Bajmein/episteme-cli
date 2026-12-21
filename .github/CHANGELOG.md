@@ -31,6 +31,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ### Corregido
 
+- `episteme add`, `remove` y `update` reinstalan con `uv tool install --no-sources`: el `[tool.uv.sources]` de un módulo ya no choca con la fuente de la CLI («conflicting URLs for package `episteme-cli`»).
+- `episteme add` ya no escribe la regla `deny` `Write(~/.episteme/**)`: Claude Code avisaba en cada arranque de que nunca coincide. `Edit(~/.episteme/**)` cubre todas las herramientas que editan archivos.
 - `StartupError` vive ahora en `episteme.core.startup_error` (se sigue importando de `episteme.core.errors`): un error de arranque de `serve` ya no carga `mcp` (D11).
 - En Windows, una junction NTFS de directorio ya no atraviesa el filtro de zonas del índice: el escaneo del vault la ignora, así que `memory.db` no recoge notas de `docs/` ni `docs.db` notas de `memory/` (#221).
 

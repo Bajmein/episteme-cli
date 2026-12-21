@@ -147,7 +147,9 @@ def test_add_writes_every_client_and_lists_the_component(env: Env, fake: FakeCla
     assert settings["enabledPlugins"] == {"episteme-memory@episteme": True}
     assert settings["enabledMcpjsonServers"] == ["episteme-memory"]
     assert "Read(~/.episteme/**)" in settings["permissions"]["deny"]
-    assert "Write(~/.episteme/**)" in settings["permissions"]["deny"]
+    # Edit covers every file-editing tool: Claude Code warns that a Write path rule never matches
+    assert "Edit(~/.episteme/**)" in settings["permissions"]["deny"]
+    assert not any(rule.startswith("Write(") for rule in settings["permissions"]["deny"])
     assert settings["permissions"]["deny"][-1] == "Bash(omega *)"
     ask = settings["permissions"]["ask"]
     assert ask[:2] == ["Bash(episteme config *)", "Bash(episteme index *)"]
@@ -485,7 +487,7 @@ def test_add_installs_the_module_at_the_highest_patch_and_relaunches(
     assert "warning: taking docs from" in out
     (command,) = machine.ran
     assert command[:4] == ["uv", "tool", "install", "git+file:///src/cli@71b5300"]
-    assert command[4:8] == ["--python", "3.14", "--prerelease", "allow"]
+    assert command[4:9] == ["--no-sources", "--python", "3.14", "--prerelease", "allow"]
     withs = [command[i + 1] for i, word in enumerate(command) if word == "--with"]
     assert withs == [
         "git+file:///src/mem@v0.42.0", "rich", f"git+{module_repo}@v0.42.2",

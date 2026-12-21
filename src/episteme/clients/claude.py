@@ -27,7 +27,6 @@ BASE = {
         "deny": [
             "Read(~/.episteme/**)",
             "Edit(~/.episteme/**)",
-            "Write(~/.episteme/**)",
             "Bash(obsidian *)",
         ],
         "ask": ["Bash(episteme config *)", "Bash(episteme index *)"],

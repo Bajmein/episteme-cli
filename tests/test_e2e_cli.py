@@ -24,6 +24,8 @@ import pytest
 from test_install import git
 
 ROOT = Path(__file__).resolve().parents[1]
+_CLI_VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
+MAJOR, MINOR = map(int, _CLI_VERSION.split(".")[:2])  # the stand-in follows the CLI's minor
 pytestmark = [
     pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed"),
     # on Windows `add` and `update` never reinstall the CLI: they print the command
@@ -42,7 +44,7 @@ PYPROJECT = """\
 name = "episteme-mod-memory"
 version = "{version}"
 requires-python = ">=3.14"
-dependencies = ["episteme-cli>=0.42,<0.43"]
+dependencies = ["episteme-cli>={major}.{minor},<{major}.{next_minor}"]
 
 [project.entry-points."episteme.hooks"]
 memory = "episteme_memory.hook:handle"
@@ -96,12 +98,13 @@ def next_version(repo: Path) -> tuple[str, str]:
     """``(highest, next)`` patch of the stand-in's tags: its tests share one repo."""
     done = subprocess.run(["git", "tag"], cwd=repo, capture_output=True, text=True, check=True)
     count = len(done.stdout.split())
-    return f"0.42.{count - 1}", f"0.42.{count}"
+    return f"{MAJOR}.{MINOR}.{count - 1}", f"{MAJOR}.{MINOR}.{count}"
 
 
 def release(repo: Path, version: str) -> None:
     """Commit and tag ``v<version>`` of the stand-in module."""
-    (repo / "pyproject.toml").write_text(PYPROJECT.format(version=version), encoding="utf-8")
+    pyproject = PYPROJECT.format(version=version, major=MAJOR, minor=MINOR, next_minor=MINOR + 1)
+    (repo / "pyproject.toml").write_text(pyproject, encoding="utf-8")
     (repo / "plugin" / ".claude-plugin").mkdir(parents=True, exist_ok=True)
     (repo / "plugin" / ".claude-plugin" / "plugin.json").write_text(
         json.dumps({**PLUGIN, "version": version}), encoding="utf-8"
@@ -117,7 +120,7 @@ def module_repo(path: Path) -> None:
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "hook.py").write_text(HOOK, encoding="utf-8")
     git("init", "-q", "-b", "main", cwd=path)
-    release(path, "0.42.0")
+    release(path, f"{MAJOR}.{MINOR}.0")
 
 
 def marketplace(path: Path, plugin: Path) -> Path:

@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.0] - 2026-12-21
+
 ### Añadido
 
 - Nueva CLI de Typer: `episteme --help`, `episteme serve memory [--vault] [--project]` y `episteme --version` (`-V`, sin cargar typer, rich ni mcp).
@@ -31,6 +33,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ### Corregido
 
+- El aviso de versión nueva de `episteme hook` sugiere `episteme update` y no `uv tool install --force git+…`: ese comando reinstala la CLI sin los `--with` y borra los módulos instalados. En una instalación con pip o `uvx` (donde `episteme update` solo imprime un `pip install`) sigue sugiriendo `uv tool install git+…`. `EPISTEME_UPDATE_HINT` sigue mandando.
+- `episteme add`, `episteme update` y el aviso de versión nueva ya no abren una ventana que pide la contraseña de GitHub (`SSH_ASKPASS`, `GIT_ASKPASS`) si el repo no responde sin credenciales: fallan con su mensaje.
 - `episteme add`, `remove` y `update` reinstalan con `uv tool install --no-sources`: el `[tool.uv.sources]` de un módulo ya no choca con la fuente de la CLI («conflicting URLs for package `episteme-cli`»).
 - `episteme add` ya no escribe la regla `deny` `Write(~/.episteme/**)`: Claude Code avisaba en cada arranque de que nunca coincide. `Edit(~/.episteme/**)` cubre todas las herramientas que editan archivos.
 - `StartupError` vive ahora en `episteme.core.startup_error` (se sigue importando de `episteme.core.errors`): un error de arranque de `serve` ya no carga `mcp` (D11).
@@ -754,7 +758,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme/compare/v0.42.0...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/Bajmein/episteme/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/Bajmein/episteme/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/Bajmein/episteme/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/Bajmein/episteme/compare/v0.39.0...v0.40.0

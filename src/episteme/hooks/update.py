@@ -46,6 +46,7 @@ def git_env() -> dict[str, str]:
     return {
         **os.environ,
         "GIT_TERMINAL_PROMPT": "0",
+        "GIT_ASKPASS": "",  # empty, not unset: git would fall back to SSH_ASKPASS, a window
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_DIR": os.devnull,  # no repo: its .git/config (insteadOf, helpers) is never read
@@ -114,6 +115,15 @@ def _numbers(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.removeprefix("v").split("."))
 
 
+def _update_command() -> str:
+    """``episteme update`` where it can rebuild the install (uv, pipx); elsewhere (pip, uvx) it
+    only prints a pip line that does not apply, so the plain install. Not `--force` for uv:
+    that drops the installed modules."""
+    from episteme.install.manager import environment
+
+    return "episteme update" if environment().kind != "other" else INSTALL_HINT
+
+
 def update_notice(installed: str) -> str:
     """The newer-release notice for the person, or "" when up to date or the check failed."""
     try:
@@ -122,5 +132,5 @@ def update_notice(installed: str) -> str:
         return ""
     if not latest or not newer(installed, latest):
         return ""
-    hint = os.environ.get("EPISTEME_UPDATE_HINT") or f"uv tool install --force {GIT_URL}"
+    hint = os.environ.get("EPISTEME_UPDATE_HINT") or _update_command()
     return f"episteme {latest} disponible (tienes v{installed.removeprefix('v')}): {hint}"

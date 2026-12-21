@@ -85,7 +85,9 @@ def test_the_projects_are_resynced_after_the_install(box: tuple[Env, Box]) -> No
     env.run("update")
     (spawn,) = machine.spawned
     assert spawn[0].endswith(str(Path("bin") / "episteme"))
-    assert spawn[1:] == ["_activate", "--root", str(env.project.resolve())]
+    assert spawn[1:3] == ["_activate", "--root"]
+    assert spawn[3] == os.path.normcase(str(env.project.resolve()))  # the trust key is normcased
+    assert len(spawn) == 4
 
 
 def test_the_newest_minor_is_taken_when_all_have_it(tmp_path, monkeypatch) -> None:

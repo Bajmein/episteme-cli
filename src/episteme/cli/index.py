@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -13,6 +14,23 @@ index_app = typer.Typer(help="Maintain the vault's search indexes.", no_args_is_
 
 LEGACY = "index.db"  # v0.42's shared index; each component now has its own (memory.db, ...)
 SUFFIXES = ("", "-wal", "-shm", "-journal")
+
+
+def confirm_delete(listed: str, folder: Path) -> None:
+    """Ask in a terminal before deleting; fail when it cannot ask or the answer is no."""
+    if not interactive():
+        fail("not deleted: confirm in a terminal, or pass --yes.")
+    if not typer.confirm(f"Delete {listed} in {folder}? v0.42 rebuilds it if still used."):
+        fail("not deleted.")
+
+
+def delete_all(found: list[Path]) -> None:
+    """Unlink each path; fail naming the one that cannot be deleted."""
+    for path in found:
+        try:
+            path.unlink()
+        except OSError as exc:
+            fail(f"cannot delete {path}: {exc}. Close the servers using it.")
 
 
 @index_app.command("clean")
@@ -35,13 +53,6 @@ def clean(
         return
     listed = ", ".join(p.name for p in found)
     if not yes:
-        if not interactive():
-            fail("not deleted: confirm in a terminal, or pass --yes.")
-        if not typer.confirm(f"Delete {listed} in {folder}? v0.42 rebuilds it if still used."):
-            fail("not deleted.")
-    try:
-        for path in found:
-            path.unlink()
-    except OSError as exc:
-        fail(f"cannot delete {path}: {exc}. Close the servers using it.")
+        confirm_delete(listed, folder)
+    delete_all(found)
     typer.echo(f"deleted {listed} from {folder}")

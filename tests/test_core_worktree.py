@@ -49,7 +49,7 @@ class _FakeIndex:
 def _same(saved: object, here: str) -> bool:
     props = {} if saved is None else {"worktree": saved}
     engine = SimpleNamespace(index=_FakeIndex(props))
-    return worktree.same_worktree(engine, {"path": "a.md"}, here)  # type: ignore[arg-type]
+    return worktree.same_worktree(engine, {"path": "a.md"}, os.path.normcase(here))  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(

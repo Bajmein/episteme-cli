@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.0] - 2026-12-21
+
 ### Añadido
 
 - Nueva CLI de Typer: `episteme --help`, `episteme serve memory [--vault] [--project]` y `episteme --version` (`-V`, sin cargar typer, rich ni mcp).
@@ -755,7 +757,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme/compare/v0.42.0...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/Bajmein/episteme/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/Bajmein/episteme/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/Bajmein/episteme/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/Bajmein/episteme/compare/v0.39.0...v0.40.0

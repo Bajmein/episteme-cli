@@ -122,5 +122,6 @@ def update_notice(installed: str) -> str:
         return ""
     if not latest or not newer(installed, latest):
         return ""
-    hint = os.environ.get("EPISTEME_UPDATE_HINT") or f"uv tool install --force {GIT_URL}"
+    # not a bare `uv tool install --force`: it would drop the installed modules
+    hint = os.environ.get("EPISTEME_UPDATE_HINT") or "episteme update"
     return f"episteme {latest} disponible (tienes v{installed.removeprefix('v')}): {hint}"

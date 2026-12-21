@@ -197,6 +197,14 @@ def test_update_notice_names_both_versions(monkeypatch: pytest.MonkeyPatch) -> N
     assert update.update_notice("9.0.0") == ""
 
 
+def test_update_notice_suggests_episteme_update(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(update, "latest_tag", lambda: "v9.0.0")
+    monkeypatch.delenv("EPISTEME_UPDATE_HINT", raising=False)
+    assert update.update_notice("0.1.0") == (
+        "episteme v9.0.0 disponible (tienes v0.1.0): episteme update"
+    )
+
+
 # render -----------------------------------------------------------------------------------
 
 

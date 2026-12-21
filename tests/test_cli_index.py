@@ -68,7 +68,7 @@ def test_an_undeletable_file_is_an_error(env: Env, monkeypatch) -> None:
 
     seed(env, "index.db")
 
-    def refuse(self: Path, missing_ok: bool = False) -> None:
+    def refuse(self: Path) -> None:
         raise PermissionError("in use")
 
     monkeypatch.setattr(Path, "unlink", refuse)

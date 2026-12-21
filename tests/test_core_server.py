@@ -102,9 +102,10 @@ def _server(vault: Path) -> _Server:
     def refuse() -> str:
         raise invalid("nope. Try again.")
 
-    @server.tool()
     def crash() -> str:
         raise ToolFailureError("boom")
+
+    server.tool()(crash)
 
     return server
 

@@ -11,14 +11,14 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 - Nueva CLI de Typer: `episteme --help`, `episteme serve memory [--vault] [--project]` y `episteme --version` (`-V`, sin cargar typer, rich ni mcp).
 - `episteme init` (crea `~/.episteme` y detecta `claude`, `agy` y `copilot`, sin pisar un `episteme.toml` existente), `episteme status` y `episteme config get|set|add [--local]`: lo global se valida con el `load_config` del servidor antes de escribir y conserva los comentarios; `--local` edita `<proyecto>/.episteme/config.toml` con una lista cerrada de claves y solo si esta máquina confía en el archivo (registro en `<vault>/.index/trust.json`). Ver [Configuración](../docs/configuracion.md).
 - Contrato de componentes por entry points, en tres grupos que se resuelven sin importar el componente: `episteme.servers` (`<c> = "episteme_<c>.server:build_server"`), `episteme.cli` (`build_app`, que devuelve un `typer.Typer` y se monta como `episteme <c> …`) y `episteme.hooks` (`handle`, solo stdlib). Cada módulo de servidor exporta su `API_VERSION`, que debe coincidir con `episteme.core.components.API_VERSION`.
-- `episteme serve <componente> [--vault] [--project]` es ya un único comando que busca el servidor en `episteme.servers`. Si el componente no está instalado, sale con 2 y sugiere `episteme add <componente>`; si su `API_VERSION` no coincide, también sale con 2. `serve docs` y `serve messages` dicen «not installed» hasta que existan sus paquetes.
+- `episteme serve <componente> [--vault] [--project]` es ya un único comando que busca el servidor en `episteme.servers`. Si el componente no está instalado, sale con 2 y sugiere `episteme add <componente>`; si su `API_VERSION` no coincide, también sale con 2.
 - `episteme status --component <c> --quiet` sale con 0 si `<c>` está registrado en alguno de los tres grupos y con 1 si no, sin salida y sin cargar typer, rich ni mcp.
 - `episteme hook --client <claude|agy|copilot> <evento>` despacha a los componentes activos del proyecto (`<proyecto>/.episteme/config.toml` de confianza) por el grupo `episteme.hooks`, solo con la biblioteca estándar: llama a `handle(payload) -> dict | None` de cada uno (`context`, `notice`, `response` y `exit_code`), lo da en el formato del cliente e imprime JSON válido; sale con 0 salvo que un componente pida otro código (`exit_code`, con los avisos en stderr). Un componente que falla se salta. En `SessionStart(startup)` avisa si falta `episteme` o un componente (`episteme add <c>`) y si hay un tag nuevo de `Bajmein/episteme-cli` en GitHub (caché de un día; no usa PyPI). Acepta como servidor de un proyecto `episteme serve <c>` (claves `episteme-<c>`) y, del `env` del proyecto, solo `EPISTEME_VAULT`. Sin `--client` sigue siendo un no-op (`{}`). Ver [Hooks](../docs/hooks.md).
 
-- `episteme serve memory` es ya un servidor propio: solo registra los tools de memoria, sesión y planes (sin `docs`, `messages` ni `recall`), con sus instrucciones (`episteme-memory:extractor`, `/episteme-memory:sesion`) y su índice `.index/memory.db`, que no indexa las zonas `docs` (`context(mode="task")` ya no trae notas de docs). Un enlace roto a una ruta de zona docs no se reporta en `review`. `.index/index.db` sigue siendo el del servidor `episteme [--vault]`, que no cambia.
-- `recall` sale del MCP de `serve memory`: responde `not_found` y apunta a `episteme memory recall list|add|remove` (la CLI llega en un cambio posterior).
+- `episteme serve memory` es ya un servidor propio, que trae `episteme-memory`: solo registra los tools de memoria, sesión y planes (sin `docs`, `messages` ni `recall`), con sus instrucciones (`episteme-memory:extractor`, `/episteme-memory:sesion`) y su índice `.index/memory.db`, que no indexa las zonas `docs` (`context(mode="task")` ya no trae notas de docs). Un enlace roto a una ruta de zona docs no se reporta en `review`. El `.index/index.db` de v0.42 ya no se usa (`episteme index clean --legacy` lo borra).
+- `recall` sale del MCP de `serve memory`: responde `not_found` y apunta a `episteme memory recall list|add|remove`, que aporta `episteme-memory`.
 
-- `episteme add <componente> [--scope local|project] [--client claude|agy|copilot] [--source <url-git>]` y `episteme remove <componente> [--uninstall]` (M4.2). `add` instala el módulo si falta (`uv tool install` con todos los `--with` del receipt, o `pipx inject`; con pip o un `.venv` solo imprime el comando, igual que ante un receipt con claves desconocidas y en Windows) en el tag `vX.Y.*` más alto del minor de la CLI, sin reinstalar si hay servidores vivos del mismo entorno, y relanza `episteme _activate` (oculto, idempotente) con el binario nuevo. Activa el componente en el proyecto: `.mcp.json`, `.agents/mcp_config.json` y `.github/mcp.json` con la clave `episteme-<c>`; `claude plugin install episteme-<c>@episteme --scope local` (asegura antes el marketplace `episteme`); en `.claude/settings.local.json`, el bloque `base` de la CLI (deny de `Read/Edit/Write(~/.episteme/**)` y `Bash(obsidian *)`, ask de `Bash(episteme config *)` y `Bash(episteme index *)`) y la plantilla `skills/<c>/settings.json` del plugin instalado; en agy y Copilot, una sola entrada de hooks `episteme` (`.agents/hooks.json`, `.github/hooks/episteme.json`). `add messages` pregunta por `[messages] enabled` (apagado por defecto; sin terminal no lo toca: `episteme config set messages.enabled true`). Sin argumento, `add` instala y activa los componentes que declara el `config.toml` del proyecto, con confirmación en una terminal (un `config.toml` ajeno se confía antes con `episteme init --yes`). `remove` deshace exactamente lo que `add` escribió (registro en `<vault>/.index/applied.json`, con la sangría, los saltos de línea y el vacío de cada archivo) y deja los archivos como estaban; el bloque `base` sale con el último componente activado; un `remove` que falla a medias se reintenta sin dejar huérfanos, `add` repetido o `_activate` conservan el `--scope` del componente (otro scope pide `remove` antes) y resincronizar quita lo que la plantilla ya no trae; `--uninstall` olvida de `trust.json` los proyectos que ya no existen y desinstala solo si ningún proyecto registrado activa el componente. `--source <url-git>` (solo pruebas, avisa) cambia el repo del módulo y es lo único que admite `file://`.
+- `episteme add <componente> [--scope local|project] [--client claude|agy|copilot] [--source <url-git>]` y `episteme remove <componente> [--uninstall]` (M4.2). `add` instala el módulo si falta (`uv tool install` con todos los `--with` del receipt, o `pipx inject`; con pip o un `.venv` solo imprime el comando, igual que ante un receipt con claves desconocidas y en Windows) en el tag `vX.Y.*` más alto del minor de la CLI, sin reinstalar si hay servidores vivos del mismo entorno, y relanza `episteme _activate` (oculto, idempotente) con el binario nuevo. Activa el componente en el proyecto: `.mcp.json`, `.agents/mcp_config.json` y `.github/mcp.json` con la clave `episteme-<c>`; `claude plugin install episteme-<c>@episteme --scope local` (asegura antes el marketplace `episteme`); en `.claude/settings.local.json`, el bloque `base` de la CLI (deny de `Read(~/.episteme/**)` y `Edit(~/.episteme/**)`, que cubre todas las herramientas que editan archivos, y de `Bash(obsidian *)`, ask de `Bash(episteme config *)` y `Bash(episteme index *)`) y la plantilla `skills/<c>/settings.json` del plugin instalado; en agy y Copilot, una sola entrada de hooks `episteme` (`.agents/hooks.json`, `.github/hooks/episteme.json`). `add messages` pregunta por `[messages] enabled` (apagado por defecto; sin terminal no lo toca: `episteme config set messages.enabled true`). Sin argumento, `add` instala y activa los componentes que declara el `config.toml` del proyecto, con confirmación en una terminal (un `config.toml` ajeno se confía antes con `episteme init --yes`). `remove` deshace exactamente lo que `add` escribió (registro en `<vault>/.index/applied.json`, con la sangría, los saltos de línea y el vacío de cada archivo) y deja los archivos como estaban; el bloque `base` sale con el último componente activado; un `remove` que falla a medias se reintenta sin dejar huérfanos, `add` repetido o `_activate` conservan el `--scope` del componente (otro scope pide `remove` antes) y resincronizar quita lo que la plantilla ya no trae; `--uninstall` olvida de `trust.json` los proyectos que ya no existen y desinstala solo si ningún proyecto registrado activa el componente. `--source <url-git>` (solo pruebas, avisa) cambia el repo del módulo y es lo único que admite `file://`.
 - `[<c>] hooks = false` en el `config.toml` del proyecto ya tiene efecto: `episteme hook` no llama al componente.
 - `episteme update` (M4.4): sube la CLI y cada módulo instalado al patch más alto del minor común más alto (solo tags finales `vX.Y.Z`; un módulo sin el minor nuevo lo frena y se nombra), con el mismo comando que `add` (`uv tool install` con todos los `--with`, o `pipx upgrade` y `inject --force`; con pip, un `.venv` o Windows solo imprime el comando; sin reinstalar si hay servidores vivos), y después resincroniza los proyectos registrados con `episteme _activate`. Una fuente `file://` solo se acepta si ya estaba en el receipt (puesta por `add --source`), con aviso. Reemplaza a `episteme-sync.py` y `episteme-update.py`. Ver [Instalación](../docs/instalacion.md#actualizar-y-limpiar).
 - `episteme index clean --legacy [--yes]` (M4.4): borra el `.index/index.db` de v0.42 y sus `-wal`, `-shm` y `-journal`, con confirmación en una terminal.
@@ -27,16 +27,15 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 - **Este repo es ya la base sin módulos (M3.5).** Se quitan el servidor monolítico (`LegacyServer`), los paquetes `memory`, `docs`, `messages`, `session` y `plans`, `tools/`, `prompting.py`, `maintenance.py`, `plugin/`, `plugin-docs/` y `.claude-plugin/`, y los scripts `migrate_omega.py`, `measure_prompt_recall.py`, `measure_links.py`, `measure_semantic.py` y `bench_calls.py`: viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`. El entry point provisional `memory` ya no se registra aquí, así que `episteme serve memory` pide `episteme-mod-memory` instalado (si falta, sale con 2 y sugiere `episteme add memory`).
 - `episteme [--vault X] [--project P]` (sin subcomando) es un alias de `episteme serve memory`: avisa por stderr de que no trae docs ni messages y, sin memory instalado, sale con 2. El alias se retira en M5.2.
-- `episteme init` enlaza ahora el proyecto con la base: además del vault, crea `<proyecto>/.episteme/config.toml` si falta (`project` = nombre de la carpeta, `components = []`) o valida el que hay, lo registra en `trust.json` e informa de los componentes declarados que no están instalados (`episteme add <c>`). Un `config.toml` ajeno se muestra y pide confirmación (`--yes` sin terminal). `episteme init --global` conserva el comportamiento anterior. `init` y `serve` (también el `episteme` legacy) completan un `~/.episteme` que existe sin `episteme.toml` y, al arrancar, le aplican `chmod 700` (`make_private_dir`). Ver [Configuración](../docs/configuracion.md).
-- El paquete pasa a llamarse `episteme-cli` (antes `episteme-memory`) y sus enlaces apuntan a `Bajmein/episteme-cli`. `episteme [--vault] [--project]` y `python -m episteme --vault …` siguen arrancando el servidor, sin subcomando, para las instalaciones y hooks actuales.
-- `episteme serve memory` nombra sus comandos como `/episteme-memory:setup`, `/episteme-memory:sesion` y `/episteme-memory:mantencion` en los avisos de hooks y de tools quitados, y tiene su propio texto de «sin resultados» en `search`; el servidor `episteme` conserva los de v0.42. `tools/reading.py` pasa a `core/reading.py` con un perfil `docs` (sin `priority_min`, `valid` ni `project`) para `episteme-docs`.
+- `episteme init` enlaza ahora el proyecto con la base: además del vault, crea `<proyecto>/.episteme/config.toml` si falta (`project` = nombre de la carpeta, `components = []`) o valida el que hay, lo registra en `trust.json` e informa de los componentes declarados que no están instalados (`episteme add <c>`). Un `config.toml` ajeno se muestra y pide confirmación (`--yes` sin terminal). `episteme init --global` conserva el comportamiento anterior. `init` y `serve` (también el alias `episteme`) completan un `~/.episteme` que existe sin `episteme.toml` y, al arrancar, le aplican `chmod 700` (`make_private_dir`). Ver [Configuración](../docs/configuracion.md).
+- El paquete pasa a llamarse `episteme-cli` (antes `episteme-memory`) y sus enlaces apuntan a `Bajmein/episteme-cli`. `python -m episteme --vault …`, sin subcomando, es el mismo alias de `episteme serve memory`.
+- `episteme serve memory` nombra sus comandos como `/episteme-memory:setup`, `/episteme-memory:sesion` y `/episteme-memory:mantencion` en los avisos de hooks y de tools quitados, y tiene su propio texto de «sin resultados» en `search`. `tools/reading.py` pasa a `core/reading.py` con un perfil `docs` (sin `priority_min`, `valid` ni `project`) para `episteme-docs`.
 
 ### Corregido
 
 - El aviso de versión nueva de `episteme hook` sugiere `episteme update` y no `uv tool install --force git+…`: ese comando reinstala la CLI sin los `--with` y borra los módulos instalados. En una instalación con pip o `uvx` (donde `episteme update` solo imprime un `pip install`) sigue sugiriendo `uv tool install git+…`. `EPISTEME_UPDATE_HINT` sigue mandando.
 - `episteme add`, `episteme update` y el aviso de versión nueva ya no abren una ventana que pide la contraseña de GitHub (`SSH_ASKPASS`, `GIT_ASKPASS`) si el repo no responde sin credenciales: fallan con su mensaje.
 - `episteme add`, `remove` y `update` reinstalan con `uv tool install --no-sources`: el `[tool.uv.sources]` de un módulo ya no choca con la fuente de la CLI («conflicting URLs for package `episteme-cli`»).
-- `episteme add` ya no escribe la regla `deny` `Write(~/.episteme/**)`: Claude Code avisaba en cada arranque de que nunca coincide. `Edit(~/.episteme/**)` cubre todas las herramientas que editan archivos.
 - `StartupError` vive ahora en `episteme.core.startup_error` (se sigue importando de `episteme.core.errors`): un error de arranque de `serve` ya no carga `mcp` (D11).
 - En Windows, una junction NTFS de directorio ya no atraviesa el filtro de zonas del índice: el escaneo del vault la ignora, así que `memory.db` no recoge notas de `docs/` ni `docs.db` notas de `memory/` (#221).
 
@@ -758,48 +757,48 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme/compare/v0.43.0...HEAD
-[0.43.0]: https://github.com/Bajmein/episteme/compare/v0.42.0...v0.43.0
-[0.42.0]: https://github.com/Bajmein/episteme/compare/v0.41.0...v0.42.0
-[0.41.0]: https://github.com/Bajmein/episteme/compare/v0.40.0...v0.41.0
-[0.40.0]: https://github.com/Bajmein/episteme/compare/v0.39.0...v0.40.0
-[0.39.0]: https://github.com/Bajmein/episteme/compare/v0.38.0...v0.39.0
-[0.38.0]: https://github.com/Bajmein/episteme/compare/v0.37.0...v0.38.0
-[0.37.0]: https://github.com/Bajmein/episteme/compare/v0.36.0...v0.37.0
-[0.36.0]: https://github.com/Bajmein/episteme/compare/v0.35.0...v0.36.0
-[0.35.0]: https://github.com/Bajmein/episteme/compare/v0.34.0...v0.35.0
-[0.34.0]: https://github.com/Bajmein/episteme/compare/v0.33.0...v0.34.0
-[0.33.0]: https://github.com/Bajmein/episteme/compare/v0.32.0...v0.33.0
-[0.32.0]: https://github.com/Bajmein/episteme/compare/v0.31.1...v0.32.0
-[0.31.1]: https://github.com/Bajmein/episteme/compare/v0.31.0...v0.31.1
-[0.31.0]: https://github.com/Bajmein/episteme/compare/v0.30.0...v0.31.0
-[0.30.0]: https://github.com/Bajmein/episteme/compare/v0.29.0...v0.30.0
-[0.29.0]: https://github.com/Bajmein/episteme/compare/v0.28.0...v0.29.0
-[0.28.0]: https://github.com/Bajmein/episteme/compare/v0.27.0...v0.28.0
-[0.27.0]: https://github.com/Bajmein/episteme/compare/v0.26.0...v0.27.0
-[0.26.0]: https://github.com/Bajmein/episteme/compare/v0.25.0...v0.26.0
-[0.25.0]: https://github.com/Bajmein/episteme/compare/v0.24.0...v0.25.0
-[0.24.0]: https://github.com/Bajmein/episteme/compare/v0.23.0...v0.24.0
-[0.23.0]: https://github.com/Bajmein/episteme/compare/v0.22.1...v0.23.0
-[0.22.1]: https://github.com/Bajmein/episteme/compare/v0.22.0...v0.22.1
-[0.22.0]: https://github.com/Bajmein/episteme/compare/v0.21.0...v0.22.0
-[0.21.0]: https://github.com/Bajmein/episteme/compare/v0.20.0...v0.21.0
-[0.20.0]: https://github.com/Bajmein/episteme/compare/v0.19.0...v0.20.0
-[0.19.0]: https://github.com/Bajmein/episteme/compare/v0.18.0...v0.19.0
-[0.18.0]: https://github.com/Bajmein/episteme/compare/v0.17.0...v0.18.0
-[0.17.0]: https://github.com/Bajmein/episteme/compare/v0.16.0...v0.17.0
-[0.16.0]: https://github.com/Bajmein/episteme/compare/v0.15.0...v0.16.0
-[0.15.0]: https://github.com/Bajmein/episteme/compare/v0.14.0...v0.15.0
-[0.14.0]: https://github.com/Bajmein/episteme/compare/v0.13.2...v0.14.0
-[0.13.2]: https://github.com/Bajmein/episteme/compare/v0.13.1...v0.13.2
-[0.13.1]: https://github.com/Bajmein/episteme/compare/v0.13.0...v0.13.1
-[0.13.0]: https://github.com/Bajmein/episteme/compare/v0.12.0...v0.13.0
-[0.12.0]: https://github.com/Bajmein/episteme/compare/v0.11.0...v0.12.0
-[0.11.0]: https://github.com/Bajmein/episteme/compare/v0.10.1...v0.11.0
-[0.10.1]: https://github.com/Bajmein/episteme/compare/v0.10.0...v0.10.1
-[0.10.0]: https://github.com/Bajmein/episteme/compare/v0.9.1...v0.10.0
-[0.9.1]: https://github.com/Bajmein/episteme/compare/v0.9.0...v0.9.1
-[0.9.0]: https://github.com/Bajmein/episteme/compare/v0.8.0...v0.9.0
-[0.8.0]: https://github.com/Bajmein/episteme/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/Bajmein/episteme/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/Bajmein/episteme/releases/tag/v0.6.0
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/Bajmein/episteme-cli/compare/v0.42.0...v0.43.0
+[0.42.0]: https://github.com/Bajmein/episteme-cli/compare/v0.41.0...v0.42.0
+[0.41.0]: https://github.com/Bajmein/episteme-cli/compare/v0.40.0...v0.41.0
+[0.40.0]: https://github.com/Bajmein/episteme-cli/compare/v0.39.0...v0.40.0
+[0.39.0]: https://github.com/Bajmein/episteme-cli/compare/v0.38.0...v0.39.0
+[0.38.0]: https://github.com/Bajmein/episteme-cli/compare/v0.37.0...v0.38.0
+[0.37.0]: https://github.com/Bajmein/episteme-cli/compare/v0.36.0...v0.37.0
+[0.36.0]: https://github.com/Bajmein/episteme-cli/compare/v0.35.0...v0.36.0
+[0.35.0]: https://github.com/Bajmein/episteme-cli/compare/v0.34.0...v0.35.0
+[0.34.0]: https://github.com/Bajmein/episteme-cli/compare/v0.33.0...v0.34.0
+[0.33.0]: https://github.com/Bajmein/episteme-cli/compare/v0.32.0...v0.33.0
+[0.32.0]: https://github.com/Bajmein/episteme-cli/compare/v0.31.1...v0.32.0
+[0.31.1]: https://github.com/Bajmein/episteme-cli/compare/v0.31.0...v0.31.1
+[0.31.0]: https://github.com/Bajmein/episteme-cli/compare/v0.30.0...v0.31.0
+[0.30.0]: https://github.com/Bajmein/episteme-cli/compare/v0.29.0...v0.30.0
+[0.29.0]: https://github.com/Bajmein/episteme-cli/compare/v0.28.0...v0.29.0
+[0.28.0]: https://github.com/Bajmein/episteme-cli/compare/v0.27.0...v0.28.0
+[0.27.0]: https://github.com/Bajmein/episteme-cli/compare/v0.26.0...v0.27.0
+[0.26.0]: https://github.com/Bajmein/episteme-cli/compare/v0.25.0...v0.26.0
+[0.25.0]: https://github.com/Bajmein/episteme-cli/compare/v0.24.0...v0.25.0
+[0.24.0]: https://github.com/Bajmein/episteme-cli/compare/v0.23.0...v0.24.0
+[0.23.0]: https://github.com/Bajmein/episteme-cli/compare/v0.22.1...v0.23.0
+[0.22.1]: https://github.com/Bajmein/episteme-cli/compare/v0.22.0...v0.22.1
+[0.22.0]: https://github.com/Bajmein/episteme-cli/compare/v0.21.0...v0.22.0
+[0.21.0]: https://github.com/Bajmein/episteme-cli/compare/v0.20.0...v0.21.0
+[0.20.0]: https://github.com/Bajmein/episteme-cli/compare/v0.19.0...v0.20.0
+[0.19.0]: https://github.com/Bajmein/episteme-cli/compare/v0.18.0...v0.19.0
+[0.18.0]: https://github.com/Bajmein/episteme-cli/compare/v0.17.0...v0.18.0
+[0.17.0]: https://github.com/Bajmein/episteme-cli/compare/v0.16.0...v0.17.0
+[0.16.0]: https://github.com/Bajmein/episteme-cli/compare/v0.15.0...v0.16.0
+[0.15.0]: https://github.com/Bajmein/episteme-cli/compare/v0.14.0...v0.15.0
+[0.14.0]: https://github.com/Bajmein/episteme-cli/compare/v0.13.2...v0.14.0
+[0.13.2]: https://github.com/Bajmein/episteme-cli/compare/v0.13.1...v0.13.2
+[0.13.1]: https://github.com/Bajmein/episteme-cli/compare/v0.13.0...v0.13.1
+[0.13.0]: https://github.com/Bajmein/episteme-cli/compare/v0.12.0...v0.13.0
+[0.12.0]: https://github.com/Bajmein/episteme-cli/compare/v0.11.0...v0.12.0
+[0.11.0]: https://github.com/Bajmein/episteme-cli/compare/v0.10.1...v0.11.0
+[0.10.1]: https://github.com/Bajmein/episteme-cli/compare/v0.10.0...v0.10.1
+[0.10.0]: https://github.com/Bajmein/episteme-cli/compare/v0.9.1...v0.10.0
+[0.9.1]: https://github.com/Bajmein/episteme-cli/compare/v0.9.0...v0.9.1
+[0.9.0]: https://github.com/Bajmein/episteme-cli/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/Bajmein/episteme-cli/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/Bajmein/episteme-cli/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/Bajmein/episteme-cli/releases/tag/v0.6.0

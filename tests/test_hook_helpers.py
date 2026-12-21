@@ -215,6 +215,13 @@ def test_update_notice_hint_follows_the_install(
     assert update.update_notice("0.1.0") == f"episteme v9.0.0 disponible (tienes v0.1.0): {hint}"
 
 
+def test_git_env_blanks_every_askpass(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIT_ASKPASS", "window")
+    monkeypatch.setenv("SSH_ASKPASS", "window")
+    env = update.git_env()
+    assert (env["GIT_ASKPASS"], env["SSH_ASKPASS"]) == ("", "")
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="the askpass stand-in is a shell script")
 def test_ls_tags_never_opens_a_password_window(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -234,8 +241,10 @@ def test_ls_tags_never_opens_a_password_window(
     with HTTPServer(("127.0.0.1", 0), Refuse) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}/private.git"
-        assert update.ls_tags(url, protected=False) is None
-        server.shutdown()
+        try:
+            assert update.ls_tags(url, protected=False) is None
+        finally:
+            server.shutdown()
     assert not asked.exists()
 
 

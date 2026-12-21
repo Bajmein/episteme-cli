@@ -99,10 +99,11 @@ paths = ["src", "scripts", "tests", "vulture_whitelist.py"]
 # ignore_aliases is a yaml.SafeDumper hook (markdown._FrontmatterDumper).
 # fake_component is a pytest fixture requested by name for its side effect (tests/conftest.py).
 # _forget_fake_component is its autouse teardown.
+# do_GET is called by http.server (tests/test_hook_helpers.py).
 # Typer callbacks and commands are registered by their decorators, never called by name.
 ignore_names = [
     "row_factory", "anyio_backend", "pytestmark", "ignore_aliases", "fake_component",
-    "_forget_fake_component",
+    "_forget_fake_component", "do_GET",
 ]
 ignore_decorators = ["@*.callback", "@*.command"]
 

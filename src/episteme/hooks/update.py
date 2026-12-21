@@ -46,6 +46,7 @@ def git_env() -> dict[str, str]:
     return {
         **os.environ,
         "GIT_TERMINAL_PROMPT": "0",
+        "GIT_ASKPASS": "",  # empty, not unset: git would fall back to SSH_ASKPASS, a window
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_DIR": os.devnull,  # no repo: its .git/config (insteadOf, helpers) is never read

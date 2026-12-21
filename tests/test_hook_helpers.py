@@ -5,7 +5,10 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -210,6 +213,30 @@ def test_update_notice_hint_follows_the_install(
     monkeypatch.delenv("EPISTEME_UPDATE_HINT", raising=False)
     monkeypatch.setattr(manager, "environment", lambda: manager.Environment(Path("x"), kind))
     assert update.update_notice("0.1.0") == f"episteme v9.0.0 disponible (tienes v0.1.0): {hint}"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the askpass stand-in is a shell script")
+def test_ls_tags_never_opens_a_password_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Refuse(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="x"')
+            self.end_headers()
+
+    asked = tmp_path / "asked"
+    askpass = tmp_path / "askpass"
+    askpass.write_text(f"#!/bin/sh\ntouch '{asked}'\necho x\n", encoding="utf-8")
+    askpass.chmod(0o755)
+    monkeypatch.setenv("GIT_ASKPASS", str(askpass))
+    monkeypatch.setenv("SSH_ASKPASS", str(askpass))
+    with HTTPServer(("127.0.0.1", 0), Refuse) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}/private.git"
+        assert update.ls_tags(url, protected=False) is None
+        server.shutdown()
+    assert not asked.exists()
 
 
 # render -----------------------------------------------------------------------------------

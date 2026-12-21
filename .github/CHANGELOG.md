@@ -4,6 +4,10 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Corregido
+
+- `episteme add` y `episteme update` esperan hasta 60 s a que GitHub responda con los tags de cada repo. Antes cortaban a los 5 s, el límite del aviso de versión nueva, y con una conexión SSH lenta `add` fallaba con «could not list the tags of …» aunque el acceso fuera correcto. El aviso conserva sus 5 s.
+
 ## [0.43.0] - 2026-12-21
 
 ### Añadido

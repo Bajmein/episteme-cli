@@ -10,6 +10,7 @@ from episteme.hooks.update import ls_tags
 OWNER = "Bajmein"
 _FINAL = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)", re.ASCII)
 SCHEMES = ("https://", "ssh://", "file://")
+TIMEOUT = 60  # seconds: the person is waiting, and an SSH handshake alone can take 5
 
 
 class TagError(Exception):
@@ -43,7 +44,7 @@ def highest(tags: list[str], minor: tuple[int, int]) -> str | None:
 
 def published(url: str, protected: bool = True) -> list[str]:
     """The ``v*`` tags of ``url``; ``TagError`` when git fails."""
-    tags = ls_tags(url, protected)
+    tags = ls_tags(url, protected, TIMEOUT)
     if tags is None:
         raise TagError(f"could not list the tags of {url}: is it reachable and are you signed in?")
     return tags

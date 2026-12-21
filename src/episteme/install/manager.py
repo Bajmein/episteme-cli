@@ -54,8 +54,11 @@ def _pipx_venv(prefix: Path) -> str:
 
 def uv_install(receipt: Receipt, withs: dict[str, str]) -> list[str]:
     """``uv tool install`` of the CLI's source with exactly ``withs``: a reinstall replaces
-    the tool, so whatever is not repeated here is gone."""
-    command = ["uv", "tool", "install", receipt.cli]
+    the tool, so whatever is not repeated here is gone.
+
+    ``--no-sources``: a module's ``[tool.uv.sources]`` names a development source of the CLI,
+    and uv refuses to install it next to a CLI that comes from any other URL or tag."""
+    command = ["uv", "tool", "install", receipt.cli, "--no-sources"]
     if receipt.python:
         command += ["--python", receipt.python]
     if receipt.prerelease:
@@ -99,7 +102,8 @@ def fallback(env: Environment, verb: str, dist: str, spec: str) -> str:
     if env.kind == "uv":
         extra = f" --with {shlex.quote(spec)}" if verb == "add" else ""
         return (
-            f"uv tool install <your {CLI_DIST} source> --with <each module already installed>"
+            f"uv tool install <your {CLI_DIST} source> --no-sources"
+            f" --with <each module already installed>"
             f"{extra}"
         )
     pip = [str(env.prefix / "bin" / "python"), "-m", "pip"]

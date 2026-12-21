@@ -65,7 +65,7 @@ Se instala por HTTPS, sin iniciar sesión en GitHub, con el mismo `.mcp.json` de
 `episteme update` sube la CLI y cada módulo instalado y vuelve a sincronizar los proyectos registrados en esta máquina (`episteme _activate`, el mismo paso que `add`).
 
 - **Versión.** Solo cuentan los tags finales `vX.Y.Z`. El minor objetivo es el más alto que tengan la CLI y todos los módulos instalados: si un módulo todavía no publicó el minor nuevo, `update` se queda en el minor común y dice qué módulo lo frena. Dentro del minor, cada pieza sube a su patch más alto. Con todo al día, solo resincroniza.
-- **Cómo.** Igual que `add`: `uv tool install` con la fuente de la CLI y todos los `--with` del receipt, o `pipx upgrade` y `pipx inject --force`; con pip, un `.venv` o Windows solo imprime el comando. No reinstala si hay servidores vivos del mismo entorno, ni ante un receipt con claves desconocidas.
+- **Cómo.** Igual que `add`: `uv tool install --no-sources` con la fuente de la CLI y todos los `--with` del receipt (sin las fuentes de desarrollo de `[tool.uv.sources]` de cada módulo), o `pipx upgrade` y `pipx inject --force`; con pip, un `.venv` o Windows solo imprime el comando. No reinstala si hay servidores vivos del mismo entorno, ni ante un receipt con claves desconocidas.
 - **Fuentes `file://`.** Solo se aceptan si ya estaban así en el receipt (puestas por `add --source`); `update` no tiene opción para cambiar de fuente y avisa de cada una que no sea GitHub.
 - **Código de salida.** 0 si todo salió bien; 1 si no reinstaló (servidores vivos, repo inalcanzable o comando solo impreso) o si falló la resincronización de algún proyecto, que se nombra.
 

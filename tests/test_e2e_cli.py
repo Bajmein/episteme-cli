@@ -47,6 +47,10 @@ dependencies = ["episteme-cli>=0.42,<0.43"]
 [project.entry-points."episteme.hooks"]
 memory = "episteme_memory.hook:handle"
 
+# as the real modules: a development source of the CLI, which `add` must not follow
+[tool.uv.sources]
+episteme-cli = {{ git = "https://github.com/Bajmein/episteme-cli", branch = "main" }}
+
 [build-system]
 requires = ["uv_build>=0.13.8,<0.15"]
 build-backend = "uv_build"

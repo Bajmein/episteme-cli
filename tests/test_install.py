@@ -153,10 +153,16 @@ def uv_env(tmp_path: Path, receipt: Receipt | None = None) -> manager.Environmen
 def test_the_uv_command_repeats_everything_and_adds_one_with(tmp_path: Path) -> None:
     command = manager.add_command(uv_env(tmp_path), "episteme-mod-docs", "git+file:///d@v0.42.1")
     assert command == [
-        "uv", "tool", "install", CLI, "--python", "3.14", "--prerelease", "allow",
+        "uv", "tool", "install", CLI, "--no-sources", "--python", "3.14", "--prerelease", "allow",
         "--with", "git+file:///src/mem@v0.42.0", "--with", "rich",
         "--with", "git+file:///d@v0.42.1",
     ]  # fmt: skip
+
+
+def test_the_receipt_of_a_no_sources_install_is_readable() -> None:
+    """uv writes ``--no-sources`` in the receipt: the next ``add`` or ``update`` reads it."""
+    text = '[tool]\nrequirements = [{ name = "episteme-cli" }]\n[tool.options]\nno-sources = true\n'
+    assert parse(text).cli == "episteme-cli"
 
 
 def test_a_second_add_of_the_same_module_replaces_its_with(tmp_path: Path) -> None:

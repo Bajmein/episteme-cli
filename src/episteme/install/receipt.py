@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 CLI_DIST = "episteme-cli"
 _TOOL_KEYS = {"requirements", "python", "entrypoints", "options"}
 _REQUIREMENT_KEYS = {"name", "git", "specifier"}
-_OPTION_KEYS = {"prerelease"}
+_OPTION_KEYS = {"prerelease", "no-sources"}  # every reinstall passes --no-sources
 _REFS = ("rev", "tag", "branch")
 
 

@@ -24,8 +24,11 @@ import pytest
 from test_install import git
 
 ROOT = Path(__file__).resolve().parents[1]
-pytestmark = pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-EXE = "episteme.exe" if sys.platform == "win32" else "episteme"
+pytestmark = [
+    pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed"),
+    # on Windows `add` and `update` never reinstall the CLI: they print the command
+    pytest.mark.skipif(sys.platform == "win32", reason="no self-reinstall on Windows"),
+]
 
 HOOK = '''\
 from importlib.metadata import version

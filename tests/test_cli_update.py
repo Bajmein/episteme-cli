@@ -6,6 +6,7 @@ git is real (``file://`` repos with tags); the package manager and the relaunch 
 from __future__ import annotations
 
 import importlib
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -154,7 +155,8 @@ def test_an_unreachable_repo_stops_before_installing(box: tuple[Env, Box]) -> No
 
 def test_running_servers_stop_the_install(box: tuple[Env, Box], monkeypatch) -> None:
     env, machine = box
-    monkeypatch.setattr(manager, "processes", lambda: [(4242, f"{machine.prefix}/bin/python x")])
+    running = f"{machine.prefix}{os.sep}bin{os.sep}python x"
+    monkeypatch.setattr(manager, "processes", lambda: [(4242, running)])
     code, out = env.run("update")
     assert code == 1 and "4242" in out and machine.ran == [] and machine.spawned == []
 

@@ -60,6 +60,19 @@ Se instala por HTTPS, sin iniciar sesión en GitHub, con el mismo `.mcp.json` de
 - **Límite.** `remove` devuelve los mismos bytes: `add` anota cómo estaba cada archivo (sangría, saltos de línea, JSON en una línea, vacío o sin salto final) y lo escribe igual. Si falta `applied.json`, `remove` no borra nada que no pueda probar que escribió.
 - **Sin terminal.** `add` sin argumento y la pregunta de `messages` piden una terminal; un `config.toml` ajeno se confía antes con `episteme init --yes`, y `[messages] enabled` se cambia con `episteme config set messages.enabled true`. El vault se toma de `EPISTEME_VAULT`.
 
+## Actualizar y limpiar
+
+`episteme update` sube la CLI y cada módulo instalado y vuelve a sincronizar los proyectos registrados en esta máquina (`episteme _activate`, el mismo paso que `add`).
+
+- **Versión.** Solo cuentan los tags finales `vX.Y.Z`. El minor objetivo es el más alto que tengan la CLI y todos los módulos instalados: si un módulo todavía no publicó el minor nuevo, `update` se queda en el minor común y dice qué módulo lo frena. Dentro del minor, cada pieza sube a su patch más alto. Con todo al día, solo resincroniza.
+- **Cómo.** Igual que `add`: `uv tool install` con la fuente de la CLI y todos los `--with` del receipt, o `pipx upgrade` y `pipx inject --force`; con pip, un `.venv` o Windows solo imprime el comando. No reinstala si hay servidores vivos del mismo entorno, ni ante un receipt con claves desconocidas.
+- **Fuentes `file://`.** Solo se aceptan si ya estaban así en el receipt (puestas por `add --source`); `update` no tiene opción para cambiar de fuente y avisa de cada una que no sea GitHub.
+- **Código de salida.** 0 si todo salió bien; 1 si no reinstaló (servidores vivos, repo inalcanzable o comando solo impreso) o si falló la resincronización de algún proyecto, que se nombra.
+
+`episteme index clean --legacy` borra el `.index/index.db` de la v0.42 (y sus `-wal`, `-shm` y `-journal`), que los servidores nuevos ya no usan: cada componente tiene su índice (`memory.db`, `docs.db`, `messages.db`). Pide confirmación en una terminal (`--yes` la omite; sin terminal y sin `--yes` sale con 1). Si todavía usas `episteme-memory` 0.42, lo reconstruye en su próximo arranque. No toca nada más del vault.
+
+El respaldo en `episteme-memory==0.42.0` sigue funcionando sobre un vault que ya usaron los servidores nuevos: `tests/test_compat_042.py` lo comprueba (instala ambos con `uv tool install` aparte; necesita `EPISTEME_MODULE_REPOS`, la carpeta con los clones de `episteme-memory`, `episteme-docs` y `episteme-messages`).
+
 ## Los plugins
 
 El repo es también un marketplace de Claude Code con dos plugins. `episteme` que trae las skills (en `plugin/skills/`) y el agente `episteme:extractor` (en `plugin/agents/`), que pone al día el estado de la sesión tras `/compact` o `/clear` cuando un hook lo pide, y un hook `SessionStart` (en `plugin/hooks/`) que despierta al modelo para que lo lance sin esperar al siguiente mensaje, otro `SessionStart` que da al modelo el estado del trabajo en git y GitHub (ver [Estado del trabajo](hooks.md#estado-del-trabajo)), y un hook `PreToolUse` que aprueba el comando del script del extractor sin regla de permiso (ver [Estado de la sesión](sesion.md)). El servidor no va en el plugin: se sigue registrando en el `.mcp.json` de cada proyecto, fijado a un tag. `episteme-docs` (en `plugin-docs/`) trae solo la skill `/episteme-docs:docs` y es opcional: sirve si el vault tiene suites de documentación (zonas `mode = "docs"`); depende de `episteme`, que se instala con él.

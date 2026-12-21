@@ -136,3 +136,18 @@ def test_default_toml_session_block_uncommented_loads_the_defaults(tmp_path: Pat
 
     assert session == Session()
     assert "block_manual_compact" not in DEFAULT_TOML
+
+
+def test_a_startup_error_does_not_import_mcp(fake_component: Path, tmp_path: Path) -> None:
+    for args in (("serve", "fake", "--vault", str(tmp_path / "nope")), ("serve", "nobody")):
+        proc, roots = _imported_roots(*args)
+        assert proc.returncode == 2
+        assert "mcp" not in roots, args
+
+
+def test_the_light_config_name_is_the_vaults() -> None:
+    from episteme import startup
+    from episteme.core import errors, startup_error, vault
+
+    assert startup.CONFIG_FILE == vault.CONFIG_FILE
+    assert errors.StartupError is startup_error.StartupError

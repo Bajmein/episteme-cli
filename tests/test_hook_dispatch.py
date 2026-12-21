@@ -258,10 +258,14 @@ def test_end_to_end_garbage_on_stdin_gives_empty_json(hook: Hook) -> None:
     assert proc.returncode == 0 and json.loads(proc.stdout) == {}
 
 
-def test_end_to_end_the_process_exits_with_the_component_code(hook: Hook) -> None:
+def test_end_to_end_the_stop_waiter_exits_2_with_empty_json_and_the_notice_on_stderr(
+    hook: Hook,
+) -> None:
+    """What an ``asyncRewake`` hook is read for: code 2, ``{}`` on stdout, notice on stderr."""
     root = hook.project('["memory"]')
-    proc = _process(hook, {"cwd": str(root), "exit": 2}, "--client", "claude", "Stop")
+    proc = _process(hook, {"cwd": str(root), "exit": 2}, "--client", "claude", "Stop", "--wait")
     assert proc.returncode == 2
+    assert json.loads(proc.stdout) == {}
     assert "memory notice" in proc.stderr
 
 

@@ -37,7 +37,9 @@ class Box:
         )
 
 
-def build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cli: tuple, memory: tuple) -> tuple[Env, Box]:
+def build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cli: tuple, memory: tuple
+) -> tuple[Env, Box]:
     env = make_env(tmp_path, monkeypatch)
     box = Box(tmp_path / "tool")
     box.prefix.mkdir()

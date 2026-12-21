@@ -7,9 +7,11 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from episteme.hooks import update
 from episteme.install import manager, tags
 from episteme.install.receipt import Receipt, ReceiptError, parse, read
 
@@ -134,6 +136,22 @@ def test_module_tag_fails_when_the_minor_has_no_tag_or_git_fails(tmp_path: Path)
         tags.module_tag(url, (0, 42), protected=False)
     with pytest.raises(tags.TagError, match="could not list"):
         tags.module_tag((tmp_path / "nope").as_uri(), (0, 42), protected=False)
+
+
+def test_an_install_waits_longer_for_the_tags_than_the_notice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A slow SSH handshake must not look like a repo out of reach."""
+    waits = []
+
+    def run(command: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+        waits.append((options["timeout"], options["env"]["GIT_SSH_COMMAND"].rpartition("=")[2]))
+        return subprocess.CompletedProcess(command, 0, "0\trefs/tags/v0.42.0\n", "")
+
+    monkeypatch.setattr(update.subprocess, "run", run)
+    assert tags.module_tag("ssh://git@github.com/o/r", (0, 42)) == "v0.42.0"
+    assert update.ls_tags("ssh://git@github.com/o/r") == ["v0.42.0"]
+    assert waits == [(60, "60"), (5, "5")]
 
 
 def test_the_default_url_is_not_reachable_over_file(tmp_path: Path) -> None:

@@ -17,7 +17,7 @@ UPDATE_REPOS = (
     "https://github.com/Bajmein/episteme-cli",
     "git@github.com:Bajmein/episteme-cli.git",
 )
-UPDATE_TIMEOUT = 5  # seconds per git ls-remote
+UPDATE_TIMEOUT = 5  # seconds per git ls-remote of the notice, which runs in a hook
 UPDATE_TTL = 24 * 3600  # seconds a check, or a failed one, is cached
 GIT_SAFE = ("git", "-c", "core.fsmonitor=false")  # never a repo's fsmonitor command
 GIT_PROTOCOLS = (  # only the transports of UPDATE_REPOS
@@ -41,7 +41,7 @@ def remote_tag() -> str | None:
     return None
 
 
-def git_env() -> dict[str, str]:
+def git_env(timeout: int = UPDATE_TIMEOUT) -> dict[str, str]:
     """The environment of every ``git`` call here: no prompt, no person or repo config."""
     return {
         **os.environ,
@@ -51,11 +51,13 @@ def git_env() -> dict[str, str]:
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_DIR": os.devnull,  # no repo: its .git/config (insteadOf, helpers) is never read
-        "GIT_SSH_COMMAND": f"ssh -o BatchMode=yes -o ConnectTimeout={UPDATE_TIMEOUT}",
+        "GIT_SSH_COMMAND": f"ssh -o BatchMode=yes -o ConnectTimeout={timeout}",
     }
 
 
-def ls_tags(repo: str, protected: bool = True) -> list[str] | None:
+def ls_tags(
+    repo: str, protected: bool = True, timeout: int = UPDATE_TIMEOUT
+) -> list[str] | None:
     """The ``v*`` tags of ``repo``, newest first ([] when it has none); None when git failed.
 
     ``protected`` limits git to the https and ssh transports; without it (a ``--source`` the
@@ -72,9 +74,9 @@ def ls_tags(repo: str, protected: bool = True) -> list[str] | None:
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            env=git_env(),
+            env=git_env(timeout),
             cwd=tempfile.gettempdir(),
-            timeout=UPDATE_TIMEOUT,
+            timeout=timeout,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):

@@ -4,6 +4,12 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.1] - 2026-12-21
+
+### Corregido
+
+- `episteme add` y `episteme update` esperan hasta 60 s a que GitHub responda con los tags de cada repo. Antes cortaban a los 5 s, el límite del aviso de versión nueva, y con una conexión SSH lenta `add` fallaba con «could not list the tags of …» aunque el acceso fuera correcto. El aviso conserva sus 5 s.
+
 ## [0.43.0] - 2026-12-21
 
 ### Añadido
@@ -753,7 +759,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.0...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.1...HEAD
+[0.43.1]: https://github.com/Bajmein/episteme-cli/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/Bajmein/episteme-cli/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/Bajmein/episteme-cli/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/Bajmein/episteme-cli/compare/v0.40.0...v0.41.0

@@ -114,6 +114,15 @@ def _numbers(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.removeprefix("v").split("."))
 
 
+def _update_command() -> str:
+    """``episteme update`` where it can rebuild the install (uv, pipx); elsewhere (pip, uvx) it
+    only prints a pip line that does not apply, so the plain install. Not `--force` for uv:
+    that drops the installed modules."""
+    from episteme.install.manager import environment
+
+    return "episteme update" if environment().kind != "other" else INSTALL_HINT
+
+
 def update_notice(installed: str) -> str:
     """The newer-release notice for the person, or "" when up to date or the check failed."""
     try:
@@ -122,6 +131,5 @@ def update_notice(installed: str) -> str:
         return ""
     if not latest or not newer(installed, latest):
         return ""
-    # not a bare `uv tool install --force`: it would drop the installed modules
-    hint = os.environ.get("EPISTEME_UPDATE_HINT") or "episteme update"
+    hint = os.environ.get("EPISTEME_UPDATE_HINT") or _update_command()
     return f"episteme {latest} disponible (tienes v{installed.removeprefix('v')}): {hint}"

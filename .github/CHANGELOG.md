@@ -33,7 +33,7 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ### Corregido
 
-- El aviso de versión nueva de `episteme hook` sugiere `episteme update` y no `uv tool install --force git+…`: ese comando reinstala la CLI sin los `--with` y borra los módulos instalados. `EPISTEME_UPDATE_HINT` sigue mandando.
+- El aviso de versión nueva de `episteme hook` sugiere `episteme update` y no `uv tool install --force git+…`: ese comando reinstala la CLI sin los `--with` y borra los módulos instalados. En una instalación con pip o `uvx` (donde `episteme update` solo imprime un `pip install`) sigue sugiriendo `uv tool install git+…`. `EPISTEME_UPDATE_HINT` sigue mandando.
 - `episteme add`, `remove` y `update` reinstalan con `uv tool install --no-sources`: el `[tool.uv.sources]` de un módulo ya no choca con la fuente de la CLI («conflicting URLs for package `episteme-cli`»).
 - `episteme add` ya no escribe la regla `deny` `Write(~/.episteme/**)`: Claude Code avisaba en cada arranque de que nunca coincide. `Edit(~/.episteme/**)` cubre todas las herramientas que editan archivos.
 - `StartupError` vive ahora en `episteme.core.startup_error` (se sigue importando de `episteme.core.errors`): un error de arranque de `serve` ya no carga `mcp` (D11).

@@ -171,7 +171,9 @@ When compacting, episteme saves the work state; in a new session you pick it up 
 
 </details>
 
-To add modules to a project: `episteme add <memory|docs|messages|agentic>` (installs and activates; with no argument, the ones `.episteme/config.toml` declares) and `episteme remove <component> [--uninstall]`. See [Installation](docs/instalacion.md#añadir-y-quitar-componentes).
+To add modules to a project: `episteme add <memory|docs|messages|agentic>` (installs and activates; with no argument, the ones `.episteme/config.toml` declares) and `episteme remove <component> [--uninstall]`. See [Installation (in Spanish)](docs/instalacion.md#añadir-y-quitar-componentes).
+
+To bring everything up to date: `episteme update` moves the CLI and the modules to the highest tag they share and resyncs your projects. `episteme index clean --legacy` deletes the old v0.42 index (it asks first). See [Update and clean up (in Spanish)](docs/instalacion.md#actualizar-y-limpiar).
 
 ## Limits
 

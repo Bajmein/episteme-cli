@@ -222,7 +222,8 @@ def _startup_notices(active: tuple[str, ...]) -> list[str]:
     notices.extend(
         f"falta el componente {name}: episteme add {name}"
         for name in COMPONENTS  # known names, not the trust file's bytes
-        if name in active and not installed(name)
+        # agentic is only a plugin: it has no package to miss
+        if name != "agentic" and name in active and not installed(name)
     )
     try:
         notice = update_notice(version("episteme-cli"))

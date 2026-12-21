@@ -90,6 +90,7 @@ def test_startup_names_an_active_component_that_is_not_installed(
 ) -> None:
     _tag(monkeypatch, None)
     assert dispatch._startup_notices(("docs",)) == ["falta el componente docs: episteme add docs"]
+    assert dispatch._startup_notices(("agentic",)) == []  # a plugin only: it has no package
 
 
 def test_startup_announces_a_newer_release(monkeypatch: pytest.MonkeyPatch) -> None:

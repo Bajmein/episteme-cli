@@ -85,7 +85,7 @@ def _report_components(declared: list[str]) -> None:
 
     typer.echo(f"Components: {', '.join(declared) or '-'}")
     for name in declared:
-        if not installed(name):
+        if name != "agentic" and not installed(name):  # agentic has no package
             typer.echo(f"  {name}: not installed; run `episteme add {name}`")
 
 

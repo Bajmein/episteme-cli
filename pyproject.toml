@@ -94,7 +94,7 @@ exclude_dirs = ["tests", ".venv"]
 skips = ["B101"]  # assert is used to narrow types
 
 [tool.vulture]
-paths = ["src", "scripts", "tests", "vulture_whitelist.py"]
+paths = ["src", "scripts", "tests"]
 # sqlite3.Connection.row_factory is set, not read; anyio_backend and pytestmark are pytest hooks;
 # ignore_aliases is a yaml.SafeDumper hook (markdown._FrontmatterDumper).
 # fake_component is a pytest fixture requested by name for its side effect (tests/conftest.py).

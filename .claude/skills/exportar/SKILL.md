@@ -30,8 +30,10 @@ node "<directorio base>/exportar.mjs" $ARGUMENTS
 
 ## 2. Secretos
 
-El script siempre oculta `Basic`/`Bearer`, las asignaciones `*PASS*`, `*TOKEN*`, `*SECRET*`
-y `*API_KEY*` y los valores del `.env` del directorio de la sesión. Si la sesión trabajó con
+El script siempre oculta los valores de los `.env` y `.env.*` del directorio de la sesión y lo que
+parezca una credencial (`secretos.mjs`): `Basic`/`Bearer`, claves privadas, tokens con prefijo
+conocido, contraseñas en una URL y asignaciones a nombres como `password`, `token` o `api_key`. Un
+secreto suelto en una frase no se reconoce. Si la sesión trabajó con
 credenciales de **otros** directorios (por ejemplo, el `.env` de otro proyecto),
 pásalos con `--ocultar-env` (uno por archivo). Las cifras que imprime son para ti; no van en la
 respuesta (ver 3).

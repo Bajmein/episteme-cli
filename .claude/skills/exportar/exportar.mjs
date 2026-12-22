@@ -13,14 +13,16 @@
 // export de OTRA sesión con el mismo nombre).
 //
 // La sesión se busca primero en $CLAUDE_CONFIG_DIR y después en ~/.claude*/projects/*/.
-// Siempre se ocultan las cabeceras Basic/Bearer, las asignaciones *PASS*/*TOKEN*/*SECRET*/
-// *KEY*=… y los valores del .env del directorio de la sesión, si existe.
+// Siempre se ocultan los valores de los .env del directorio de la sesión y lo que parezca una
+// credencial (ver secretos.mjs).
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+
+import { envsDe, ocultarSecretos } from './secretos.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const HOME = os.homedir();
@@ -82,20 +84,22 @@ function transcriptsEn(raiz, clave) {
     .flatMap((dir) => fs.readdirSync(dir).filter((f) => f.startsWith(clave) && f.endsWith('.jsonl')).map((f) => path.join(dir, f)));
 }
 
-function ubicar(sesion) {
-  const clave = sesion || process.env.CLAUDE_CODE_SESSION_ID;
-  if (!clave) falla('no hay sesión actual ($CLAUDE_CODE_SESSION_ID vacío): pasa --sesion <id|ruta>');
-  if (clave.endsWith('.jsonl')) {
-    if (!fs.existsSync(clave)) falla(`no existe ${clave}`);
-    return path.resolve(clave);
-  }
+function buscarPorId(clave) {
   const raices = raicesDeCuentas();
   for (const raiz of raices) {
     const hallados = transcriptsEn(raiz, clave);
     if (hallados.length > 1) falla(`«${clave}» coincide con varias sesiones en ${raiz}:\n  ${hallados.join('\n  ')}`);
     if (hallados.length === 1) return hallados[0];
   }
-  falla(`no encontré la sesión «${clave}» en ${raices.join(', ')}`);
+  return falla(`no encontré la sesión «${clave}» en ${raices.join(', ')}`);
+}
+
+function ubicar(sesion) {
+  const clave = sesion || process.env.CLAUDE_CODE_SESSION_ID;
+  if (!clave) falla('no hay sesión actual ($CLAUDE_CODE_SESSION_ID vacío): pasa --sesion <id|ruta>');
+  if (!clave.endsWith('.jsonl')) return buscarPorId(clave);
+  if (!fs.existsSync(clave)) falla(`no existe ${clave}`);
+  return path.resolve(clave);
 }
 
 const JSONL = ubicar(opc.sesion);
@@ -256,7 +260,15 @@ function herramienta(b) {
 
 const U = opc.usuario;
 const eventos = []; // { quien, titulo, ts, partes[] }
-const vistos = new Set(); // mensajes ya puestos (un mensaje en cola puede llegar dos veces)
+// Un mensaje en cola puede llegar dos veces, por la cola y directo: se salta solo si su pareja ya
+// llegó por la otra vía. Así un «sí» repetido no se pierde.
+const llegadas = { cola: new Map(), directo: new Map() };
+let via = 'directo';
+function repetido(clave) {
+  const n = (llegadas[via].get(clave) || 0) + 1;
+  llegadas[via].set(clave, n);
+  return n <= (llegadas[via === 'cola' ? 'directo' : 'cola'].get(clave) || 0);
+}
 let cifras = { usuario: 0, herramientas: 0, compactaciones: 0 };
 
 /** Cada compactación y cada tarea abren su propio turno; lo demás se suma al último si es del mismo. */
@@ -278,8 +290,7 @@ function parte(quien, ts, md, titulo) {
 }
 function mensajeUsuario(ts, texto, nota = '') {
   const clave = unaLinea(texto);
-  if (!clave || vistos.has(clave)) return;
-  vistos.add(clave);
+  if (!clave || repetido(clave)) return;
   cifras.usuario++;
   // Un mensaje que es solo un comando se muestra igual que su <command-name>.
   const md = /^\/[\w:-]+(\s|$)/.test(texto.trim()) && !texto.trim().includes('\n') ? `\`${texto.trim()}\`` : prosa(texto);
@@ -287,8 +298,7 @@ function mensajeUsuario(ts, texto, nota = '') {
 }
 function mensajeDeOtraSesion(ts, nombre, cuerpo) {
   const clave = unaLinea(cuerpo);
-  if (!clave || vistos.has(clave)) return;
-  vistos.add(clave);
+  if (!clave || repetido(clave)) return;
   parte(`sesión:${nombre}`, ts, prosa(cuerpo), `${nombre} (otra sesión)`);
 }
 
@@ -361,9 +371,12 @@ function textoDeUsuario(crudo, ts, { meta = false } = {}) {
   if (!meta && t.trim()) mensajeUsuario(ts, t.trim()); // con meta son avisos internos del harness
 }
 
+const uuids = new Set(); // una entrada copiada al retomar conserva su uuid
 let tsPrevio; // un mensaje en cola lleva la hora en que se encoló, no la de entrega
 for (const e of entradas) {
-  if (e.isSidechain) continue;
+  if (e.isSidechain || (e.uuid && uuids.has(e.uuid))) continue;
+  uuids.add(e.uuid);
+  via = e.type === 'attachment' ? 'cola' : 'directo';
   const ts = e.timestamp;
   const tsAntes = tsPrevio;
   if (ts) tsPrevio = ts;
@@ -391,8 +404,7 @@ for (const e of entradas) {
       // Lo envía Claude Code (p. ej. el plan tras «Yes, clear context»), no el usuario.
       const texto = sinRecordatorios(prompt);
       const clave = unaLinea(texto);
-      if (clave && !vistos.has(clave)) {
-        vistos.add(clave);
+      if (clave && !repetido(clave)) {
         const entrega = tsAntes && tsAntes > ts ? tsAntes : ts;
         const encolado = new Date(ts).toLocaleTimeString('sv-SE', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
         parte('Claude Code (automático)', entrega, `*Mensaje automático de Claude Code, no de ${U}: encolado a las ${encolado} y entregado en este punto.*\n\n${prosa(texto)}`);
@@ -421,8 +433,8 @@ const titulo = [...entradas].reverse().find((e) => e.type === 'custom-title')?.c
   || [...entradas].reverse().find((e) => e.type === 'agent-name')?.agentName
   || path.basename(JSONL, '.jsonl');
 const modelos = [...new Set(entradas.filter((e) => e.type === 'assistant').map((e) => e.message?.model).filter((m) => m && m !== '<synthetic>'))];
-const carpetaCuenta = JSONL.slice(HOME.length + 1).split(path.sep)[0];
-const cuenta = carpetaCuenta === '.claude' ? 'default' : carpetaCuenta.replace(/^\.claude-/, '');
+const carpetaCuenta = path.relative(HOME, JSONL).split(path.sep)[0];
+const cuenta = carpetaCuenta === '.claude' ? 'default' : (carpetaCuenta.match(/^\.claude-(.+)/) || [])[1] || '?';
 
 const nombreTurno = (e) => (e.quien === 'compactación' || e.quien === 'tarea' || e.quien.startsWith('sesión:') ? e.titulo : e.quien);
 const hora = (ts) => (local(ts).slice(0, 10) === inicio.slice(0, 10) ? local(ts).slice(11) : local(ts));
@@ -447,23 +459,9 @@ md = md.replace('\u0000', () => conversacion).replace(/\n{3,}/g, '\n\n').replace
 
 // ── Ocultar secretos ──────────────────────────────────────────────────────
 
-let ocultos = 0;
-const literales = new Set();
-const envSesion = primero.cwd && path.join(primero.cwd, '.env');
-for (const f of [...opc.ocultarEnv, ...(envSesion && fs.existsSync(envSesion) ? [envSesion] : [])]) {
-  if (!fs.existsSync(f)) falla(`--ocultar-env: no existe ${f}`);
-  for (const l of fs.readFileSync(f, 'utf8').split('\n')) {
-    const m = l.match(/^\s*(?:export\s+)?[A-Za-z_][\w]*\s*=\s*(.*)$/);
-    const v = m && m[1].trim().replace(/^(['"])(.*)\1$/, '$2');
-    if (v && v.length >= 8) literales.add(v);
-  }
-}
-for (const v of literales) md = md.split(v).join((ocultos += md.split(v).length - 1, '[OCULTO]'));
-md = md.replace(/\b(Basic|Bearer)\s+[A-Za-z0-9+\/=._-]{16,}/g, (_, t) => (ocultos++, `${t} [OCULTO]`));
-// El valor tiene que parecer un secreto (empieza con letra o número): así no se toca
-// una regex como `PASS=|Basic …` ni un `PASS=$(…)` dentro de un comando.
-md = md.replace(/\b([A-Z0-9_]*(?:PASS|PASSWORD|TOKEN|SECRET|API_KEY)[A-Z0-9_]*)=(["']?)([A-Za-z0-9][A-Za-z0-9+\/=._~-]{5,})\2/g,
-  (_, k, q) => (ocultos++, `${k}=${q}[OCULTO]${q}`));
+for (const f of opc.ocultarEnv) if (!fs.existsSync(f)) falla(`--ocultar-env: no existe ${f}`);
+const { md: limpio, ocultos } = ocultarSecretos(md, [...opc.ocultarEnv, ...envsDe(primero.cwd)]);
+md = limpio;
 
 // ── Salida ────────────────────────────────────────────────────────────────
 

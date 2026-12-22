@@ -117,7 +117,7 @@ claude plugin marketplace remove episteme
 claude plugin marketplace add Bajmein/episteme-marketplace
 ```
 
-Una sola vez, la herramienta:
+Una sola vez, la herramienta (por SSH, con una clave dada de alta en GitHub que tenga acceso a los repos de los módulos):
 
 ```sh
 uv tool uninstall episteme-memory
@@ -159,7 +159,7 @@ Si hay proyectos dentro de otros, migra primero los de dentro: `episteme` usa el
    F=<fecha>
    if [ -n "$CLAUDE_CONFIG_DIR" ]; then C=$CLAUDE_CONFIG_DIR; else C=$HOME/.claude; fi
    for f in "$C/settings.json" "$C/plugins/installed_plugins.json" "$C/plugins/known_marketplaces.json"; do
-     cp "$f.bak-episteme-$F" "$f"
+     [ -e "$f.bak-episteme-$F" ] && cp "$f.bak-episteme-$F" "$f"
    done
    ```
 
@@ -173,14 +173,16 @@ Si hay proyectos dentro de otros, migra primero los de dentro: `episteme` usa el
    F=<fecha>
    rm -rf .episteme
    for p in .mcp.json .claude/settings.json .claude/settings.local.json .github/mcp.json; do
-     [ -e "$p.bak-episteme-$F" ] && cp -a "$p.bak-episteme-$F" "$p"
+     if [ -e "$p.bak-episteme-$F" ]; then cp -a "$p.bak-episteme-$F" "$p"; elif [ -e "$p" ]; then echo "sin respaldo: $p"; fi
    done
    for p in .agents .github/hooks .github/instructions; do
-     [ -e "$p.bak-episteme-$F" ] && { rm -rf "$p"; cp -a "$p.bak-episteme-$F" "$p"; }
+     if [ -e "$p.bak-episteme-$F" ]; then rm -rf "$p"; cp -a "$p.bak-episteme-$F" "$p"; elif [ -e "$p" ]; then echo "sin respaldo: $p"; fi
    done
    ```
 
    `rm -rf .episteme` quita el `config.toml` que creó `episteme init`. Las carpetas se reemplazan enteras para que desaparezcan los archivos que añadió la 0.43 y vuelvan las copias de hooks de la 0.42.
+
+   `sin respaldo: <ruta>` nombra algo que no existía al respaldar. Si lo creó `episteme add`, bórralo o quita de él lo que nombre `episteme`: si se queda, el cliente seguirá buscando los servidores de la 0.43.
 
 5. Comprueba. La suma de cada archivo debe coincidir con la de antes de migrar:
 

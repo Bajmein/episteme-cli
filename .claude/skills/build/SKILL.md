@@ -1,6 +1,6 @@
 ---
 name: build
-description: "Ejecuta un módulo o una fase de REDESIGN-PLAN.md: lo orquesta con /boost (un módulo) o /swarm (una tanda disjunta), verifica su criterio de terminado, pasa una revisión final con agy (Gemini Neon high), revisa y mezcla su PR o sus PR y lo marca como listo en el plan."
+description: "Ejecuta un módulo o una fase de REDESIGN-PLAN.md: lo orquesta con /agentic-boost (un módulo) o /agentic-swarm (una tanda disjunta), verifica su criterio de terminado, pasa una revisión final con agy (Gemini Neon high), revisa y mezcla su PR o sus PR y lo marca como listo en el plan."
 argument-hint: "<id de módulo o de fase de REDESIGN-PLAN.md>"
 disable-model-invocation: true
 ---
@@ -21,20 +21,20 @@ Objetivo: `$ARGUMENTS`, un id de módulo o de fase de `REDESIGN-PLAN.md` (raíz 
 - Las precondiciones del módulo se cumplen hoy: compruébalas con comandos, no con lo que dice el plan. Si no se cumplen, el primer paso es cumplirlas o detenerse y decírselo a kenno.
 - Una pregunta abierta (P1…P10) que el módulo necesita y que no está cerrada: detente y pídela a kenno.
 - `context(mode="task", task="<id>: <objetivo del módulo>")` de episteme.
-- El uso de la cuenta está por debajo del 90 %: `/boost` y `/swarm` gastan mucho.
+- El uso de la cuenta está por debajo del 90 %: `/agentic-boost` y `/agentic-swarm` gastan mucho.
 
-## 3. Orquestar con /boost o /swarm
+## 3. Orquestar con /agentic-boost o /agentic-swarm
 
 **Qué usar.** Lo decide el plan, no la dificultad que parezca tener la tarea. Mira «Paralelizable» y «Repos y archivos que toca» de cada módulo:
 
 | Objetivo | Skill | Forma |
 |---|---|---|
-| Un módulo | `boost` | Primera pasada, después **al menos una ronda adversarial** (un Sonnet nuevo que lee el módulo por su cuenta, intenta romper lo hecho, por ejemplo invirtiendo el orden de los tests o con entradas límite, y corrige). agy llega después, en el paso 5. Nunca saltes esa ronda. |
-| Tanda de 2 o más módulos que no comparten archivos ni repos | `swarm` | Un trabajador por módulo y **un verificador común** que lee todos los diffs: corrección de cada uno y que sean coherentes entre sí (la misma estructura, la misma dependencia y los mismos entry points en repos hermanos). |
-| Tanda cuyos módulos comparten archivos | `boost` | Uno a uno, en el orden de dependencias. |
+| Un módulo | `agentic-boost` | Primera pasada, después **al menos una ronda adversarial** (un Sonnet nuevo que lee el módulo por su cuenta, intenta romper lo hecho, por ejemplo invirtiendo el orden de los tests o con entradas límite, y corrige). agy llega después, en el paso 5. Nunca saltes esa ronda. |
+| Tanda de 2 o más módulos que no comparten archivos ni repos | `agentic-swarm` | Un trabajador por módulo y **un verificador común** que lee todos los diffs: corrección de cada uno y que sean coherentes entre sí (la misma estructura, la misma dependencia y los mismos entry points en repos hermanos). |
+| Tanda cuyos módulos comparten archivos | `agentic-boost` | Uno a uno, en el orden de dependencias. |
 
-- Sin anidar: un trabajador de `/swarm` no lanza su propio `/boost`.
-- `/teamwork` no se usa desde `/build`: sirve para un proyecto que todavía no tiene plan, y aquí el plan ya está aprobado.
+- Sin anidar: un trabajador de `/agentic-swarm` no lanza su propio `/agentic-boost`.
+- `/agentic-teamwork` no se usa desde `/build`: sirve para un proyecto que todavía no tiene plan, y aquí el plan ya está aprobado.
 
 **Encargo autosuficiente**, el mismo para las dos skills (los subagentes no ven el plan ni esta conversación):
 
@@ -50,8 +50,8 @@ Git: rama propia por módulo (`feat/<id>-…` o `chore/<id>-…`), commits en in
 
 - Corre tú el criterio de terminado del módulo, con sus comandos, y lee la salida. Con el resumen del subagente no basta.
 - En este repo, los comandos de `CLAUDE.md` según lo que se tocó (`ruff`, `ty`, `pytest -n auto`, `bandit`…).
-- Con `/swarm`, el verificador no te reemplaza: corres tú el criterio de cada módulo.
-- Si algo falla, otra ronda con el fallo concreto: un `/boost` nuevo, o con `/swarm`, se reanuda al trabajador que lo causó. Tras dos rondas sin verde, detente y dale a kenno el fallo y lo que se intentó.
+- Con `/agentic-swarm`, el verificador no te reemplaza: corres tú el criterio de cada módulo.
+- Si algo falla, otra ronda con el fallo concreto: un `/agentic-boost` nuevo, o con `/agentic-swarm`, se reanuda al trabajador que lo causó. Tras dos rondas sin verde, detente y dale a kenno el fallo y lo que se intentó.
 
 ## 5. Revisión final con agy
 

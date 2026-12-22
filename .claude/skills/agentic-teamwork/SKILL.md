@@ -1,9 +1,9 @@
 ---
-name: teamwork
-description: "Equipo multiagente para proyectos largos de varios hitos (portada del /teamwork de agy): entrevista de alcance, aprobación del encargo, ejecución autónoma por hitos con exploradores, trabajadores y compuertas adversariales (crítico, retador, auditor). Para un proyecto sin plan aprobado; si ya hay un plan por módulos (p. ej. REDESIGN-PLAN.md), /build, y para una tarea suelta, /boost o /swarm."
+name: agentic-teamwork
+description: "Equipo multiagente para proyectos largos de varios hitos (portada del /teamwork de agy): entrevista de alcance, aprobación del encargo, ejecución autónoma por hitos con exploradores, trabajadores y compuertas adversariales (crítico, retador, auditor). Para un proyecto sin plan aprobado; si ya hay un plan por módulos (p. ej. REDESIGN-PLAN.md), /build, y para una tarea suelta, /agentic-boost o /agentic-swarm."
 argument-hint: "<objetivo del proyecto>"
 ---
-# /teamwork
+# /agentic-teamwork
 
 Objetivo: `$ARGUMENTS`. Para proyectos de horas o días; para algo chico, trabaja directo.
 

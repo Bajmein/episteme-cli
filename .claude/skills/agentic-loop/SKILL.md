@@ -1,11 +1,11 @@
 ---
-name: loop
-description: "Repite un prompt o un comando cada cierto intervalo (/loop 5m revisa el deploy) o, sin intervalo, al ritmo que decida el agente. Úsala cuando pidan repetir una tarea, vigilar un estado o consultar algo cada cierto tiempo («revisa el CI cada 5 minutos», «sigue mirando hasta que termine»). No es para tareas de una sola vez."
+name: agentic-loop
+description: "Repite un prompt o un comando cada cierto intervalo (/agentic-loop 5m revisa el deploy) o, sin intervalo, al ritmo que decida el agente. Úsala cuando pidan repetir una tarea, vigilar un estado o consultar algo cada cierto tiempo («revisa el CI cada 5 minutos», «sigue mirando hasta que termine»). No es para tareas de una sola vez."
 argument-hint: "[intervalo] <prompt o /comando>"
 ---
-# /loop
+# /agentic-loop
 
-La entrada es el texto que sigue a `/loop`: `$ARGUMENTS` (si ves la variable sin sustituir, tómalo del mensaje del usuario).
+La entrada es el texto que sigue a `/agentic-loop`: `$ARGUMENTS` (si ves la variable sin sustituir, tómalo del mensaje del usuario).
 
 ## 1. Interpretar la entrada
 
@@ -15,7 +15,7 @@ Aplica la primera regla que encaje:
 2. **Intervalo al final:** termina en «cada 20m», «cada 5 minutos», «every 2 hours». Quítalo; lo demás es la tarea. Solo cuenta si expresa tiempo: «revisa cada PR» no lleva intervalo.
 3. **Sin intervalo:** toda la entrada es la tarea y el ritmo lo eliges tú.
 
-Si la tarea queda vacía, muestra `Uso: /loop [intervalo] <prompt o /comando>` y termina.
+Si la tarea queda vacía, muestra `Uso: /agentic-loop [intervalo] <prompt o /comando>` y termina.
 
 Condición de fin: la que dé el usuario («hasta que pase», «3 veces») o la que se deduzca de la tarea (el deploy terminó, el PR se fusionó). Si no hay ninguna, sigue hasta que el usuario lo pare.
 

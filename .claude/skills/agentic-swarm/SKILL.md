@@ -1,9 +1,9 @@
 ---
-name: swarm
-description: "Enjambre de trabajadores con nombre y un verificador que se coordinan en un tablero compartido (portada del /swarm de agy). Para tareas anchas que se parten limpio por archivos, paquetes, repos o preguntas (p. ej. una tanda de módulos disjuntos desde /build). Para un solo problema difícil o muy acoplado, /boost."
+name: agentic-swarm
+description: "Enjambre de trabajadores con nombre y un verificador que se coordinan en un tablero compartido (portada del /swarm de agy). Para tareas anchas que se parten limpio por archivos, paquetes, repos o preguntas (p. ej. una tanda de módulos disjuntos desde /build). Para un solo problema difícil o muy acoplado, /agentic-boost."
 argument-hint: "<tarea y cómo comprobarla>"
 ---
-# /swarm
+# /agentic-swarm
 
 Tarea: `$ARGUMENTS`. Esta conversación es el **coordinador**: nombra el enjambre, reparte, y **no hace el trabajo técnico** para quedar libre de responder a kenno.
 

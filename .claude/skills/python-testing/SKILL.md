@@ -71,12 +71,12 @@ Con un hook de agente: `PostToolUse` corre los peldaños 1-2 sobre el archivo ed
 
 | ID | Nivel | Comando | Falla si |
 |---|---|---|---|
-| CR-TEST-01 | CRITICAL | `uv run pytest -n auto` | Hay tests no herméticos: red real, reloj del sistema, estado global compartido o dependencia de orden (R-41) |
-| CR-TEST-02 | CRITICAL | `git diff tests/` | Hay tests borrados, `skip` sin ticket o aserciones debilitadas para dar verde (R-43) |
-| CR-TEST-03 | WARNING | Revisar parsers y código `3.15t` | Un parser o serializador no tiene propiedades Hypothesis (`exclude_categories`), o el código free-threaded no tiene tests con `threading.Barrier` bajo `PYTHON_GIL=0` (R-42) |
-| CR-TEST-04 | SUGGESTION | `[tool.coverage.run]` de `pyproject.toml` | Falta `branch = true` o `core = "sysmon"` (R-44) |
-| CR-LINT-01 | CRITICAL | `uv run ruff check . && uv run ruff format --check .` | Hay violaciones, formato divergente o `# noqa` sin código de regla (R-43) |
-| CR-LINT-02 | WARNING | Revisar `.github/workflows/` | Faltan `permissions` mínimos o `concurrency`, hay acciones desfasadas (`checkout`, `setup-uv`) o falta la matriz `3.14`/`3.15` (R-44) |
+| CR-TEST-01 | CRITICAL | `uv run pytest -n auto` y `grep -rn -e urlopen -e 'requests\.' -e 'httpx\.' -e 'datetime.now' -e 'time.time' tests/` | Falla en paralelo (estado global compartido, dependencia de orden), o el `grep` halla red real o reloj del sistema sin fake ni fixture; revisa cada coincidencia (R-41) |
+| CR-TEST-02 | CRITICAL | `git diff -U0 main -- tests/` (revisión manual) | Hay líneas `-def test_` sin reemplazo, `+` con `mark.skip`, `mark.xfail` o `noqa` sin ticket, o aserciones más débiles (R-43) |
+| CR-TEST-03 | WARNING | `grep -rL hypothesis tests/` y revisión manual de parsers y código `3.15t` | Un parser o serializador no tiene propiedades Hypothesis (`exclude_categories`), o el código free-threaded no tiene tests con `threading.Barrier` bajo `PYTHON_GIL=0` (R-42) |
+| CR-TEST-04 | SUGGESTION | `grep -n -e 'branch = true' -e 'core = "sysmon"' pyproject.toml` | No salen las dos líneas (R-44) |
+| CR-LINT-01 | CRITICAL | `uv run ruff check . && uv run ruff format --check . && uv run ruff check --select PGH004 .` | Hay violaciones, formato divergente o `# noqa` sin código de regla (PGH004) (R-43) |
+| CR-LINT-02 | WARNING | `grep -L -e '^permissions:' -e '^concurrency:' .github/workflows/*.yml` y revisión manual | Un workflow no declara `permissions` mínimos o `concurrency`, usa acciones desfasadas (`checkout` o `setup-uv` por debajo de la versión actual) o falta la matriz `3.14`/`3.15` (R-44) |
 
 ## Referencias
 

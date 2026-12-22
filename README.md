@@ -131,7 +131,7 @@ Para algunas tareas hay atajos:
 
 Cada atajo llega con su componente. En agy y Copilot CLI hay bienvenida y contexto por mensaje, sin el resto de automatismos.
 
-Al abrir una sesión, episteme avisa si falta un componente o si hay una versión nueva; `episteme update` la instala y vuelve a sincronizar tus proyectos.
+Al abrir una sesión en agy o en Copilot CLI, episteme avisa si falta un componente o si hay una versión nueva (en Claude Code, por ahora, no sale ese aviso); `episteme update` la instala y vuelve a sincronizar tus proyectos.
 
 Si activas `[messages]` en `episteme.toml`, los agentes de Claude Code pueden recibir mensajes de otros agentes aunque estén ociosos: un hook de espera los despierta cuando llega uno ([Mensajes entre agentes](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-entre-agentes-messages)). agy los recibe al empezar cada llamada al modelo y al terminar el turno; esperarlos estando ocioso es opcional (`agy_wait_seconds`, ver [Mensajes en agy](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-en-agy)). Copilot CLI los recibe con cada mensaje tuyo y tras cada herramienta, pero no estando ocioso ([Mensajes en Copilot CLI](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-en-copilot-cli)). Desactivado, no hace nada.
 

@@ -148,12 +148,14 @@ Un repo ajeno puede traer su `.episteme/config.toml`, su `.mcp.json` y sus archi
 
 ## Tools quitados
 
-Los tools `surface`, `constraints`, `links`, `docs_status` y `docs_write` ya no existen: sus funciones pasaron a `context(mode="surface"|"constraints")`, `read(note, links=…)` y `docs(action="status"|"write")`. Si un proyecto aún los llama (por ejemplo, con los hooks de una versión anterior), el servidor no ejecuta nada y responde:
+Cinco tools de la 0.42 ya no existen, y el servidor no los reconoce ni avisa de a dónde pasaron: sus funciones son hoy `context(mode="surface"|"constraints")` (`surface` y `constraints`), `read(note, links=…)` (`links`) y `docs(action="status"|"write")` (`docs_status` y `docs_write`, ahora en el servidor `episteme-docs`). Un proyecto con hooks de la 0.42 que aún los llame recibe el error de un tool desconocido; `episteme update` pone al día los hooks y los permisos.
 
-- Sin `hook_event` (el agente): un error `not_found: tool "surface" was removed. Use context(mode="surface") instead, and re-run `episteme add memory` to update the project's hooks and permissions.`
-- Con `hook_event` (un hook): una respuesta sin error, con el aviso como `additionalContext` (`PreToolUse`, `PostToolUse`, `UserPromptSubmit` y `SessionStart`; en los eventos silenciosos, vacía), que nombra el tool que lo reemplaza y pide volver a correr `episteme add memory`. Nunca bloquea.
+El único tool quitado que el servidor `episteme-memory` todavía reconoce es `recall` (`REMOVED_TOOLS` en `episteme-memory/src/episteme_memory/server.py`): pasó a la CLI (`episteme memory recall list|add|remove`). Una llamada a `recall` no ejecuta nada:
 
-La llamada queda en el registro de actividad con su nombre original.
+- Sin `hook_event` (el agente): un error `not_found: tool "recall" was removed. Use the CLI: "episteme memory recall list|add|remove" instead, and re-run "episteme add memory" to update the project's hooks and permissions.`
+- Con `hook_event` (un hook): una respuesta sin error, con el aviso como `additionalContext` (`PreToolUse`, `PostToolUse`, `UserPromptSubmit` y `SessionStart`; en los eventos silenciosos, vacía), que nombra la CLI y pide volver a correr `episteme add memory`. Nunca bloquea.
+
+La llamada a `recall` queda en el registro de actividad con su nombre original.
 
 ## Después de compactar o de `/clear`
 

@@ -134,7 +134,7 @@ For some tasks there are shortcuts:
 
 Each shortcut comes with its component. agy and Copilot CLI get the welcome and per-message context, without the other automations.
 
-When a session opens, episteme tells you if a component is missing or a new version is out; `episteme update` installs it and resyncs your projects.
+When a session opens in agy or Copilot CLI, episteme tells you if a component is missing or a new version is out (in Claude Code that notice does not appear yet); `episteme update` installs it and resyncs your projects.
 
 If you enable `[messages]` in `episteme.toml`, Claude Code agents can receive messages from other agents even while idle: a waiting hook wakes them when one arrives ([messages between agents](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-entre-agentes-messages), in Spanish). agy gets them at the start of each model call and at the end of the turn; waiting for them while idle is optional (`agy_wait_seconds`, see [messages in agy](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-en-agy), in Spanish). Copilot CLI gets them with each of your messages and after each tool, but not while idle ([messages in Copilot CLI](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-en-copilot-cli), in Spanish). When disabled, it does nothing.
 

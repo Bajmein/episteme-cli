@@ -80,7 +80,7 @@ Se calcula al vuelo y no se guarda en el frontmatter: la primera revisión solo 
 - **`fields`** se fusiona en el frontmatter (`null` borra una clave), como `revise set`. Si cambian el cuerpo o los `fields`, `updated` pasa a hoy, salvo que `fields` traiga `updated`. Un `source` repetido en la suite es `invalid_argument`.
 - **Secretos**: los textos de `fields` pasan por el mismo filtro de credenciales que `remember`. El `body` no: es texto público, idéntico al de la fuente, y la documentación trae claves de ejemplo que el filtro rechazaría.
 - **Frontmatter roto**: si el de la nota no se puede leer, se reconstruye solo con `fields`, que entonces tiene que traer todas las claves obligatorias.
-- **Devuelve** `{"path", "created", "changed", "hash"}`. Con `changed: false` no se escribió nada. Cada nota escrita entra en el rastro de la sesión («De esta sesión» tras compactar), pero no cuenta como memoria guardada.
+- **Devuelve** `{"path", "created", "changed", "hash"}`. Con `changed: false` no se escribió nada. Una nota escrita con `docs(action="write")` no entra en el rastro de la sesión («De esta sesión» tras compactar): ese rastro vive en el proceso de `episteme-memory` (`episteme-memory/src/episteme_memory/server.py`), y `episteme-docs` no tiene uno propio.
 
 ## La skill `/episteme-docs:docs`
 

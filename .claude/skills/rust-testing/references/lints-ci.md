@@ -33,6 +33,8 @@ unwrap_used = "warn"
 expect_used = "warn"
 dbg_macro = "warn"
 todo = "warn"
+allow_attributes = "warn"                     # obliga a #[expect] en vez de #[allow]
+allow_attributes_without_reason = "warn"      # y todo allow/expect lleva reason
 
 [lints.cargo]
 unused_dependencies = "deny"
@@ -73,7 +75,7 @@ newline_style = "Unix"
 
 ## CI en GitHub Actions
 
-Principios: `permissions: contents: read`, `concurrency` que cancele ejecuciones obsoletas, caché (`Swatinem/rust-cache`), toolchain explícito (no el del runner), **un job por señal**, matriz de SO y toolchain solo donde aporta (MSRV y `stable` en Linux; `stable` en macOS y Windows) y gates de supply chain. En repos sensibles, fija las acciones de terceros por SHA de commit. `actions/checkout` va en `@v7`; `taiki-e/install-action@v2` con `with: tool: a,b,c`.
+Principios: `permissions: contents: read`, `concurrency` que cancele ejecuciones obsoletas, caché (`Swatinem/rust-cache`), toolchain fijado a una versión exacta (ni `stable` flotante ni el del runner; o un `rust-toolchain.toml` en el repo y `dtolnay/rust-toolchain` sin `with`). Sube la versión en un PR propio, **un job por señal**, matriz de SO y toolchain solo donde aporta (MSRV y la versión fijada en Linux; la fijada en macOS y Windows) y gates de supply chain. En repos sensibles, fija las acciones de terceros por SHA de commit. `actions/checkout` va en `@v7`; `taiki-e/install-action@v2` con `with: tool: a,b,c`.
 
 El job MSRV prueba exactamente el `rust-version` del crate (aquí 1.100.0, porque se usa `[lints.cargo]`).
 
@@ -101,16 +103,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with: { components: rustfmt }
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "1.100.1", components: rustfmt }
       - run: cargo fmt --all --check
 
   clippy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with: { components: clippy }
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "1.100.1", components: clippy }
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
@@ -121,10 +123,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        toolchain: [stable, "1.100.0"]   # MSRV = rust-version del crate
+        toolchain: ["1.100.1", "1.100.0"]   # versión fijada y MSRV (= rust-version del crate)
         include:
-          - { os: macos-latest, toolchain: stable }
-          - { os: windows-latest, toolchain: stable }
+          - { os: macos-latest, toolchain: "1.100.1" }
+          - { os: windows-latest, toolchain: "1.100.1" }
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
@@ -141,7 +143,8 @@ jobs:
       RUSTDOCFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "1.100.1" }
       - uses: Swatinem/rust-cache@v2
       - run: cargo doc --workspace --no-deps --all-features --locked
 
@@ -149,7 +152,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "1.100.1" }
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with: { tool: "cargo-hack" }
@@ -159,8 +163,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with: { components: llvm-tools-preview }
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "1.100.1", components: llvm-tools-preview }
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with: { tool: "cargo-llvm-cov,nextest" }
@@ -185,8 +189,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
-      - uses: taiki-e/install-action@v2
-        with: { tool: "cargo-fuzz" }
+      - run: cargo install cargo-fuzz --locked   # install-action no tiene manifiesto de cargo-fuzz
       - run: cargo +nightly fuzz run parse_roundtrip -- -max_total_time=60
 
   supply-chain:
@@ -199,7 +202,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "1.100.1" }
       - uses: obi1kenobi/cargo-semver-checks-action@v2
 
   ci-ok:   # único check requerido en la protección de rama
@@ -212,7 +216,7 @@ jobs:
 
 ## Hook de agente tras editar `.rs`
 
-Estructura estándar de hooks de Claude Code; no ejecutado. El script lee el JSON de stdin y sale con 2 si hay error: en `PostToolUse` solo el 2 entrega stderr al agente, y otro código distinto de cero es un error no bloqueante que el agente no ve. Un hook de seguridad debe fallar cerrado.
+Estructura estándar de hooks de Claude Code. En `PostToolUse` el hook **no puede bloquear** (la edición ya ocurrió): solo devolver el mensaje a Claude, y únicamente la salida 2 entrega stderr; cualquier otro código distinto de cero es un error no bloqueante que el agente no ve. Por eso el script no usa `set -e`: cada fallo (incluido `jq` ausente o `cargo fmt` roto) sale con 2 y mensaje en stderr. Un hook de seguridad `PreToolUse` debe fallar cerrado de la misma forma. Probado: éxito sale 0; error de tipos, error de `cargo fmt` y `jq` ausente salen 2; un archivo que no es `.rs` sale 0.
 
 ```json
 {
@@ -220,7 +224,7 @@ Estructura estándar de hooks de Claude Code; no ejecutado. El script lee el JSO
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
-        "hooks": [{ "type": "command", "command": "./scripts/rust-check.sh" }]
+        "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/rust-check.sh" }]
       }
     ]
   }
@@ -229,13 +233,13 @@ Estructura estándar de hooks de Claude Code; no ejecutado. El script lee el JSO
 
 ```bash
 #!/usr/bin/env bash
-# scripts/rust-check.sh: formatea y comprueba solo si el archivo editado es .rs
-set -euo pipefail
-file=$(jq -r '.tool_input.file_path // empty')
+# scripts/rust-check.sh: formatea y comprueba solo si el archivo editado es .rs.
+# Todo fallo sale con 2 y mensaje en stderr: otros códigos distintos de cero no llegan al agente.
+set -uo pipefail
+fail() { printf 'rust-check: %s\n' "$1" >&2; exit 2; }
+command -v jq >/dev/null || fail "jq no está instalado"
+file=$(jq -r '.tool_input.file_path // empty') || fail "entrada JSON inválida"
 case "$file" in *.rs) ;; *) exit 0 ;; esac
-cargo fmt --all
-if ! out=$(cargo check --workspace --all-targets --message-format=short 2>&1); then
-  printf '%s\n' "$out" >&2   # los diagnósticos van por stderr para que el agente los lea
-  exit 2
-fi
+out=$(cargo fmt --all 2>&1) || fail "$out"
+out=$(cargo check --workspace --all-targets --message-format=short 2>&1) || fail "$out"
 ```

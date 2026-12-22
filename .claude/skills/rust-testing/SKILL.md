@@ -26,9 +26,9 @@ Baseline: Rust estable 1.100, edición 2024. Si el `CLAUDE.md` o la configuraci�
 | Ejecutar tests en CI y bucle de agentes | `cargo nextest run` + `cargo test --doc` | `cargo test` si no quieres instalar nada |
 | Casos generales de parser o serializador | `proptest` (round-trip, totalidad) | `quickcheck` solo si basta sin shrinking |
 | Salidas grandes o estructuradas | `insta`, leyendo el diff | `assert_eq!` con literales si son cortas |
-| Microbenchmarks | `divan` | `criterion` con historial entre commits; `iai-callgrind` si el reloj de CI es ruidoso |
+| Microbenchmarks | `divan` | `criterion` con historial entre commits; `gungraun` (antes `iai-callgrind`) si el reloj de CI es ruidoso |
 | Entradas hostiles (parsers, decoders) | `cargo-fuzz` [nightly] | `afl.rs` o `honggfuzz-rs`; sin nightly, `proptest` con semillas fijas |
-| `unsafe` propio | Miri [nightly] | `cargo-careful` (barato); sanitizers [nightly] si hay FFI |
+| `unsafe` propio | Miri [nightly] | `cargo-careful` [nightly] (barato); sanitizers [nightly] si hay FFI |
 | Calidad de los tests | `cargo-mutants` en módulos críticos | cobertura de líneas (mide ejecución, no verificación) |
 | Cobertura | `cargo-llvm-cov` + nextest | `tarpaulin` (solo Linux) |
 | Dependencias sin usar | lint `cargo::unused_dependencies` (≥1.100) | `cargo-machete`; `cargo-udeps` [nightly] |
@@ -53,7 +53,7 @@ Nivel de lints: `clippy::all` en warn, una selección de `pedantic`, `unsafe_cod
 - Benchmarks sin `std::hint::black_box` en entrada **y** resultado miden nada; la construcción de datos va fuera de la medición (`with_inputs` en divan, `iter_batched` en criterion). No compares números entre máquinas ni los uses como gate en CI compartido.
 - Cobertura de doctests con `cargo-llvm-cov` es [nightly]; `#[coverage(off)]` también [nightly] (en estable, `--ignore-filename-regex`).
 - Flaky = bug: `retries` de nextest es una red de seguridad; lo que pasa al reintento sale como FLAKY y se arregla (estado compartido, puertos fijos, reloj real).
-- Un `rust-version` del crate debe coincidir con lo que el código usa (`std::assert_matches!` ≥1.96, `[lints.cargo]` ≥1.100): el job MSRV prueba exactamente ese valor. Una dev-dependency (`proptest` 1.12 pide ≥1.88) puede subir el MSRV del job de tests sin subir el del crate publicado.
+- Un `rust-version` del crate debe coincidir con lo que el código usa (`std::assert_matches!` ≥1.96, `[lints.cargo]` ≥1.100): el job MSRV prueba exactamente ese valor. Una dev-dependency puede subir el MSRV del job de tests sin subir el del crate publicado.
 - `taiki-e/install-action@v2` instala varias herramientas con `with: tool: a,b,c`; una ref con comas (`@cargo-audit,cargo-deny`) no existe.
 - `clippy::restriction` o `nursery` en bloque vuelven el crate imposible de satisfacer (lints contradictorios); elige lints sueltos.
 - Un hook `PostToolUse` solo entrega stderr al agente con salida 2; cualquier otro código distinto de cero no lo ve.
@@ -64,13 +64,13 @@ Nivel de lints: `clippy::all` en warn, una selección de `pedantic`, `unsafe_cod
 |---|---|---|---|
 | CR-TEST-01 | CRITICAL | revisión | Test con red, reloj real, `static mut` compartido u orden implícito |
 | CR-TEST-02 | CRITICAL | `git diff` de tests; `cargo insta pending-snapshots` | `#[ignore]`, assert debilitado o test borrado para dar verde; snapshots aceptados sin revisar el diff |
-| CR-TEST-03 | WARNING | `cargo nextest run`; `cargo test --doc` | CI con nextest sin `cargo test --doc` |
-| CR-TEST-04 | WARNING | `proptest`; `cargo-fuzz` [nightly] | Parser o decoder sin propiedad ni fuzz |
-| CR-TEST-05 | SUGGESTION | `std::hint::black_box` | Benchmark sin `black_box` o con la preparación dentro de la medición |
+| CR-TEST-03 | WARNING | revisión del workflow: `cargo nextest run` va acompañado de `cargo test --doc` | CI con nextest sin `cargo test --doc` |
+| CR-TEST-04 | WARNING | revisión manual: cada parser o decoder tiene `proptest!` o un target en `fuzz/fuzz_targets/` | Parser o decoder sin propiedad ni fuzz |
+| CR-TEST-05 | SUGGESTION | revisión manual: `black_box` en entrada y resultado, datos creados fuera de la medición | Benchmark sin `black_box` o con la preparación dentro de la medición |
 | CR-LINT-01 | CRITICAL | `clippy::allow_attributes`, `allow_attributes_without_reason` | `#[allow]` sin `reason`, o supresión de crate o módulo para silenciar un solo sitio |
 | CR-LINT-02 | WARNING | revisión del CI | `RUSTFLAGS="-D warnings"` o `#![deny(warnings)]` en vez de `-- -D warnings` o `CARGO_BUILD_WARNINGS=deny` / `build.warnings` (≥1.97) |
-| CR-LINT-03 | WARNING | `cargo fmt --check` | `rustfmt.toml` con opciones inestables (se ignoran con aviso) |
-| CR-LINT-04 | SUGGESTION | `[lints.clippy]` | Grupos sin `priority = -1`; `unwrap_used`, `expect_used`, `dbg_macro` o `todo` sin configurar |
+| CR-LINT-03 | WARNING | `cargo fmt --check 2>&1 \| grep -F "can't set"` (el aviso solo sale en estable) | `rustfmt.toml` con opciones inestables (se ignoran con aviso) |
+| CR-LINT-04 | SUGGESTION | revisión del manifiesto: `[lints.clippy]` | Grupos sin `priority = -1`; `unwrap_used`, `expect_used`, `dbg_macro` o `todo` sin configurar |
 | CR-CI-01 | WARNING | revisión del workflow | Sin `permissions` mínimos, sin `concurrency` o con toolchain sin fijar |
 | CR-CI-02 | WARNING | revisión del workflow | Sin gates de fmt, clippy, tests, doc y deny; sin MSRV en la matriz |
 | CR-CI-03 | SUGGESTION | revisión del workflow | Acciones de terceros sin fijar por SHA |

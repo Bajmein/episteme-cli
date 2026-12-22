@@ -39,7 +39,7 @@ Genera entradas desde *strategies* y reduce (shrinking) el contraejemplo; guarda
 
 ## insta
 
-Snapshots revisables (`assert_snapshot!`, `assert_debug_snapshot!`, `assert_json_snapshot!` con la feature `json`), con `redactions` para campos volátiles (ids, fechas). En `snapshots/*.snap` o en línea (`@"..."`). `INSTA_UPDATE`: `auto` (por defecto: `new` fuera de CI, `no` en CI), `no`, `new`, `unseen`, `always`. Nunca `cargo insta accept` sin leer el diff.
+Snapshots revisables (`assert_snapshot!`, `assert_debug_snapshot!`, `assert_json_snapshot!` con la feature `json`), con `redactions` (feature `redactions`) para campos volátiles (ids, fechas). En `snapshots/*.snap` o en línea (`@"..."`). `INSTA_UPDATE`: `auto` (por defecto: `new` fuera de CI, `no` en CI), `no`, `new`, `unseen`, `always`. Nunca `cargo insta accept` sin leer el diff.
 
 ## trybuild y assert_cmd
 
@@ -57,7 +57,7 @@ Snapshots revisables (`assert_snapshot!`, `assert_debug_snapshot!`, `assert_json
 
 - **divan**: atributos (`#[divan::bench]`), `args = [...]`/`types = [...]`, contadores de bytes/items, `AllocProfiler`. Por defecto en microbenchmarks nuevos.
 - **criterion**: estadística más completa, *baselines* guardados y reportes HTML; para historial entre commits.
-- **iai-callgrind**: cuenta instrucciones con Valgrind; cuando el reloj de CI es ruidoso. Solo Linux.
+- **gungraun** (antes `iai-callgrind`): cuenta instrucciones con Valgrind; cuando el reloj de CI es ruidoso. Solo Linux.
 
 Reglas: `std::hint::black_box` (estable desde ≥1.66) en entradas y resultados; datos fuera de la medición; `--release` (el perfil `bench` ya lo hereda); no compares entre máquinas. Ejemplo divan verificado en [ejemplos.md](ejemplos.md).
 
@@ -65,7 +65,7 @@ Reglas: `std::hint::black_box` (estable desde ≥1.66) en entradas y resultados;
 
 - **cargo-fuzz** exige nightly: `cargo +nightly fuzz init`, `cargo +nightly fuzz add parse_roundtrip`, `cargo +nightly fuzz run parse_roundtrip -- -max_total_time=60`. El target recibe `&[u8]` (o un tipo `Arbitrary`) y codifica invariantes: no hace `panic` y round-trips. Guarda el corpus y los `artifacts/`. En CI, una pasada de 60 s por PR y una larga programada. Prioriza parsers, deserializadores, decoders y todo `unsafe`.
 - **Miri** [nightly] interpreta MIR y detecta UB (accesos fuera de límites, datos sin inicializar, violaciones de Stacked/Tree Borrows, data races): `rustup +nightly component add miri` y `cargo +nightly miri test`; `MIRIFLAGS="-Zmiri-strict-provenance -Zmiri-many-seeds=0..16"`. Obligatorio en un crate con `unsafe` propio; inútil sin `unsafe`.
-- **cargo-careful**: std con comprobaciones extra a velocidad casi nativa. **Sanitizers** (`-Zsanitizer=address|thread`) [nightly], útiles con FFI.
+- **cargo-careful** [nightly]: std con comprobaciones extra a velocidad casi nativa. **Sanitizers** (`-Zsanitizer=address|thread`) [nightly], útiles con FFI.
 
 ## Cobertura
 

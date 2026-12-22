@@ -201,8 +201,10 @@ def _hold_plugin(applied: Applied, component: str, scope: str, before: JsonFile)
 
 def activate(applied: Applied, component: str, project: str, scope: str) -> None:
     """Install the plugin, then write the base block, the module's settings and its MCP (not
-    for ``agentic``, which has no package)."""
-    has_package = component != "agentic"
+    for the plugin-only components, which have no package)."""
+    from episteme.core.project_config import PLUGIN_ONLY
+
+    has_package = component not in PLUGIN_ONLY
     root = applied.root
     before = JsonFile(root / settings_file(scope))
     ensure_marketplace(root)

@@ -28,7 +28,7 @@ CodeScene revisa además cada PR. El check de CodeScene del PR (quality gate «T
 
 ## Commits y ramas
 
-- Commits en inglés, con [Conventional Commits](https://www.conventionalcommits.org/): `feat(add): …`, `fix(hooks): …`, `docs: …`. Los tipos y el formato, en la skill `/episteme-agentic:convenciones`.
+- Commits en inglés, con [Conventional Commits](https://www.conventionalcommits.org/): `feat(add): …`, `fix(hooks): …`, `docs: …`. Los tipos y el formato, en la skill `/episteme-git:convenciones`.
 - Ramas con la forma `tipo/descripcion`, por ejemplo `fix/search-empty-query`.
 - Un PR por cambio, sin mezclar temas.
 

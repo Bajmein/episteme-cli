@@ -98,15 +98,18 @@ def test_remove_twice_is_harmless(env: Env, fake: FakeClaude) -> None:
     assert snapshot(env) == before
 
 
-def test_the_base_block_goes_only_with_the_last_component(env: Env, fake: FakeClaude) -> None:
+@pytest.mark.parametrize("group", project_config.PLUGIN_ONLY)
+def test_the_base_block_goes_only_with_the_last_component(
+    env: Env, fake: FakeClaude, group: str
+) -> None:
     deny = "Read(~/.episteme/**)"
     assert not (env.project / LOCAL).exists()
     env.run("add", "memory")
     assert deny in read(env, LOCAL)["permissions"]["deny"]
-    env.run("add", "agentic")
+    env.run("add", group)
     env.run("remove", "memory")
     assert deny in read(env, LOCAL)["permissions"]["deny"]
-    env.run("remove", "agentic")
+    env.run("remove", group)
     assert not (env.project / LOCAL).exists()
 
 

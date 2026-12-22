@@ -10,7 +10,7 @@ from typing import Annotated
 import typer
 
 from episteme.cli._activate import ClientOption, ScopeOption, Target, activate
-from episteme.cli._common import check_component, existing_vault, fail, interactive
+from episteme.cli._common import ALL_COMPONENTS, check_component, existing_vault, fail, interactive
 from episteme.cli.init import link_project
 
 SourceOption = Annotated[
@@ -37,9 +37,10 @@ def install_module(component: str, source: str | None) -> bool:
     """Put the module into the CLI's environment; True when that ran (and a new process must
     take over), False when it is already there."""
     from episteme.core.components import installed
+    from episteme.core.project_config import PLUGIN_ONLY
     from episteme.install import manager, tags
 
-    if component == "agentic" or installed(component):
+    if component in PLUGIN_ONLY or installed(component):
         return False
     url, protected = _url(component, source)
     env = manager.environment()
@@ -85,7 +86,7 @@ def _names(component: str | None, declared: list[str], root: Path) -> list[str]:
     if component:
         return [check_component(component)]
     if not declared:
-        fail("name a component (memory, docs, messages, agentic): the project lists none.")
+        fail(f"name a component ({ALL_COMPONENTS}): the project lists none.")
     listed = ", ".join(declared)
     if not _asked(f"Install and activate {listed}?"):
         fail(f"not applied: {root}/.episteme/config.toml lists {listed}; confirm in a terminal.")
@@ -99,7 +100,7 @@ def _asked(question: str) -> bool:
 def add(
     component: Annotated[
         str | None,
-        typer.Argument(help="memory, docs, messages or agentic (default: the project's)."),
+        typer.Argument(help=f"{ALL_COMPONENTS} (default: the project's)."),
     ] = None,
     scope: ScopeOption = None,
     client: ClientOption = None,

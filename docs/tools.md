@@ -11,7 +11,7 @@ Cada componente es un servidor MCP (`episteme serve <componente>`, clave `episte
 | `memory` | `search`, `read`, `remember`, `revise`, `review`, `context`, `session`, `plan` |
 | `docs` | `search`, `read` (solo las zonas `docs`) y `docs` |
 | `messages` | `messages` y `hook` (solo para los hooks; el agente no lo llama) |
-| `agentic` | ninguno: solo trae skills y agentes |
+| `agentic`, `python`, `rust`, `git` | ninguno: solo traen skills y agentes |
 
 Todos devuelven texto: JSON en modo agente y, con `hook_event`, exactamente lo que espera el hook. Los errores tienen la forma `<código>: <qué falló>. <qué hacer>`, con los códigos `not_found`, `ambiguous`, `read_only_zone`, `outside_vault`, `invalid_schema` e `invalid_argument`. Los tools quitados (`surface`, `constraints`, `links`, `docs_status` y `docs_write`) ya no existen y no tienen aviso propio; solo `recall` sigue respondiendo con un aviso que nombra la CLI (ver «Tools quitados» en [Hooks](hooks.md#tools-quitados)). `recall` y el borrado de suites no son tools: son la CLI `episteme memory recall list|add|remove` y `episteme docs remove <suite>` (los dos piden aprobación).
 

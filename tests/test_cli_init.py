@@ -12,7 +12,13 @@ from cli_env import Env, make_env
 
 from episteme.cli import _common
 from episteme.core import components
-from episteme.core.project_config import Trust, record_trust, trust_state, trusted_components
+from episteme.core.project_config import (
+    PLUGIN_ONLY,
+    Trust,
+    record_trust,
+    trust_state,
+    trusted_components,
+)
 from episteme.core.vault import load_config
 from episteme.startup import DEFAULT_TOML
 
@@ -201,14 +207,15 @@ def test_init_reports_declared_components_that_are_not_installed(
     assert "memory: not installed; run `episteme add memory`" in out
 
 
-def test_init_does_not_flag_agentic_which_has_no_package(
-    env: Env, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("group", PLUGIN_ONLY)
+def test_init_does_not_flag_a_skill_group_which_has_no_package(
+    env: Env, monkeypatch: pytest.MonkeyPatch, group: str
 ) -> None:
-    _foreign_clone(env).write_text('components = ["agentic"]\n', encoding="utf-8")
+    _foreign_clone(env).write_text(f'components = ["{group}"]\n', encoding="utf-8")
     monkeypatch.setattr(components, "installed", lambda name: False)
     code, out = env.run("init", "--yes")
     assert code == 0
-    assert "Components: agentic" in out
+    assert f"Components: {group}" in out
     assert "not installed" not in out
 
 

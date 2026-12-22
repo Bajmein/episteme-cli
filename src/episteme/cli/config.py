@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 
 from episteme.cli._common import VaultOption, YesOption, confirm_trust, existing_vault, fail
+from episteme.core.project_config import PLUGIN_ONLY
 
 if TYPE_CHECKING:
     from episteme.core.project_config import Change
@@ -23,10 +24,10 @@ if TYPE_CHECKING:
 config_app = typer.Typer(help="Read and change episteme's settings.", no_args_is_help=True)
 
 # Tables a global key can live in. Zones, paths, private, isolated and the backup target are
-# global-only; memory, docs and agentic are validated by their own component.
+# global-only; memory, docs and the plugin-only ones are validated by their own component.
 GLOBAL_TABLES = (
     "zones", "session", "maintenance", "backup", "plans", "recall", "messages",
-    "memory", "docs", "agentic",
+    "memory", "docs", *PLUGIN_ONLY,
 )  # fmt: skip
 
 LocalOption = Annotated[

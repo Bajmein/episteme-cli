@@ -72,8 +72,9 @@ def _scope(applied: Applied, target: Target) -> str:
 
 def _write_clients(applied: Applied, target: Target, project: str, clients: list[str]) -> None:
     from episteme.clients import agy, claude, copilot
+    from episteme.core.project_config import PLUGIN_ONLY
 
-    packaged = target.component != "agentic"
+    packaged = target.component not in PLUGIN_ONLY
     if "claude" in clients:
         claude.activate(applied, target.component, project, _scope(applied, target))
     if packaged and "agy" in clients:
@@ -128,10 +129,11 @@ def _project_root(vault: Path, root: Path | None) -> Path:
 
 
 def _installed(name: str) -> bool:
-    """Whether ``name`` can be switched on here (``agentic`` has no package); says why not."""
+    """Whether ``name`` can be switched on here (a plugin-only one has no package); says why not."""
     from episteme.core.components import installed
+    from episteme.core.project_config import PLUGIN_ONLY
 
-    ready = name == "agentic" or installed(name)
+    ready = name in PLUGIN_ONLY or installed(name)
     if not ready:
         typer.echo(f"{name}: not installed here; run `episteme add {name}`", err=True)
     return ready

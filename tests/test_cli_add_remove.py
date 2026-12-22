@@ -208,13 +208,25 @@ def test_a_missing_template_still_activates(env: Env, fake: FakeClaude) -> None:
     assert settings["enabledMcpjsonServers"] == ["episteme-messages"]
 
 
-def test_agentic_is_only_the_plugin(env: Env, fake: FakeClaude) -> None:
-    assert env.run("add", "agentic")[0] == 0
+@pytest.mark.parametrize("group", project_config.PLUGIN_ONLY)
+def test_a_skill_group_is_only_the_plugin(env: Env, fake: FakeClaude, group: str) -> None:
+    assert env.run("add", group)[0] == 0
     assert not (env.project / ".mcp.json").exists()
     assert not (env.project / ".agents").exists() and not (env.project / ".github").exists()
     assert read(env, ".claude/settings.local.json")["enabledPlugins"] == {
-        "episteme-agentic@episteme": True
+        f"episteme-{group}@episteme": True
     }
+
+
+def test_removing_a_skill_group_leaves_the_others(env: Env, fake: FakeClaude) -> None:
+    for group in project_config.PLUGIN_ONLY:
+        env.run("add", group)
+    assert env.run("remove", "python")[0] == 0
+    kept = read(env, ".claude/settings.local.json")["enabledPlugins"]
+    assert set(kept) == {
+        f"episteme-{g}@episteme" for g in project_config.PLUGIN_ONLY if g != "python"
+    }
+    assert ["plugin", "uninstall", "episteme-python@episteme", "--scope", "local"] in fake.calls
 
 
 def test_scope_project_installs_into_the_shared_settings(env: Env, fake: FakeClaude) -> None:
@@ -367,13 +379,14 @@ def test_add_then_remove_gives_back_the_same_bytes(env: Env, fake: FakeClaude, i
     assert after == {k: v for k, v in before.items() if k != ".episteme/config.toml"}
 
 
+@pytest.mark.parametrize("group", project_config.PLUGIN_ONLY)
 def test_add_then_remove_leaves_no_file_the_project_did_not_have(
-    env: Env, fake: FakeClaude
+    env: Env, fake: FakeClaude, group: str
 ) -> None:
     before = snapshot(env)
     env.run("add", "memory")
-    env.run("add", "agentic")
-    env.run("remove", "agentic")
+    env.run("add", group)
+    env.run("remove", group)
     env.run("remove", "memory")
     assert set(snapshot(env)) == set(before)
     assert not (env.project / ".claude").exists() and not (env.project / ".agents").exists()
@@ -518,8 +531,15 @@ def test_a_module_already_installed_is_not_reinstalled(
     assert (env.project / ".mcp.json").exists()
 
 
-def test_agentic_never_installs_a_package(env: Env, machine: Machine) -> None:
-    assert env.run("add", "agentic")[0] == 0
+@pytest.mark.parametrize("group", project_config.PLUGIN_ONLY)
+def test_a_skill_group_never_installs_a_package(
+    env: Env, machine: Machine, monkeypatch: pytest.MonkeyPatch, group: str
+) -> None:
+    def no_tags(*_args: object, **_kwargs: object) -> str:
+        raise AssertionError("a skill group must not look up tags")
+
+    monkeypatch.setattr(tags, "module_tag", no_tags)
+    assert env.run("add", group)[0] == 0
     assert machine.ran == [] and machine.relaunched == []
 
 
@@ -705,11 +725,12 @@ def test_uninstall_through_pipx_uninjects(
     assert machine.ran == [["pipx", "uninject", "episteme-cli", "episteme-mod-memory"]]
 
 
+@pytest.mark.parametrize("group", project_config.PLUGIN_ONLY)
 def test_uninstall_of_a_component_that_is_not_installed_or_has_no_package(
-    env: Env, machine: Machine
+    env: Env, machine: Machine, group: str
 ) -> None:
-    env.run("add", "agentic")
-    assert env.run("remove", "agentic", "--uninstall")[0] == 0
+    env.run("add", group)
+    assert env.run("remove", group, "--uninstall")[0] == 0
     assert env.run("remove", "docs", "--uninstall")[0] == 0
     assert machine.ran == []
 

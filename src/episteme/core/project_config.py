@@ -30,7 +30,8 @@ if TYPE_CHECKING:
 PROJECT_DIR = ".episteme"
 PROJECT_FILE = "config.toml"
 TRUST_FILE = "trust.json"
-COMPONENTS = ("memory", "docs", "messages", "agentic")
+PLUGIN_ONLY = ("agentic", "python", "rust", "git")  # no package: only a Claude Code plugin
+COMPONENTS = ("memory", "docs", "messages", *PLUGIN_ONLY)
 CLIENTS = ("claude", "agy", "copilot")
 MAX_BYTES = 65536
 _LIST_KEYS = {"clients": CLIENTS, "components": COMPONENTS}

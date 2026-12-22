@@ -11,6 +11,12 @@ from episteme.clients.jsonfile import Whole
 MCP_FILE = ".agents/mcp_config.json"
 HOOKS_FILE = ".agents/hooks.json"
 _EVENTS = (("SessionStart", 30), ("PreInvocation", 30), ("Stop", 900))
+# agy hides a server's tools behind a search unless they are eager: the ones the agent has to see
+# from its first message, by component.
+_EAGER = {
+    "memory": ("context", "search", "read", "remember", "revise"),
+    "messages": ("messages",),
+}
 
 
 def hooks_fragment() -> dict[str, Any]:
@@ -22,7 +28,11 @@ def hooks_fragment() -> dict[str, Any]:
 
 
 def mcp_fragment(component: str, project: str) -> dict[str, Any]:
-    entry = {"command": "episteme", "args": ["serve", component, "--project", project]}
+    entry: dict[str, Any] = {
+        "command": "episteme", "args": ["serve", component, "--project", project]
+    }
+    if eager := _EAGER.get(component):
+        entry["tools"] = {tool: {"eager": True} for tool in eager}
     return {"mcpServers": {f"episteme-{component}": Whole(entry)}}
 
 

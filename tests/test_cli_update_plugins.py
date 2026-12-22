@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from cli_env import Env
-from test_cli_update import Box, build
+from test_cli_update import Box, build, withs
 
 from episteme.clients import claude
 from episteme.clients.applied import Applied
@@ -140,7 +140,8 @@ def test_a_skill_group_plugin_goes_up_and_is_not_a_python_module(world, group: s
     assert code == 0, out
     assert fake.updates() == [f"claude plugin update episteme-{group}@episteme --scope user"]
     assert f"episteme-{group}@episteme: 0.43.0 -> 0.43.2 (--scope user)" in out
-    assert f"episteme-mod-{group}" not in " ".join(" ".join(call) for call in box.ran)
+    (command,) = box.ran  # the reinstall ran and carried only memory, never a module for the group
+    assert withs(command) == [f"git+{box.memory}@v0.42.2"]
 
 
 def test_a_failed_plugin_does_not_stop_the_others_or_the_resync(world) -> None:

@@ -1,6 +1,6 @@
 ---
 name: python-services
-description: "Servicios Python en producción: FastAPI o Litestar sobre granian, lifespan, cliente httpx con timeout y reintentos, SQLAlchemy async, healthz/readyz, logs JSON con structlog y contextvars, trazas OpenTelemetry. No cubre asyncio puro (python-concurrency) ni tests (python-testing)."
+description: "Servicios Python en producción: FastAPI (ejemplos; alternativa Litestar) sobre granian, lifespan, cliente httpx con timeout y reintentos, SQLAlchemy async, healthz/readyz, logs JSON con structlog y contextvars, trazas OpenTelemetry. No cubre asyncio puro (python-concurrency) ni tests (python-testing)."
 paths:
   - "**/*.py"
   - "**/pyproject.toml"
@@ -16,13 +16,13 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 ## Reglas
 
 - **R-36 · Consumes HTTP o BD desde un servicio ASGI.** Crea y cierra `httpx.AsyncClient` y el motor/pool de SQLAlchemy (`create_async_engine`) o `psycopg` en el `lifespan`, guárdalos en `app.state` y ciérralos en el `finally` tras el `yield`. Nunca por petición ni al importar el módulo. Motivo: reutiliza conexiones TCP/TLS y pools; evita agotar puertos y descriptores y el *handshake* en el p99. Versiones: httpx ≥0.29, SQLAlchemy ≥2.1.
-- **R-37 · Configuras reintentos HTTP o el servidor ASGI de producción.** Reintenta solo operaciones idempotentes (`GET`, `HEAD`, `PUT`, `DELETE`, o `POST` con `Idempotency-Key` constante entre intentos), con backoff exponencial + jitter y solo ante errores transitorios. Sirve con `granian` (≥2.8) con workers, concurrencia (`--backpressure`) y límite de cuerpo explícitos; sin `--reload`. Motivo: evita tormentas de reintentos, efectos duplicados y memoria sin tope por payloads enormes.
+- **R-37 · Configuras reintentos HTTP o el servidor ASGI de producción.** Reintenta solo operaciones idempotentes (`GET`, `HEAD`, `PUT`, `DELETE`, o `POST` con `Idempotency-Key` constante entre intentos), con backoff exponencial + jitter y solo ante errores transitorios. Sirve con `granian` (≥2.8) con workers (`--workers`) y concurrencia (`--backpressure`) explícitos y sin `--reload`; el límite de cuerpo va en el proxy o en un middleware ASGI, porque granian no lo ofrece. Motivo: evita tormentas de reintentos, efectos duplicados y memoria sin tope por payloads enormes.
 - **R-38 · Instrumentas logs y trazas.** Emite JSON de una línea por evento a `stderr`/`stdout` (`structlog` ≥26.1 o `logging` con un formateador JSON), con `request_id`, `trace_id` y `span_id` vía `contextvars` y OpenTelemetry. Excluye secretos y PII. Motivo: correlación determinista entre cientos de tareas concurrentes sin exponer datos sensibles.
 
 Patrón de R-36 (el servicio completo está en `references/ejemplos.md`):
 
 ```python
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import httpx
@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     client = httpx.AsyncClient(
         base_url="https://payments.internal",
         timeout=httpx.Timeout(connect=3.0, read=10.0, write=5.0, pool=2.0),
@@ -75,7 +75,7 @@ app = FastAPI(lifespan=lifespan)
 - Migraciones (Alembic) como paso explícito de despliegue (job o init container), nunca al arrancar varias réplicas.
 - `/healthz` (liveness) no toca dependencias y responde al instante; `/readyz` verifica el pool de BD con timeout de 1-2 s. Mezclarlos reinicia pods sanos cuando cae la BD.
 - Errores al cliente en formato RFC 9457 (Problem Details), sin trazas internas ni mensajes de excepción.
-- Límites de tamaño de cuerpo y tiempo máximo por petición: no asumas que el servidor los pone; impónlos en el proxy o con un middleware ASGI que cuente bytes (sin verificar si `granian` ofrece un tope propio).
+- Límites de tamaño de cuerpo y tiempo máximo por petición: granian 2.8.10 no tiene opción para ellos (comprobado con `--help`); impónlos en el proxy o con un middleware ASGI que cuente bytes.
 - `ContextVar`: restaura siempre con `var.reset(token)` en `finally`. `asyncio.to_thread()` copia el contexto; `ThreadPoolExecutor.submit` directo no: usa `contextvars.copy_context().run(...)`.
 - `structlog`: `clear_contextvars()` al inicio de cada petición y `bind_contextvars(request_id=...)` en el middleware de entrada, o los campos de la petición anterior se filtran. Registra con claves, no con f-strings.
 - Propaga el `request_id` en las llamadas salientes (cabecera `X-Request-ID`) y las cabeceras W3C `traceparent` entre servicios.

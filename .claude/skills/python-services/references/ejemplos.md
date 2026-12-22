@@ -1,5 +1,7 @@
 # Ejemplos verificados
 
+Todos los ejemplos usan FastAPI; con Litestar cambian el framework y la DI, no los principios.
+
 Ejecutados en Python 3.15 con `uv run --no-project --python 3.15 --with <paquetes>` en diciembre de 2026 (FastAPI 0.168, httpx 0.29, SQLAlchemy 2.1, structlog 26.1, tenacity 9.2). Confirma las versiones actuales. Los ❌ muestran el defecto por el motivo indicado; `bad_client` y `bad_tx` solo se compilaron.
 
 ## Logging por tarea con ContextVar, sin dependencias (≥3.14)
@@ -70,7 +72,7 @@ asyncio.run(main())
 Requiere `fastapi httpx structlog pydantic-settings sqlalchemy[asyncio] aiosqlite tenacity`. Probado con `TestClient` y un `httpx.MockTransport`: reintenta tras un `ConnectError`, reutiliza la misma `Idempotency-Key`, reenvía `X-Request-ID` y rechaza campos extra y tipos no estrictos con 422.
 
 ```python
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import uuid7
@@ -111,7 +113,7 @@ class ChargeRequest(BaseModel):
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings = ServiceSettings()
     client = httpx.AsyncClient(
         base_url=settings.upstream_base_url,
@@ -203,11 +205,12 @@ Salida: `"password": "***"` y `request_id` presente.
 import sys
 
 import structlog
+from structlog.typing import EventDict
 
 SENSITIVE = {"authorization", "password", "token", "api_key"}
 
 
-def redact(logger: object, method: str, event_dict: dict) -> dict:
+def redact(logger: object, method: str, event_dict: EventDict) -> EventDict:
     for key in event_dict.keys() & SENSITIVE:
         event_dict[key] = "***"
     return event_dict

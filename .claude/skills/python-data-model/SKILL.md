@@ -50,7 +50,7 @@ Elige por la columna «Situación»; los motivos completos están en `references
 - `suppress(FileNotFoundError)` en vez de `try/except: pass` al borrar temporales.
 - Mover N archivos con `Path.move()` no es transaccional: cada `rename` es atómico, el conjunto no. Para atomicidad real: directorio versionado más symlink, o base de datos.
 - `__del__` y el GC no garantizan momento ni orden (ni siquiera con el GC incremental de `≥3.14`): los recursos externos van en context managers.
-- Un iterador devuelve `self` en `__iter__` y se agota; un iterable da uno nuevo cada vez. `if not any(xs): ...` seguido de `for x in xs` pierde el primer elemento y deja vacía la segunda pasada.
+- Un iterador devuelve `self` en `__iter__` y se agota; un iterable da uno nuevo cada vez. `if not any(xs): ...` seguido de `for x in xs` consume los elementos hasta el primero verdadero (incluido), y `for` no los ve.
 - `itertools.groupby` solo agrupa adyacentes: ordena antes por la misma clave.
 - `Decimal(amount)` con un `float` copia el error binario; con `str` no. `quantize` fija los decimales, no cambia la precisión del contexto.
 - `datetime` naive y aware no se pueden restar ni comparar (`TypeError`); `datetime.now()` sin zona es naive y falla en cambios de horario.

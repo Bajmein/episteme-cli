@@ -1,6 +1,6 @@
 # Ejemplos verificados
 
-Ejecutados con `uv run --no-project --python 3.15` (los de `≥3.14` también en 3.14). Cada bloque es autónomo y termina con `assert`.
+Ejecutados con `uv run --no-project --python 3.15` (los de `≥3.14` también en 3.14). Cada bloque es autónomo y falla con `assert` o `SystemExit` si el resultado no es el esperado.
 
 ## Baseline 3.14: entidad inmutable, memoryview, ExitStack y pipeline perezoso
 
@@ -23,7 +23,7 @@ class Entry:
     recorded_at: datetime
 
     @classmethod
-    def create(cls, *, actor: str, amount: str | Decimal) -> "Entry":
+    def create(cls, *, actor: str, amount: str | Decimal) -> Entry:
         return cls(
             entry_id=uuid.uuid7(),
             actor=actor,
@@ -31,7 +31,7 @@ class Entry:
             recorded_at=datetime.now(UTC),
         )
 
-    def with_actor(self, actor: str) -> "Entry":
+    def with_actor(self, actor: str) -> Entry:
         return copy.replace(self, actor=actor)
 
 
@@ -124,7 +124,7 @@ class Config:
     env: str
     flags: frozendict[str, bool] = frozendict()
 
-    def with_flag(self, name: str, on: bool) -> "Config":
+    def with_flag(self, name: str, on: bool) -> Config:
         return Config(env=self.env, flags=self.flags | {name: on})
 
 

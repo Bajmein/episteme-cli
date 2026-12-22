@@ -188,13 +188,28 @@ def test_pipx_upgrades_then_injects_each_module(box: tuple[Env, Box], monkeypatc
         '{"main_package": {"package": "episteme-cli"}}', encoding="utf-8"
     )
     monkeypatch.setattr(
-        tags, "published", lambda url, protected=True: ["v0.42.3", "v0.42.0", "v0.41.0"]
+        tags, "published", lambda url, protected=True: (url, ["v0.42.3", "v0.42.0", "v0.41.0"])
     )
     code, out = env.run("update")
     assert code == 0, out
     assert machine.ran[0] == ["pipx", "upgrade", "episteme-cli"]
     assert machine.ran[1][:4] == ["pipx", "inject", "--force", "episteme-cli"]
     assert machine.ran[1][4].endswith("episteme-memory@v0.42.3")
+
+
+def test_a_private_module_is_updated_from_its_ssh_url(box: tuple[Env, Box], monkeypatch) -> None:
+    env, machine = box
+    machine.cli, machine.memory = tags.repo_url("cli"), tags.repo_url("memory")
+    machine.receipt("v0.42.0", "v0.42.0")
+
+    def ls_tags(repo: str, *_args: object) -> list[str] | None:
+        return None if repo == machine.memory else ["v0.42.1", "v0.42.0"]
+
+    monkeypatch.setattr(tags, "ls_tags", ls_tags)
+    code, out = env.run("update")
+    assert code == 0 and "warning" not in out
+    assert machine.ran[0][3] == f"git+{machine.cli}@v0.42.1"
+    assert withs(machine.ran[0]) == [f"git+{tags.repo_url('memory', ssh=True)}@v0.42.1"]
 
 
 def test_a_failing_resync_is_reported_and_the_others_still_run(

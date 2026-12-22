@@ -548,9 +548,9 @@ def test_the_default_source_is_github_and_ssh_when_the_cli_came_by_ssh(
 ) -> None:
     seen: list[tuple[str, bool]] = []
 
-    def module_tag(url: str, minor: tuple[int, int], protected: bool = True) -> str:
+    def module_tag(url: str, minor: tuple[int, int], protected: bool = True) -> tuple[str, str]:
         seen.append((url, protected))
-        return "v0.42.9"
+        return url, "v0.42.9"
 
     monkeypatch.setattr(tags, "module_tag", module_tag)
     env.run("add", "docs")
@@ -562,6 +562,18 @@ def test_the_default_source_is_github_and_ssh_when_the_cli_came_by_ssh(
         ("ssh://git@github.com/Bajmein/episteme-docs", True),
     ]
     assert "git+https://github.com/Bajmein/episteme-docs@v0.42.9" in machine.ran[0]
+
+
+def test_the_module_is_installed_from_the_url_that_answered(
+    env: Env, machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ssh = tags.repo_url("docs", ssh=True)
+    monkeypatch.setattr(
+        tags, "ls_tags", lambda repo, *_args: ["v0.42.9"] if repo == ssh else None
+    )
+    code, out = env.run("add", "docs")
+    assert code == 0, out
+    assert f"git+{ssh}@v0.42.9" in machine.ran[0]
 
 
 def test_source_must_be_a_git_url(env: Env, machine: Machine) -> None:

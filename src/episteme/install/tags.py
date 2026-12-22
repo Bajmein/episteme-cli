@@ -42,12 +42,28 @@ def highest(tags: list[str], minor: tuple[int, int]) -> str | None:
     return max(found)[1] if found else None
 
 
-def published(url: str, protected: bool = True) -> list[str]:
-    """The ``v*`` tags of ``url``; ``TagError`` when git fails."""
-    tags = ls_tags(url, protected, TIMEOUT)
-    if tags is None:
-        raise TagError(f"could not list the tags of {url}: is it reachable and are you signed in?")
-    return tags
+def ssh_twin(url: str) -> str | None:
+    """The ssh URL of one of our GitHub repos given by https; None for any other URL."""
+    prefix = f"https://github.com/{OWNER}/"
+    if not url.startswith(prefix):
+        return None
+    return f"ssh://git@github.com/{OWNER}/{url.removeprefix(prefix)}"
+
+
+def published(url: str, protected: bool = True) -> tuple[str, list[str]]:
+    """The URL that answered and its ``v*`` tags; ``TagError`` when git fails.
+
+    A private repo of ours never answers over https, because ``git_env`` leaves out the person's
+    credential helper: then its ssh URL is asked, and that is the one to install from.
+    """
+    for place in (url, ssh_twin(url)):
+        tags = ls_tags(place, protected, TIMEOUT) if place else None
+        if place and tags is not None:
+            return place, tags
+    raise TagError(
+        f"could not list the tags of {url}: is it reachable and, if it is private, do you have "
+        "an SSH key with access?"
+    )
 
 
 def minors(tags: list[str]) -> set[tuple[int, int]]:
@@ -76,9 +92,11 @@ def git_source(argument: str) -> tuple[str, str | None] | None:
     return url, ref
 
 
-def module_tag(url: str, minor: tuple[int, int], protected: bool = True) -> str:
-    """The tag to install from ``url``; ``TagError`` when git fails or none matches."""
-    tag = highest(published(url, protected), minor)
+def module_tag(url: str, minor: tuple[int, int], protected: bool = True) -> tuple[str, str]:
+    """``(url, tag)`` to install from (see ``published``); ``TagError`` when git fails or no tag
+    matches."""
+    url, listed = published(url, protected)
+    tag = highest(listed, minor)
     if tag is None:
         raise TagError(f"{url} has no v{minor[0]}.{minor[1]}.* tag (the CLI is that minor).")
-    return tag
+    return url, tag

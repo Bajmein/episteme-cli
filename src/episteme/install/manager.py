@@ -63,6 +63,8 @@ def uv_install(receipt: Receipt, withs: dict[str, str]) -> list[str]:
         command += ["--python", receipt.python]
     if receipt.prerelease:
         command += ["--prerelease", receipt.prerelease]
+    if receipt.link_mode:
+        command += ["--link-mode", receipt.link_mode]
     for spec in withs.values():
         command += ["--with", spec]
     return command

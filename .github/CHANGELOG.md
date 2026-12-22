@@ -8,6 +8,11 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 - Desde `episteme-agentic` 0.46.0, las skills de `agentic`, `python`, `rust` y `git` se llaman `/episteme-agentic:<grupo>-<skill>` (por ejemplo, `/episteme-python:typing` pasa a `/episteme-agentic:python-typing`). `episteme add`, `remove` y `update` no cambian; los plugins suben con `episteme update`.
 
+### Corregido
+
+- `episteme add` y `episteme update` ya no fallan con los repos privados de los módulos cuando la CLI se instaló por HTTPS: si `https://github.com/Bajmein/…` no responde, prueban la URL SSH e instalan desde ella. Hace falta una clave SSH con acceso; la documentación decía, por error, que bastaba un helper de credenciales.
+- Una CLI instalada con `UV_LINK_MODE` o `--link-mode` se puede actualizar: `add`, `remove` y `update` reconocen esa opción en el receipt de uv y la repiten.
+
 ## [0.43.4] - 2026-12-22
 
 ### Añadido

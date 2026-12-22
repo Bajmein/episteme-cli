@@ -61,12 +61,12 @@
 <body>
   <div class="frame">
     <p class="eyebrow">Arquitectura · episteme</p>
-    <h1>Un servidor MCP entre Claude Code y el vault</h1>
+    <h1>Servidores MCP entre los agentes y el vault</h1>
 
     <div class="diagram-container">
       <svg viewBox="0 0 1000 520" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="arquitectura-title arquitectura-desc">
         <title id="arquitectura-title">Arquitectura de episteme</title>
-        <desc id="arquitectura-desc">El agente y los hooks de Claude Code, y opcionalmente agy y Copilot CLI, llaman por MCP a los servidores de episteme (memory, docs y messages, uno por componente), que leen y escriben las notas Markdown del vault (memorias, documentación, sesiones y planes) y mantienen un índice SQLite por módulo; Obsidian puede abrir el mismo vault.</desc>
+        <desc id="arquitectura-desc">El agente y los hooks de Claude Code, y opcionalmente agy y Copilot CLI, llaman por MCP a los servidores de episteme (memory, docs y messages, uno por componente), que leen y escriben las notas Markdown del vault (memorias, documentación, sesiones y planes) y mantienen una base SQLite por módulo (índice de búsqueda; mensajes en messages); Obsidian puede abrir el mismo vault.</desc>
         <defs>
           <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
           <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f08a59"/></marker>
@@ -135,8 +135,8 @@
         <!-- Node: Índice SQLite -->
         <rect x="784" y="64" width="160" height="64" rx="6" fill="#2d3142"/>
         <rect x="784" y="64" width="160" height="64" rx="6" fill="rgba(245,245,245,0.05)" stroke="#bfc0c0" stroke-width="1"/>
-        <text x="864" y="94" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Un índice por módulo</text>
-        <text x="864" y="110" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">.index/ · SQLite FTS5</text>
+        <text x="864" y="94" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Bases por módulo</text>
+        <text x="864" y="110" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">.index/ · SQLite</text>
 
         <!-- Node: Notas Markdown -->
         <rect x="784" y="184" width="160" height="72" rx="6" fill="#2d3142"/>

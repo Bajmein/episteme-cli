@@ -44,7 +44,7 @@ En Windows `episteme` **no reinstala nada por su cuenta**: `add` y `update` solo
 
 1. `episteme status` muestra el vault, los clientes que encontró y los componentes del proyecto; `claude mcp list` (o `/mcp` dentro de Claude Code) muestra `episteme-memory` conectado. Una sesión abierta antes de `add` no ve los tools hasta reiniciar Claude Code.
 2. Abre Claude Code en el proyecto: la primera bienvenida (`episteme · memoria de <proyecto>`) confirma que los hooks llegan.
-3. Recomendado: añade al `CLAUDE.md` del proyecto «Vault `episteme`: solo los tools MCP de episteme; ni Bash, ni Read/Edit/Write sobre el vault. Si los tools `mcp__episteme-memory__*` salen como diferidos, cárgalos con ToolSearch antes de usarlos; si no aparecen ni diferidos, dilo antes de seguir.» Los permisos que `add` pone (`deny` de `Read` y `Edit` sobre el vault y de `Bash(obsidian *)`; `ask` de `Bash(episteme config *)` y `Bash(episteme index *)`) refuerzan lo mismo, pero no aíslan: no cubren Bash.
+3. Recomendado: añade al `CLAUDE.md` del proyecto «Vault `episteme`: solo los tools MCP de episteme; ni Bash, ni Read/Edit/Write sobre el vault. Si los tools `mcp__episteme-memory__*` salen como diferidos, cárgalos con ToolSearch antes de usarlos; si no aparecen ni diferidos, dilo antes de seguir.» Además, la plantilla de `memory` pone `"autoMemoryEnabled": false` en `.claude/settings.local.json`: desactiva la memoria automática de Claude Code en ese proyecto. Los permisos que `add` pone (`deny` de `Read` y `Edit` sobre el vault y de `Bash(obsidian *)`; `ask` de `Bash(episteme config *)` y `Bash(episteme index *)`) refuerzan lo mismo, pero no aíslan: no cubren Bash.
 
 ## Los componentes
 
@@ -57,7 +57,16 @@ En Windows `episteme` **no reinstala nada por su cuenta**: `add` y `update` solo
 
 Los servidores se llaman `episteme-<componente>` y sus tools, en Claude Code, `mcp__episteme-<componente>__<tool>`. agy y Copilot CLI reciben el MCP y los hooks (`episteme hook`), no los plugins ni las skills. El detalle de `scaffold` (crear y auditar `README.md`, `CLAUDE.md`, `.github/` y los módulos locales) y de las demás skills está en el repo de `episteme-agentic`.
 
-Cada plugin trae sus hooks `command` y la plantilla de `settings.json` que `add` fusiona en el proyecto (los hooks `mcp_tool` y los permisos de `memory`, `docs` y `messages`; ver [Hooks](hooks.md)). El plugin sigue a la versión del módulo. `episteme update` todavía no sube los plugins de Claude Code ya instalados: hazlo a mano con `claude plugin marketplace update` y `claude plugin update episteme-<componente>@episteme`, y reinicia Claude Code (o `/reload-plugins`). Para desarrollar las skills desde un clone, `claude --plugin-dir <clone>/plugin` carga los archivos en su sitio para una sesión.
+Cada plugin trae sus hooks `command` y la plantilla de `settings.json` que `add` fusiona en el proyecto (los hooks `mcp_tool` y los permisos de `memory`, `docs` y `messages`; ver [Hooks](hooks.md)). El plugin sigue a la versión del módulo. `episteme update` todavía no sube los plugins de Claude Code ya instalados: hazlo a mano con `claude plugin marketplace update` y `claude plugin update episteme-<componente>@episteme`, y reinicia Claude Code (o `/reload-plugins`). Para desarrollar las skills desde un clone, `claude --plugin-dir <clone>/plugin` (en `episteme-agentic`, `--plugin-dir <clone>`: su plugin está en la raíz del repo) carga los archivos en su sitio para una sesión.
+
+## Avisos de agy y Copilot CLI
+
+- **agy: config global que tapa o duplica.** Si `~/.gemini/config/mcp_config.json` define un servidor `episteme`, agy usa ese y no el del proyecto; y un hook `episteme` en `~/.gemini/config/hooks.json` duplicaría la bienvenida. Quita los dos si existen (suelen venir de la 0.42).
+- **agy: respuestas largas.** Las respuestas de más de ~10 KB llegan truncadas, así que conviene pedir lecturas acotadas (`read` con `heading` o `lines`).
+- **Copilot CLI: un solo archivo MCP.** Copilot lee el `.mcp.json` **o** el `.github/mcp.json` de la raíz, nunca los dos: si la raíz tiene un `.mcp.json` (por ejemplo, para otro MCP), Copilot ignora `.github/mcp.json`, donde `add` escribe su entrada.
+- **Copilot CLI: aviso esperado.** Copilot también lee `.claude/settings.local.json` y `.claude/settings.json` como «repository settings». Si tienen hooks de Claude Code de tipo `mcp_tool`, Copilot descarta ese archivo entero con `Invalid hook type`, porque no tiene `mcp_tool`. Los hooks de Claude Code siguen igual y Copilot usa los suyos de `.github/hooks/`.
+
+Son comportamientos de esos clientes tal como los anotó la 0.42; no se vuelven a comprobar aquí.
 
 ## Añadir y quitar componentes
 
@@ -142,6 +151,8 @@ En cada proyecto, primero quita los registros de la 0.42, porque `episteme add` 
 - La clave `episteme` de `.mcp.json`, `.agents/mcp_config.json` y `.github/mcp.json`.
 - En `.claude/settings.json` y `.claude/settings.local.json`: los permisos que empiezan por `mcp__episteme__`, el valor `episteme` de `enabledMcpjsonServers` y los hooks con `"server": "episteme"`.
 - Las copias `episteme-hook.py` y `episteme-messages.py` de `.agents/hooks/` y `.github/hooks/`.
+
+Si usabas agy, quita también un servidor `episteme` de `~/.gemini/config/mcp_config.json` y un hook `episteme` de `~/.gemini/config/hooks.json`: tapan o duplican lo que escribe `add`.
 
 Después:
 

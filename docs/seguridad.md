@@ -76,7 +76,7 @@ El filtro de `%%` y el de código en línea de las notas, la búsqueda de identi
 ## Permisos de Claude Code que instala `episteme add`
 
 - `mcp__episteme-memory__session` y `mcp__episteme-memory__plan` van en el `allow` (la plantilla `plugin/skills/memory/settings.json` de `episteme-memory`, que `episteme add memory` y `episteme update` fusionan en `.claude/settings.local.json`): los llaman los hooks de compactación y de plan mode, y sin el allow cada uno pediría confirmación. Es a propósito. Solo escriben en `sesiones/` y `planes/`.
-- `remember`, `revise` y `docs(action="write")` quedan en «ask».
+- `remember` y `revise` no están en el `allow`, así que piden permiso. `docs(action="write")` no pide: la plantilla de docs deja `mcp__episteme-docs__*` en el `allow`.
 - `plugin/hooks/digest-allow.py` (`episteme-memory`) es un `allow` condicional y acotado: solo dentro del agente `episteme-memory:extractor` y solo para el comando exacto del script `transcript_digest.py` de esa versión del plugin, con un transcript de la raíz permitida. Cualquier otra cosa no recibe salida y decide Claude Code como siempre. Un `allow` de un hook no salta un `deny` ni un `ask`, y el hook nunca deniega ni bloquea.
 - Los `deny` de `Read` y `Edit` sobre el vault reducen errores del agente; no son un aislamiento y no cubren Bash.
 

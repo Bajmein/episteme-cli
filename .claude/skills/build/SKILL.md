@@ -1,16 +1,16 @@
 ---
 name: build
-description: "Ejecuta un módulo o una fase de REDESIGN-PLAN.md: lo orquesta con /agentic-boost (un módulo) o /agentic-swarm (una tanda disjunta), verifica su criterio de terminado, pasa una revisión final con agy (Gemini Neon high), revisa y mezcla su PR o sus PR y lo marca como listo en el plan."
-argument-hint: "<id de módulo o de fase de REDESIGN-PLAN.md>"
+description: "Ejecuta un módulo o una fase de ROADMAP.md: lo orquesta con /agentic-boost (un módulo) o /agentic-swarm (una tanda disjunta), verifica su criterio de terminado, pasa una revisión final con agy (Gemini Neon high), revisa y mezcla su PR o sus PR y lo marca como listo en el plan."
+argument-hint: "<id de módulo o de fase de ROADMAP.md>"
 disable-model-invocation: true
 ---
 # /build
 
-Objetivo: `$ARGUMENTS`, un id de módulo o de fase de `REDESIGN-PLAN.md` (raíz del repo, excluido de git). El plan es la fuente de verdad: sus decisiones cerradas no se discuten aquí.
+Objetivo: `$ARGUMENTS`, un id de módulo o de fase de `ROADMAP.md` (raíz del repo, excluido de git). El plan es la fuente de verdad: sus decisiones cerradas no se discuten aquí.
 
 ## 1. Resolver el objetivo
 
-1. Lee `REDESIGN-PLAN.md` entero: el prompt del orquestador, las decisiones, las reglas y el apartado del id.
+1. Lee `ROADMAP.md` entero: el prompt del orquestador, las decisiones, las reglas y el apartado del id.
 2. Sin argumento, o si el id no existe: lista los módulos que no están listos y cuyas dependencias sí lo están, y pregunta cuál. No adivines.
 3. **Ola** (el plan llama así a las fases; acepta `0`…`5`, `Ola 2` o `fase 2`): son sus módulos que no están listos, en orden de dependencias. Los que el plan marca como paralelos y no comparten archivos ni repos van en la misma tanda.
 4. **Módulo ya listo:** dilo y detente, salvo que kenno pida rehacerlo.
@@ -98,7 +98,7 @@ Mezclar no exige el sí de kenno, pero lo de la lista del paso 3 sí: crear tags
 
 ## 7. Marcar como listo
 
-Solo con el criterio en verde, sin bloqueantes de agy y con el PR mezclado y el CI de `main` en verde. En `REDESIGN-PLAN.md` (sección 8), los módulos son `#### \`M<ola>.<n>\` · <título>` seguidos de viñetas. Agrega como primera viñeta del módulo, justo bajo su título:
+Solo con el criterio en verde, sin bloqueantes de agy y con el PR mezclado y el CI de `main` en verde. En `ROADMAP.md` (sección 8), los módulos son `#### \`M<ola>.<n>\` · <título>` seguidos de viñetas. Agrega como primera viñeta del módulo, justo bajo su título:
 
 ```
 - **Estado:** ✅ listo (AAAA-MM-DD · <rama>, PR #<n>, mezclado en <commit de main> · <comando del criterio>: <resultado> · revisión agy: sin bloqueantes)

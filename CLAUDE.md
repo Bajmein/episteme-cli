@@ -2,7 +2,7 @@
 
 CLI y núcleo común (`episteme.core`) de episteme en Python: base sin módulos que instala, arranca y despacha los componentes (memory, docs, messages) sobre un vault Markdown compatible con Obsidian. El contrato de cada comando está en su docstring; el detalle para personas, en `docs/`.
 
-Este repo es `episteme-cli` (antes `episteme`; la carpeta local se renombrará): la CLI `episteme` y el núcleo común (`episteme.core`), sin módulos, y lo único que va a PyPI. Los servidores MCP `memory`, `docs` y `messages` y el plugin viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`, y se registran por entry points (`episteme.servers`, `episteme.cli`, `episteme.hooks`). `episteme` sin subcomando es un alias temporal de `episteme serve memory` (hasta M5.2). El plan y su estado están en `REDESIGN-PLAN.md`.
+Este repo es `episteme-cli` (antes `episteme`; la carpeta local se renombrará): la CLI `episteme` y el núcleo común (`episteme.core`), sin módulos, y lo único que va a PyPI. Los servidores MCP `memory`, `docs` y `messages` y el plugin viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`, y se registran por entry points (`episteme.servers`, `episteme.cli`, `episteme.hooks`). `episteme` sin subcomando es un alias temporal de `episteme serve memory`, pendiente de retirar. El plan y su estado están en `ROADMAP.md` (local, fuera de git).
 
 ## Comandos
 

@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.4] - 2026-12-22
+
 ### Añadido
 
 - Los componentes `python`, `rust` y `git` se suman a `agentic`: cada uno es solo un plugin de Claude Code (`episteme-python@episteme`, `episteme-rust@episteme` y `episteme-git@episteme`), sin servidor MCP ni paquete Python. `episteme add`, `remove` y `update` los tratan igual que a `agentic`, sin opciones nuevas, y `components` y `<componente>.hooks` del config del proyecto los aceptan. Las skills `convenciones`, `pr-watch` y `publish` pasan a `/episteme-git:…`; `scaffold` y `serena` siguen en `/episteme-agentic:…`.
@@ -783,7 +785,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.3...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.4...HEAD
+[0.43.4]: https://github.com/Bajmein/episteme-cli/compare/v0.43.3...v0.43.4
 [0.43.3]: https://github.com/Bajmein/episteme-cli/compare/v0.43.2...v0.43.3
 [0.43.2]: https://github.com/Bajmein/episteme-cli/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/Bajmein/episteme-cli/compare/v0.43.0...v0.43.1

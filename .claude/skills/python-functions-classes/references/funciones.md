@@ -30,7 +30,7 @@ Detalle de las reglas de firma, closures y decoradores. Código ejecutable en [e
 - Decorador con estado como clase con `__slots__`:
   - `functools.update_wrapper(self, func)` por defecto falla con `AttributeError` (`__module__` es de solo lectura) cuando hay `__slots__`.
   - Declara solo los slots que copiarás (`"__name__"`, `"__wrapped__"`), pasa `assigned=("__name__",)` y `updated=()`.
-  - No pongas `__doc__` ni `__module__` en `__slots__`: la clase ya los define y `__slots__` lanza `ValueError` (`'__doc__' in __slots__ conflicts with class variable`).
+  - No pongas `__module__` en `__slots__` (siempre da `ValueError`: la clase ya lo define) ni `__doc__` si la clase tiene docstring (`'__doc__' in __slots__ conflicts with class variable`).
   - Implementa `__get__` devolviendo `types.MethodType(self, instance)` o el decorador no recibe `self` en métodos.
 - PEP 649 (`≥3.14`): el decorador corre al evaluar el `def`, antes de que existan las clases definidas más abajo. `func.__annotations__` o `inspect.signature(func)` con `Format.VALUE` (el defecto) lanzan `NameError` al importar. Usa `inspect.signature(func, annotation_format=Format.FORWARDREF)` o `annotationlib.get_annotations(func, format=Format.FORWARDREF)`. El resto de `annotationlib` es de `python-typing`.
 - `@warnings.deprecated("mensaje", category=DeprecationWarning, stacklevel=1)` (`≥3.13`, PEP 702) avisa en runtime y marca el uso en el editor y en `ty` (`deprecated`).

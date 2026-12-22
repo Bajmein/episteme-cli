@@ -229,3 +229,47 @@ class FakeTransport:
 checker = EndpointHealthChecker(base_url="http://x/", transport=FakeTransport())
 assert checker.fetch_remote_status("/health") == 200
 ```
+
+## Frontera con Pydantic v2
+
+Verificado con `uv run --with pydantic` (pydantic 2.x, diciembre de 2026; confirma la versión actual).
+
+```python
+# frontera_pydantic.py
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+
+
+class CardPayment(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+    kind: Literal["card"]
+    amount_eur: Decimal
+    last4: str = Field(pattern=r"^\d{4}$")
+
+
+class WirePayment(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+    kind: Literal["wire"]
+    amount_eur: Decimal
+    iban: str = Field(min_length=15, max_length=34)
+
+
+type PaymentEvent = Annotated[CardPayment | WirePayment, Field(discriminator="kind")]
+BATCH: TypeAdapter[list[PaymentEvent]] = TypeAdapter(list[PaymentEvent])
+
+raw = (
+    '[{"kind":"card","amount_eur":"49.90","last4":"4242"},'
+    '{"kind":"wire","amount_eur":"1200.00","iban":"ES9121000418450200051332"}]'
+)
+events = BATCH.validate_json(raw)
+assert isinstance(events[0], CardPayment) and events[0].amount_eur == Decimal("49.90")
+
+try:  # extra="forbid": un campo desconocido se rechaza
+    BATCH.validate_json('[{"kind":"card","amount_eur":"1","last4":"4242","x":1}]')
+except ValidationError:
+    pass
+else:
+    raise AssertionError("debía rechazar el campo extra")
+```

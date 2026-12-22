@@ -1,6 +1,6 @@
 # Clases, `dataclass`, descriptores y contratos
 
-Detalle de modelado de objetos. Código ejecutable en [ejemplos.md](ejemplos.md). La validación de cargas externas (Pydantic, `TypedDict`, `TypeAdapter`) y el tipado genérico no son de esta skill.
+Detalle de modelado de objetos. Código ejecutable en [ejemplos.md](ejemplos.md). La frontera con Pydantic está al final; `TypedDict` y el tipado genérico son de `python-typing`.
 
 ## Qué constructo usar
 
@@ -54,6 +54,13 @@ Detalle de modelado de objetos. Código ejecutable en [ejemplos.md](ejemplos.md)
 
 - Marca con `@typing.override` (`≥3.12`) todo método que sobrescribe: un renombrado en la base deja de pasar en silencio.
 - Un `Protocol` define puertos, callbacks y contratos de mixin; un `ABC`, jerarquías cerradas de librería con implementación parcial.
+
+## Frontera: parsear una vez (R-15)
+
+- Pydantic v2 en la frontera con datos no confiables (HTTP, webhooks, respuestas de LLM, configuración): `ConfigDict(strict=True, extra="forbid", frozen=True)` en contratos propios; `TypeAdapter(list[T]).validate_json(raw)` valida colecciones sin envolverlas; una unión con `Field(discriminator="kind")` despacha por etiqueta; `pydantic-settings` (`BaseSettings`) carga y valida el entorno al arrancar.
+- Dentro del dominio, `dataclass(frozen=True, slots=True, kw_only=True)`: ya no se revalida.
+- Si la entrada es el protocolo de otro programa (un hook de agente), no uses `extra="forbid"`: ignora campos desconocidos para no romperte con versiones nuevas del protocolo (`python-cli`).
+- Ejemplo ejecutable en [ejemplos-clases.md](ejemplos-clases.md).
 
 ## Auditoría
 

@@ -95,13 +95,12 @@ assert good("a") == ["a"] and good("b") == ["b"]
 # late_binding.py
 import operator
 from collections.abc import Callable
-from functools import Placeholder as _
 from functools import partial
 
 bad = [lambda x: x * i for i in range(5)]  # ❌ B023: una sola celda
 assert [f(10) for f in bad] == [40] * 5
 
-good = [partial(operator.mul, _, i) for i in range(5)]  # ✅ valor congelado
+good = [partial(operator.mul, i) for i in range(5)]  # ✅ valor congelado
 assert [f(10) for f in good] == [0, 10, 20, 30, 40]
 
 
@@ -188,7 +187,7 @@ from typing import Self, overload
 
 
 class CallCounter[**P, R]:
-    # No pongas __doc__ ni __module__ en __slots__: chocan con atributos de clase
+    # No pongas __module__ en __slots__ (ValueError), ni __doc__ si la clase tiene docstring
     __slots__ = ("__name__", "__wrapped__", "_func", "count")
 
     def __init__(self, func: Callable[P, R]) -> None:

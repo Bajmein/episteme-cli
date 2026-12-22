@@ -79,10 +79,10 @@ First you install the `episteme` CLI, once per machine. Then, in each project, y
 **You need** [uv](https://docs.astral.sh/uv/) (it gets Python if it is missing) and Git.
 
 > [!IMPORTANT]
-> The component repos are still private: to install them you need access and an SSH key registered on GitHub.
+> The component repos are still private: you need access. With this command, `episteme add` downloads them over HTTPS and uses git's credential helper (for example, `gh auth setup-git`). If you prefer an SSH key, install the CLI with `git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.2` and the components are downloaded over SSH too.
 
 ```bash
-uv tool install 'git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.2'
+uv tool install 'git+https://github.com/Bajmein/episteme-cli@v0.43.2'
 ```
 
 At the root of your project:

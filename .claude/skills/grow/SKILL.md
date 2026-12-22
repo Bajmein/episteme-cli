@@ -40,7 +40,7 @@ Destinos posibles: regla de un `CLAUDE.md` o de un `SKILL.md`, skill nueva, agen
 
 **Permisos**: un cambio de permisos (`allow`, `ask` o `deny`, del repo o del común) va como propuesta propia, con lo que pasa a permitir o deja de prohibir. Se aplica solo si kenno dice que sí; nunca va escondido dentro de otro cambio.
 
-**Antes de proponer, mira qué existe ya** en el repo de la sesión (`CLAUDE.md`, `skills/`, `agents/`, `docs/`, fases) y en `~/.config/claude-shared` (`CLAUDE.md`, `skills/`, `agents/`), para no duplicar ni contradecir. Respeta las reglas del repo: las que dicen cuándo se ejecuta cada fase, si no se admiten dependencias, dónde van las notas, qué no se importa en un `CLAUDE.md`. Cambios al común afectan a las **cinco cuentas, incluida work**: dilo.
+**Antes de proponer, mira qué existe ya** en el repo de la sesión (`CLAUDE.md`, `skills/`, `agents/`, `docs/`, fases) y en `~/.config/claude-shared` (`CLAUDE.md`, `skills/`, `agents/`), para no duplicar ni contradecir. Respeta las reglas del repo: las que dicen cuándo se ejecuta cada fase, si no se admiten dependencias, dónde van las notas, qué no se importa en un `CLAUDE.md`. Un cambio al común afecta a **todas las cuentas que lo comparten**: dilo.
 
 ## 4. Proponer solo lo que valga la pena
 

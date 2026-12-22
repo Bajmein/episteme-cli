@@ -132,8 +132,8 @@ For some tasks there are shortcuts:
 | `/episteme-memory:reminder <text>` | Leave a reminder for a date or, without one, for the next session |
 | `/episteme-docs:docs [suite]` | Update the third-party documentation |
 | `/episteme-messages:messages` | Write to another session and read what arrived |
-| `/episteme-agentic:scaffold` | Create or review `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `.github/`, the rules and `.gitignore` |
-| `/episteme-git:convenciones` | Write commits, PRs and issues in a common format |
+| `/episteme-agentic:agentic-scaffold` | Create or review `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `.github/`, the rules and `.gitignore` |
+| `/episteme-agentic:git-convenciones` | Write commits, PRs and issues in a common format |
 
 Each shortcut comes with its component. agy and Copilot CLI get the welcome and per-message context, without the other automations.
 

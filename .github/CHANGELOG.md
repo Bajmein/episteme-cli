@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.3] - 2026-12-22
+
 ### Añadido
 
 - `episteme update` sube también los plugins de Claude Code de la cuenta actual: con `claude` en el PATH, refresca el marketplace `episteme` y actualiza, en cada proyecto registrado y con el scope de cada uno, los plugins que no están en la versión del catálogo. Dice cuáles subió y cuáles fallaron y, si subió alguno, que hay que reiniciar Claude Code. Un plugin que tras actualizar no queda en la versión del catálogo cuenta como fallo, y una cuenta sin el marketplace no tiene nada que subir. Corre antes de resincronizar los proyectos, que fusiona la plantilla del plugin ya actualizado.
@@ -11,6 +13,10 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 ### Cambiado
 
 - La documentación de `docs/` y los diagramas de `static/diagrams/` describen la 0.43 (instalación, hooks, tools por componente, `episteme update`); vuelven las secciones de medición que se habían ido con los módulos.
+
+### Corregido
+
+- El registro de uso reconoce las memorias citadas en los listados que ponen la ruta al final, tras `· read: ` (el formato de `episteme-memory` 0.43.2).
 
 ## [0.43.2] - 2026-12-22
 
@@ -773,7 +779,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.2...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.3...HEAD
+[0.43.3]: https://github.com/Bajmein/episteme-cli/compare/v0.43.2...v0.43.3
 [0.43.2]: https://github.com/Bajmein/episteme-cli/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/Bajmein/episteme-cli/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/Bajmein/episteme-cli/compare/v0.42.0...v0.43.0

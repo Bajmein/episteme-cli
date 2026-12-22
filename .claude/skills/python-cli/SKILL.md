@@ -18,7 +18,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 - **R-39** CLI u hook consumido por agentes: reserva `stdout` para datos o protocolo (JSON o NDJSON) y manda todo diagnóstico, progreso, traza o aviso a `stderr`. Un hook de seguridad falla **cerrado** ante cualquier error interno (entrada ilegible, excepción, timeout) y tolera campos desconocidos en payloads ajenos (`extra="ignore"`). Motivo: un banner en `stdout` rompe el parseo, un fallo abierto deja pasar lo peligroso y un campo nuevo del protocolo no debe romper el hook. Todas las versiones.
 - **R-40** Script operativo o de automatización de un solo archivo: cabecera PEP 723 (`# /// script`, `requires-python`, `dependencies`, `[tool.uv] exclude-newer`) y ejecución con `uv run --script`. Nunca dependas del Python ni de paquetes globales. Motivo: reproducibilidad hermética en cualquier máquina o agente sin contaminar entornos. Requiere uv ≥0.14.
 
-Esqueleto mínimo de un hook sin dependencias (el ejemplo completo con Pydantic está en `references/ejemplos.md`):
+Esqueleto mínimo de un hook sin dependencias. Lee stdin sin timeout: se cuelga si el emisor no cierra el pipe; para eso usa `read_stdin` de `references/ejemplos.md`, que trae también el ejemplo completo con Pydantic:
 
 ```python
 # /// script
@@ -68,7 +68,9 @@ if __name__ == "__main__":
 
 - **Fallo abierto por defecto.** Una excepción no controlada sale con código 1, y en la mayoría de los hosts (Claude Code) 1 es un error que no bloquea: la acción sigue. Envuelve `main()` en `try/except Exception` y sal con `2` desde un hook de seguridad. `SystemExit` se deja pasar.
 - **Timeout de stdin también es entrada inválida.** Si el hilo lector no recibe nada en el plazo, un hook de seguridad bloquea; devolver «sin datos, permitido» es fallar abierto. Un hook que solo observa puede permitir, pero dilo en stderr.
-- **Convención de salida del host.** `0` allow, `1` error operacional o de entrada, `2` bloqueo de política. Comprueba qué lee tu host: Claude Code, con `2`, pasa `stderr` al modelo e ignora `stdout`; con `0` interpreta el JSON de `stdout`. Un hook que bloquea debe escribir el motivo en `stderr` aunque también emita JSON.
+- **Convención de salida (Claude Code).** `2` bloquea y `stderr` es el motivo; `0` sin salida no aprueba, solo deja el flujo normal de permisos; para decidir por JSON, `0` más `hookSpecificOutput` con `permissionDecision`. Cualquier otro código es no bloqueante, aunque el JSON diga `allow`. `PostToolUse` no puede bloquear (su `2` solo muestra `stderr`).
+- **`try/except` no basta.** Si el hook agota su `timeout`, no arranca o sale con un código distinto de `0` y `2`, Claude Code (≥2.1.295) sigue adelante. Lo único que bloquea es `"onFailure": "block"` en la configuración del hook (no vale para `Stop`).
+- **Bucle en `Stop`.** Un hook `Stop` que sale con `2` mientras algo siga fallando reentra sin fin: lee `stop_hook_active` del payload y sal con `0` si es `true`.
 - **Los errores de uso de `argparse` salen con `2`**, el mismo código que BLOCK. En un hook es fail-closed y aceptable; en una CLI humana documenta el código.
 - **`suggest_on_error` y `color` por defecto.** En 3.14, `color=True` es el defecto pero `suggest_on_error` es `False`; en ≥3.15 ambos son `True`. Pásalo explícito si el script corre en 3.14. `NO_COLOR` y stderr sin tty ya los respeta `argparse`: no repliques esa lógica.
 - **`select.select([sys.stdin])` lanza `OSError` en Windows**, y `sys.stdin.read()` puede bloquearse si el emisor no cierra el pipe. Comprueba `sys.stdin.isatty()` antes de leer.

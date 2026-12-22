@@ -15,7 +15,13 @@
 | `1` | Error operacional o de entrada | Fallo del script que no es un veredicto de política |
 | `2` | Bloqueo intencional (BLOCK) | Veredicto de política; en hooks de seguridad también cualquier error interno |
 
-- Documenta la convención en `--help`. Para Claude Code, un hook `PreToolUse` que sale con `2` bloquea la llamada y entrega `stderr` al modelo; otros códigos distintos de cero no bloquean. Confirma el comportamiento en la documentación de tu host antes de depender de él.
+- Documenta la convención en `--help`.
+- Claude Code (referencia oficial de hooks):
+  - `0` sin salida no aprueba la acción: no hay decisión y la llamada sigue el flujo normal de permisos. Para decidir por JSON, sal con `0` e imprime `hookSpecificOutput` con `hookEventName` y `permissionDecision` (`"allow"`, `"deny"`...) y `permissionDecisionReason`.
+  - `2` bloquea (en los eventos que pueden bloquear) y `stderr` es el motivo que ve el agente. En `PreToolUse` sigue bloqueado aunque el JSON diga `allow`.
+  - Cualquier otro código es un error no bloqueante, aunque imprima JSON con `allow`; para dar una decisión JSON hay que salir con `0`.
+  - `PostToolUse` no puede bloquear: la herramienta ya corrió y su `2` solo muestra `stderr` al agente.
+  - `Stop` con `2` impide que el agente pare y sigue la conversación; el payload trae `stop_hook_active`, que es `true` si ya continúa por un hook `Stop`. Si no lo miras y la condición no se resuelve, entra en bucle: sal con `0` cuando sea `true`.
 - Python sale con `1` ante una excepción no capturada: en un hook de seguridad es un fallo abierto. Captura `Exception` en el punto de entrada y devuelve BLOCK.
 - Los errores de uso de `argparse` (`parser.error`) salen con `2`; coincide con BLOCK, lo que es aceptable (fail-closed) en un hook.
 
@@ -29,6 +35,12 @@ Falla cerrado todo lo que impida demostrar que la acción es segura:
 - Ruta o recurso que no se puede leer para decidir.
 
 Falla abierto solo un hook que observa o audita sin poder bloquear, y entonces lo declara en `stderr`.
+
+El `try/except` con `2` solo cubre errores dentro del proceso. No cubre que el hook agote su `timeout`, no arranque (script inexistente), salga con un código distinto de `0` y `2` o imprima JSON inválido: en Claude Code (≥2.1.295) todo eso es no bloqueante salvo que la configuración del hook (`command`, `http` o `mcp_tool`) lleve `"onFailure": "block"`, que lo trata como un `2`. No tiene efecto en `Stop`, `SubagentStop`, `TaskCompleted` ni `TeammateIdle`, ni en hooks en segundo plano.
+
+```json
+{ "type": "command", "command": "uv", "args": ["run", "--script", "policy_guard.py", "check"], "onFailure": "block" }
+```
 
 ## 4. Entrada tolerante, salida estricta
 

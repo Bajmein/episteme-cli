@@ -14,7 +14,6 @@ Contrato: JSON de entrada tolerante, solo JSON en `stdout`, diagnósticos en `st
 # exclude-newer = "2026-12-01T00:00:00Z"
 # ///
 import argparse
-import json
 import queue
 import sys
 import threading
@@ -140,9 +139,6 @@ good_hook("a.py", False)
 ## ❌ Fallo abierto por excepción no controlada
 
 ```python
-import sys
-
-
 def main() -> None:
     raise RuntimeError("bug")
 

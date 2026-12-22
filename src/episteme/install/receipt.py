@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 CLI_DIST = "episteme-cli"
 _TOOL_KEYS = {"requirements", "python", "entrypoints", "options"}
 _REQUIREMENT_KEYS = {"name", "git", "specifier"}
-_OPTION_KEYS = {"prerelease", "no-sources"}  # every reinstall passes --no-sources
+_OPTION_KEYS = {"prerelease", "link-mode", "no-sources"}  # every reinstall passes --no-sources
 _REFS = ("rev", "tag", "branch")
 
 
@@ -34,6 +34,7 @@ class Receipt:
     withs: dict[str, str] = field(default_factory=dict)
     python: str | None = None
     prerelease: str | None = None
+    link_mode: str | None = None
 
     @property
     def via_ssh(self) -> bool:
@@ -88,7 +89,9 @@ def parse(text: str) -> Receipt:
     cli = requirements.pop(CLI_DIST, None)
     if cli is None:
         raise ReceiptError(f"{CLI_DIST} is not among its requirements")
-    return Receipt(cli, requirements, tool.get("python"), options.get("prerelease"))
+    return Receipt(
+        cli, requirements, tool.get("python"), options.get("prerelease"), options.get("link-mode")
+    )
 
 
 def read(prefix: Path) -> Receipt:

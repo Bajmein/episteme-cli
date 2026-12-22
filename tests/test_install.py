@@ -127,7 +127,7 @@ def make_repo(path: Path, dist: str, module: str, versions: tuple[str, ...]) -> 
 
 def test_module_tag_asks_git_and_takes_the_highest_patch(tmp_path: Path) -> None:
     url = make_repo(tmp_path, "m", "m", ("0.42.0", "0.42.3", "0.43.0"))
-    assert tags.module_tag(url, (0, 42), protected=False) == "v0.42.3"
+    assert tags.module_tag(url, (0, 42), protected=False) == (url, "v0.42.3")
 
 
 def test_module_tag_fails_when_the_minor_has_no_tag_or_git_fails(tmp_path: Path) -> None:
@@ -149,7 +149,8 @@ def test_an_install_waits_longer_for_the_tags_than_the_notice(
         return subprocess.CompletedProcess(command, 0, "0\trefs/tags/v0.42.0\n", "")
 
     monkeypatch.setattr(update.subprocess, "run", run)
-    assert tags.module_tag("ssh://git@github.com/o/r", (0, 42)) == "v0.42.0"
+    url = "ssh://git@github.com/o/r"
+    assert tags.module_tag(url, (0, 42)) == (url, "v0.42.0")
     assert update.ls_tags("ssh://git@github.com/o/r") == ["v0.42.0"]
     assert waits == [(60, "60"), (5, "5")]
 
@@ -159,6 +160,40 @@ def test_the_default_url_is_not_reachable_over_file(tmp_path: Path) -> None:
     url = make_repo(tmp_path, "m", "m", ("0.42.0",))
     with pytest.raises(tags.TagError):
         tags.module_tag(url, (0, 42), protected=True)
+
+
+def test_a_private_repo_of_ours_is_asked_over_ssh_when_https_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = []
+
+    def ls_tags(repo: str, protected: bool = True, timeout: int = 5) -> list[str] | None:
+        asked.append((repo, protected))
+        return ["v0.42.0"] if repo.startswith("ssh://") else None
+
+    monkeypatch.setattr(tags, "ls_tags", ls_tags)
+    https, ssh = tags.repo_url("docs"), tags.repo_url("docs", ssh=True)
+    assert tags.module_tag(https, (0, 42)) == (ssh, "v0.42.0")
+    assert asked == [(https, True), (ssh, True)]
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://github.com/evil/r", "https://evil.example/Bajmein/r", "https://github.com/BajmeinX/r"],
+)
+def test_another_url_has_no_ssh_fallback(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
+    asked = []
+    monkeypatch.setattr(tags, "ls_tags", lambda repo, *_args: asked.append(repo))
+    with pytest.raises(tags.TagError, match="could not list"):
+        tags.published(url)
+    assert asked == [url]
+
+
+def test_https_that_answers_is_not_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = []
+    monkeypatch.setattr(tags, "ls_tags", lambda repo, *_args: asked.append(repo) or [])
+    url = tags.repo_url("cli")
+    assert tags.published(url) == (url, []) and asked == [url]
 
 
 # commands --------------------------------------------------------------------------------
@@ -181,6 +216,16 @@ def test_the_receipt_of_a_no_sources_install_is_readable() -> None:
     """uv writes ``--no-sources`` in the receipt: the next ``add`` or ``update`` reads it."""
     text = '[tool]\nrequirements = [{ name = "episteme-cli" }]\n[tool.options]\nno-sources = true\n'
     assert parse(text).cli == "episteme-cli"
+
+
+def test_the_link_mode_of_the_install_is_repeated(tmp_path: Path) -> None:
+    """uv writes ``UV_LINK_MODE`` or ``--link-mode`` in the receipt."""
+    text = (
+        '[tool]\nrequirements = [{ name = "episteme-cli" }]\n'
+        '[tool.options]\nlink-mode = "copy"\n'
+    )
+    command = manager.add_command(uv_env(tmp_path, parse(text)), "d", "d")
+    assert command is not None and command[command.index("--link-mode") + 1] == "copy"
 
 
 def test_a_second_add_of_the_same_module_replaces_its_with(tmp_path: Path) -> None:

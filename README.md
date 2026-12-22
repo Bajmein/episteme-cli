@@ -79,7 +79,7 @@ Primero instalas la CLI `episteme`, una vez por máquina. Después, en cada proy
 **Necesitas** [uv](https://docs.astral.sh/uv/) (consigue Python si falta) y Git.
 
 > [!IMPORTANT]
-> Los repos de los componentes todavía son privados: necesitas acceso. Con este comando, `episteme add` los baja por HTTPS y usa el helper de credenciales de git (por ejemplo, `gh auth setup-git`). Si prefieres una clave SSH, instala la CLI con `git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.4` y los componentes también se bajan por SSH.
+> Los repos de los componentes todavía son privados: necesitas acceso. `episteme add` los baja por SSH, con una clave dada de alta en GitHub; un helper de credenciales para HTTPS no basta. También puedes instalar la CLI por SSH, con `git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.4`.
 
 ```bash
 uv tool install 'git+https://github.com/Bajmein/episteme-cli@v0.43.4'

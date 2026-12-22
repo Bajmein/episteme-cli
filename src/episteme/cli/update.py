@@ -66,7 +66,7 @@ def piece(name: str, argument: str) -> Piece | None:
     if url not in (tags.repo_url(name), tags.repo_url(name, True)):
         typer.echo(f"warning: {name} comes from {url}, not GitHub (set by `add --source`).")
     try:
-        listed = tags.published(url, protected=not url.startswith("file://"))
+        url, listed = tags.published(url, protected=not url.startswith("file://"))
     except tags.TagError as exc:
         fail(str(exc))
     return Piece(name, url, ref, listed)

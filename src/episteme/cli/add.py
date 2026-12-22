@@ -45,7 +45,7 @@ def install_module(component: str, source: str | None) -> bool:
     url, protected = _url(component, source)
     env = manager.environment()
     try:
-        tag = tags.module_tag(url, tags.cli_minor(), protected)
+        url, tag = tags.module_tag(url, tags.cli_minor(), protected)
         dist, spec = tags.module_dist(component), f"git+{url}@{tag}"
         command = manager.add_command(env, dist, spec)
         if not manager.run_or_print(env, command, manager.fallback(env, "add", dist, spec)):

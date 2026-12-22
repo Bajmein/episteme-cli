@@ -31,7 +31,7 @@ Un agente de IA es como un colega brillante que cada mañana llega sin recordar 
 | **Guarda tus planes** | Copia cada plan que apruebas |
 | **Cuida el orden** | Detecta duplicados y vencidas; rechaza contraseñas |
 
-**Tus notas son archivos Markdown tuyos y no salen de tu máquina** (se abren con [Obsidian](https://obsidian.md/) o cualquier editor). Solo usa la red al instalar y con `/episteme-docs:docs`, si la usas.
+**Tus notas son archivos Markdown tuyos y no salen de tu máquina** (se abren con [Obsidian](https://obsidian.md/) o cualquier editor). Solo usa la red al instalar, para ver si hay una versión nueva y con `/episteme-docs:docs`, si la usas.
 
 > [!NOTE]
 > **Versión actual: v0.43.2.** Funciona en Linux, macOS y Windows. Las novedades, en el [CHANGELOG](https://github.com/Bajmein/episteme-cli/blob/main/.github/CHANGELOG.md).
@@ -39,7 +39,7 @@ Un agente de IA es como un colega brillante que cada mañana llega sin recordar 
 ### Cómo funciona
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Bajmein/episteme-cli/main/static/diagrams/arquitectura.png" alt="Claude Code (el agente y sus hooks) y, si los activas, agy y Copilot CLI llaman al servidor episteme, que lee y escribe las notas Markdown del vault (memorias, documentación, sesiones y planes) y mantiene un índice de búsqueda; Obsidian puede abrir el mismo vault" width="880">
+  <img src="https://raw.githubusercontent.com/Bajmein/episteme-cli/main/static/diagrams/arquitectura.png" alt="Claude Code (el agente y sus hooks) y, si los activas, agy y Copilot CLI llaman a los servidores de episteme, que leen y escribe las notas Markdown del vault (memorias, documentación, sesiones y planes) y mantienen un índice de búsqueda; Obsidian puede abrir el mismo vault" width="880">
 </p>
 
 episteme es un programa pequeño que corre en tu máquina y es la única puerta al vault: valida lo que se guarda y lo indexa para buscar rápido. Los agentes lo usan con sus herramientas; en Claude Code, además, los *hooks* lo llaman solos en momentos fijos, y en agy y Copilot CLI al empezar y en cada mensaje.
@@ -64,58 +64,47 @@ episteme es un programa pequeño que corre en tu máquina y es la única puerta 
 
 ## Instalación
 
-> [!WARNING]
-> **Este repo es ahora `episteme-cli`, la base sin módulos.** El plugin, las skills y los servidores de memoria, documentación y mensajes ya no están aquí: viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`, y se instalan desde el marketplace `episteme` (`Bajmein/episteme-marketplace`). El comando `claude plugin marketplace add Bajmein/episteme` de abajo deja de funcionar al mezclarse este cambio, y `episteme` sin subcomando es un alias de `episteme serve memory` (avisa por stderr) hasta que el alias se retire. Las secciones de instalación y uso siguen describiendo v0.42.0 hasta que se migre la documentación (M5.2).
+Primero instalas la CLI `episteme`, una vez por máquina. Después, en cada proyecto, eliges qué componentes quieres.
 
-**Necesitas** [uv](https://docs.astral.sh/uv/). uv consigue Python si falta. Git solo hace falta para instalar desde GitHub en vez de PyPI.
+| Componente | Qué añade |
+| :-- | :-- |
+| `memory` | Memorias, estado de las sesiones y planes |
+| `docs` | Documentación de terceros dentro del vault |
+| `messages` | Mensajes entre agentes |
+| `agentic` | Skills para trabajar en código |
 
-### Opción A · Con la skill (recomendada)
+**Necesitas** [uv](https://docs.astral.sh/uv/) (consigue Python si falta) y Git.
 
-Una vez por máquina (y por cuenta de Claude Code), igual en Linux, macOS y Windows ([más detalles](https://github.com/Bajmein/episteme-cli/blob/main/docs/instalacion.md#los-plugins)):
+> [!IMPORTANT]
+> Los repos de los componentes todavía son privados: para instalarlos necesitas acceso y una clave SSH dada de alta en GitHub.
 
 ```bash
-claude plugin marketplace add Bajmein/episteme
-claude plugin install episteme@episteme
+uv tool install 'git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.2'
 ```
 
-Después, en cada proyecto:
+En la raíz de tu proyecto:
 
-1. Reinicia Claude Code y ábrelo en la raíz del proyecto.
-2. Escribe `/episteme:setup`.
-3. Aprueba los cambios: registra el servidor, configura hooks y permisos, y añade la regla al `CLAUDE.md`.
-
-> [!TIP]
-> `claude mcp list` debe mostrar `episteme` conectado. La primera vez tarda, porque se descarga. Para actualizar, corre el script `episteme-update.py` del plugin (el aviso de versión nueva trae el comando) o cambia la versión `==X.Y.Z` en el `.mcp.json` del proyecto; con el comando instalado también sirve `uv tool upgrade episteme-memory`.
-
-<details>
-<summary><b>Opción B · A mano (sin la skill)</b></summary>
-
-Primero instala el comando con `uv tool install episteme-memory` (el paquete de PyPI se llama `episteme-memory`; el comando es `episteme`). Después, un archivo `.mcp.json` en la raíz del proyecto registra el servidor, en Linux, macOS y Windows. Cambia `<proyecto>` por el nombre del tuyo. Otras vías (pipx, GitHub, pip) están en [docs/instalacion.md](https://github.com/Bajmein/episteme-cli/blob/main/docs/instalacion.md).
-
-```json
-{
-  "mcpServers": {
-    "episteme": {
-      "type": "stdio",
-      "command": "uvx",
-      "args": ["--from", "episteme-memory==0.42.0", "episteme", "--project", "<proyecto>"]
-    }
-  }
-}
+```bash
+episteme init          # crea el vault y enlaza el proyecto
+episteme add memory    # y docs, messages o agentic, si los quieres
 ```
 
-Sácalo de git con `.git/info/exclude` y apruébalo con `"enabledMcpjsonServers": ["episteme"]` en `.claude/settings.local.json`.
+`add` registra el servidor, los hooks y los permisos en Claude Code, agy y Copilot CLI, e instala el plugin. Luego reinicia tu agente. En Windows no instala el componente: te muestra el comando que tienes que correr.
 
-Faltan los hooks, los permisos y la regla del `CLAUDE.md`: están en la [guía de instalación](https://github.com/Bajmein/episteme-cli/blob/main/docs/instalacion.md#después-de-registrar).
+| Para | Comando |
+| :-- | :-- |
+| Ver cómo está el proyecto | `episteme status` |
+| Quitar un componente | `episteme remove <componente>` |
+| Poner todo al día | `episteme update` |
 
-</details>
+Las opciones y los casos especiales están en la [guía de instalación](https://github.com/Bajmein/episteme-cli/blob/main/docs/instalacion.md#añadir-y-quitar-componentes). Si vienes de la 0.42, sigue [estos pasos](https://github.com/Bajmein/episteme-cli/blob/main/docs/instalacion.md#pasar-de-la-042-a-la-043-y-volver).
 
 ## Uso diario
 
 No hay comandos que aprender: se usa conversando con Claude.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Bajmein/episteme-cli/main/static/diagrams/ciclo-memoria.png" alt="Ciclo de una memoria en episteme, alrededor del vault: guardar con remember, encontrar con search y read, avisar a tiempo con context, corregir con revise y ordenar con /episteme:mantencion" width="720">
+  <img src="https://raw.githubusercontent.com/Bajmein/episteme-cli/main/static/diagrams/ciclo-memoria.png" alt="Ciclo de una memoria en episteme, alrededor del vault: guardar con remember, encontrar con search y read, avisar a tiempo con context, corregir con revise y ordenar con /episteme-memory:mantencion" width="720">
 </p>
 
 | Tú | episteme |
@@ -132,24 +121,21 @@ Para algunas tareas hay atajos:
 
 | Atajo | Para qué |
 | :-- | :-- |
-| `/episteme:sesion` | Guardar en qué estás (`guardar`) y retomarlo (`retomar`) |
-| `/episteme:mantencion` | Revisar contigo duplicados, contradicciones y vencidas |
-| `/episteme:reminder <texto>` | Dejar un recordatorio para una fecha o, sin fecha, para la próxima sesión |
-| `/episteme:scaffold` | Crear o revisar `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `.github/`, las reglas y `.gitignore` |
-| `/episteme:agy [tarea]` | Activar agy y pasarle tareas |
-| `/episteme:copilot` | Activar Copilot CLI en el proyecto |
-| `/episteme:convenciones` | Escribir commits, PR e issues con un formato común |
-| `/episteme-docs:docs [suite]` | Poner al día la documentación de terceros, o quitar una suite entera (va a una papelera, no se borra; plugin aparte: `claude plugin install episteme-docs@episteme`) |
+| `/episteme-memory:sesion` | Guardar en qué estás (`guardar`) y retomarlo (`retomar`) |
+| `/episteme-memory:mantencion` | Revisar contigo duplicados, contradicciones y vencidas |
+| `/episteme-memory:reminder <texto>` | Dejar un recordatorio para una fecha o, sin fecha, para la próxima sesión |
+| `/episteme-docs:docs [suite]` | Poner al día la documentación de terceros |
+| `/episteme-messages:messages` | Escribir a otra sesión y leer lo que llegó |
+| `/episteme-agentic:scaffold` | Crear o revisar `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `.github/`, las reglas y `.gitignore` |
+| `/episteme-agentic:convenciones` | Escribir commits, PR e issues con un formato común |
 
-Las skills también cargan en agy. `/episteme:agy` y `/episteme:copilot` dejan en el proyecto hooks de bienvenida y contexto por mensaje, sin el resto de automatismos ([agy](https://github.com/Bajmein/episteme-cli/blob/main/docs/instalacion.md#agy-opcional), [Copilot CLI](https://github.com/Bajmein/episteme-cli/blob/main/docs/instalacion.md#copilot-cli-opcional)).
+Cada atajo llega con su componente. En agy y Copilot CLI hay bienvenida y contexto por mensaje, sin el resto de automatismos.
 
-Al abrir una sesión, episteme avisa si hay una versión nueva, como lo hace Claude Code con las suyas ([Aviso de versión nueva](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#aviso-de-versión-nueva)), y pone al día la config del proyecto (hooks, permisos y las copias de agy y Copilot CLI) con la del plugin instalado ([Puesta al día de los proyectos](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#puesta-al-día-de-los-proyectos)).
-
-El nuevo `episteme hook --client <claude|agy|copilot> <evento>` despacha cada hook a los componentes activos del proyecto, solo con la biblioteca estándar ([El despachador](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#episteme-hook-el-despachador-de-componentes)).
+Al abrir una sesión, episteme avisa si falta un componente o si hay una versión nueva; `episteme update` la instala y vuelve a sincronizar tus proyectos.
 
 Si activas `[messages]` en `episteme.toml`, los agentes de Claude Code pueden recibir mensajes de otros agentes aunque estén ociosos: un hook de espera los despierta cuando llega uno ([Mensajes entre agentes](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-entre-agentes-messages)). agy los recibe al empezar cada llamada al modelo y al terminar el turno; esperarlos estando ocioso es opcional (`agy_wait_seconds`, ver [Mensajes en agy](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-en-agy)). Copilot CLI los recibe con cada mensaje tuyo y tras cada herramienta, pero no estando ocioso ([Mensajes en Copilot CLI](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-en-copilot-cli)). Desactivado, no hace nada.
 
-Por dentro, Claude usa 10 herramientas: buscar, leer, guardar, corregir, revisar, agrupar proyectos para el recall y otras (con `[messages]` activo, una más: `messages`, para que agentes de distintas cuentas, agy y Copilot CLI se escriban entre sí). Cada memoria tiene un tipo (decisión, norma, lección…) y una prioridad del 1 al 5; las de 5 son las normas que Claude ve al empezar. Detalle en [Tools y memorias](https://github.com/Bajmein/episteme-cli/blob/main/docs/tools.md#memorias).
+Por dentro, cada componente trae sus herramientas: `memory`, las de buscar, leer, guardar, corregir, revisar, contexto, planes y sesión; `docs`, las de la documentación; y `messages`, la de los mensajes entre agentes. Cada memoria tiene un tipo (decisión, norma, lección…) y una prioridad del 1 al 5; las de 5 son las normas que Claude ve al empezar. Detalle en [Tools y memorias](https://github.com/Bajmein/episteme-cli/blob/main/docs/tools.md#memorias).
 
 <details>
 <summary><b>Qué hacen los hooks en cada sesión</b></summary>
@@ -164,26 +150,22 @@ Los hooks nunca bloquean a Claude ni deciden por él: solo le acercan contexto. 
   <img src="https://raw.githubusercontent.com/Bajmein/episteme-cli/main/static/diagrams/compactar-clear.png" alt="Secuencia de cómo el estado del trabajo sobrevive a /compact y a /clear: al compactar, el resumen escribe el estado al día y episteme lo guarda; lo devuelve con la bienvenida al volver a empezar y, tras /clear, el agente extractor lo pone al día en segundo plano" width="880">
 </p>
 
-Al compactar, episteme guarda el estado del trabajo; en una sesión nueva lo retomas con `/episteme:sesion retomar`. Detalle en [Estado de la sesión](https://github.com/Bajmein/episteme-cli/blob/main/docs/sesion.md).
+Al compactar, episteme guarda el estado del trabajo; en una sesión nueva lo retomas con `/episteme-memory:sesion retomar`. Detalle en [Estado de la sesión](https://github.com/Bajmein/episteme-cli/blob/main/docs/sesion.md).
 
 </details>
-
-Para sumar módulos al proyecto: `episteme add <memory|docs|messages|agentic>` (instala y activa; sin argumento, los que declara `.episteme/config.toml`) y `episteme remove <componente> [--uninstall]`. Ver [Instalación](docs/instalacion.md#añadir-y-quitar-componentes).
-
-Para ponerlo al día: `episteme update` sube la CLI y los módulos al tag más alto que comparten y vuelve a sincronizar tus proyectos. `episteme index clean --legacy` borra el índice viejo de la v0.42 (pide confirmación). Ver [Actualizar y limpiar](docs/instalacion.md#actualizar-y-limpiar).
 
 ## Límites
 
 - **Busca por palabras, no por significado.** «marketing» no encuentra «mkt»: por eso cada memoria lleva `keywords` con sinónimos. Con bge-m3 y 147 consultas reales, solo 3 encontraron algo nuevo ([medición](https://github.com/Bajmein/episteme-cli/blob/main/docs/desarrollo.md#medir-si-los-embeddings-aportan)).
 - **Avisa, no obliga.** Las normas llegan a tiempo, pero Claude puede ignorarlas.
-- **No se ordena solo.** Unificar y resolver contradicciones lo apruebas tú, con `/episteme:mantencion` ([Mantención](https://github.com/Bajmein/episteme-cli/blob/main/docs/mantencion.md)).
+- **No se ordena solo.** Unificar y resolver contradicciones lo apruebas tú, con `/episteme-memory:mantencion` ([Mantención](https://github.com/Bajmein/episteme-cli/blob/main/docs/mantencion.md)).
 - **El filtro de contraseñas no es perfecto.** Conoce los formatos habituales: no dictes secretos. Lo que se trata como dato y lo que se acepta como límite está en [Seguridad](https://github.com/Bajmein/episteme-cli/blob/main/docs/seguridad.md).
 
 ## Documentación
 
 | Documento | Contenido |
 | :-- | :-- |
-| [Instalación](https://github.com/Bajmein/episteme-cli/blob/main/docs/instalacion.md) | A mano, el plugin, agy y Copilot CLI |
+| [Instalación](https://github.com/Bajmein/episteme-cli/blob/main/docs/instalacion.md) | La CLI, los componentes, agy y Copilot CLI |
 | [Configuración](https://github.com/Bajmein/episteme-cli/blob/main/docs/configuracion.md) | Argumentos, variables, `episteme.toml`, y los comandos `episteme init` (vault y proyecto), `status` y `config` |
 | [Tools y memorias](https://github.com/Bajmein/episteme-cli/blob/main/docs/tools.md) | Las herramientas, las memorias y los errores |
 | [Estado de la sesión](https://github.com/Bajmein/episteme-cli/blob/main/docs/sesion.md) | Retomar el trabajo tras compactar o `/clear` |

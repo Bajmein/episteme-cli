@@ -4,6 +4,12 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.2] - 2026-12-22
+
+### Corregido
+
+- agy vuelve a ver desde el primer mensaje los tools de uso diario: `context`, `search`, `read`, `remember` y `revise` de memory, y `messages` de messages. `episteme add` no los marcaba como `eager` en `.agents/mcp_config.json`, como hacía la 0.42, y agy solo los encontraba al buscarlos. `episteme update` lo agrega a los proyectos ya registrados.
+
 ## [0.43.1] - 2026-12-21
 
 ### Corregido
@@ -759,7 +765,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.1...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.2...HEAD
+[0.43.2]: https://github.com/Bajmein/episteme-cli/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/Bajmein/episteme-cli/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/Bajmein/episteme-cli/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/Bajmein/episteme-cli/compare/v0.41.0...v0.42.0

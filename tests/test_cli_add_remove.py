@@ -19,7 +19,7 @@ from cli_env import Env, make_env
 from test_install import RECEIPT, make_repo
 
 from episteme.cli import _activate, _common
-from episteme.clients import claude
+from episteme.clients import agy, claude
 from episteme.core import components, project_config
 from episteme.install import manager, tags
 
@@ -155,8 +155,8 @@ def test_add_writes_every_client_and_lists_the_component(env: Env, fake: FakeCla
     assert ask[:2] == ["Bash(episteme config *)", "Bash(episteme index *)"]
     assert settings["autoMemoryEnabled"] is False
     assert settings["hooks"]["Stop"][0]["hooks"][0]["server"] == "episteme-memory"
-    agy = read(env, ".agents/mcp_config.json")["mcpServers"]["episteme-memory"]
-    assert agy["args"] == ["serve", "memory", "--project", "project"]
+    server = read(env, ".agents/mcp_config.json")["mcpServers"]["episteme-memory"]
+    assert server["args"] == ["serve", "memory", "--project", "project"]
     assert read(env, ".github/mcp.json")["mcpServers"]["episteme-memory"]["tools"] == ["*"]
     assert 'components = ["memory"]' in config_text(env)
     assert project_config.trust_state(env.vault, env.project) is project_config.Trust.TRUSTED
@@ -167,9 +167,9 @@ def test_there_is_one_hooks_entry_per_client_whatever_the_components(
 ) -> None:
     env.run("add", "memory")
     env.run("add", "docs")
-    agy = read(env, ".agents/hooks.json")
-    assert list(agy) == ["episteme"]
-    assert agy["episteme"]["Stop"][0]["command"] == "episteme hook --client agy Stop"
+    hooks = read(env, ".agents/hooks.json")
+    assert list(hooks) == ["episteme"]
+    assert hooks["episteme"]["Stop"][0]["command"] == "episteme hook --client agy Stop"
     copilot = read(env, ".github/hooks/episteme.json")
     start = copilot["hooks"]["sessionStart"][0]
     assert start["bash"] == "episteme hook --client copilot sessionStart"
@@ -604,6 +604,31 @@ def test_activate_resyncs_every_listed_component_and_skips_what_is_not_installed
     first = snapshot(env)
     assert env.run("_activate", "--root", str(env.project))[0] == 0
     assert snapshot(env) == first  # a resync of an active project writes the same bytes
+
+
+def test_agy_declares_the_everyday_tools_from_the_start(env: Env, fake: FakeClaude) -> None:
+    for component in ("memory", "docs", "messages"):
+        assert env.run("add", component)[0] == 0
+    servers = read(env, ".agents/mcp_config.json")["mcpServers"]
+    eager = {"eager": True}
+    names = ("context", "search", "read", "remember", "revise")
+    assert servers["episteme-memory"]["tools"] == dict.fromkeys(names, eager)
+    assert servers["episteme-messages"]["tools"] == {"messages": eager}
+    assert "tools" not in servers["episteme-docs"]
+
+
+def test_activate_adds_the_eager_tools_to_a_project_of_an_older_version(
+    env: Env, fake: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = snapshot(env)
+    with monkeypatch.context() as older:
+        older.setattr(agy, "_EAGER", {})
+        assert env.run("add", "memory")[0] == 0
+    assert "tools" not in read(env, agy.MCP_FILE)["mcpServers"]["episteme-memory"]
+    assert env.run("_activate", "--root", str(env.project))[0] == 0
+    assert "context" in read(env, agy.MCP_FILE)["mcpServers"]["episteme-memory"]["tools"]
+    assert env.run("remove", "memory")[0] == 0
+    assert snapshot(env).keys() == before.keys()
 
 
 def test_activate_refuses_a_project_it_does_not_trust(env: Env, machine: Machine) -> None:

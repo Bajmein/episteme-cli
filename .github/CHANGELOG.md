@@ -6,7 +6,7 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ### Añadido
 
-- `episteme update` sube también los plugins de Claude Code de la cuenta actual: con `claude` en el PATH, refresca el marketplace `episteme` y actualiza, en cada proyecto registrado y con el scope de cada uno, los plugins que no están en la versión del catálogo. Dice cuáles subió y cuáles fallaron y, si subió alguno, que hay que reiniciar Claude Code. Corre antes de resincronizar los proyectos, que fusiona la plantilla del plugin ya actualizado.
+- `episteme update` sube también los plugins de Claude Code de la cuenta actual: con `claude` en el PATH, refresca el marketplace `episteme` y actualiza, en cada proyecto registrado y con el scope de cada uno, los plugins que no están en la versión del catálogo. Dice cuáles subió y cuáles fallaron y, si subió alguno, que hay que reiniciar Claude Code. Un plugin que tras actualizar no queda en la versión del catálogo cuenta como fallo, y una cuenta sin el marketplace no tiene nada que subir. Corre antes de resincronizar los proyectos, que fusiona la plantilla del plugin ya actualizado.
 
 ### Cambiado
 

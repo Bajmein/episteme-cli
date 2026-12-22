@@ -12,6 +12,7 @@ import typer
 from episteme.cli._common import existing_vault, fail
 
 if TYPE_CHECKING:
+    from episteme.clients.claude import Outdated
     from episteme.install.manager import Environment
     from episteme.install.receipt import Receipt
 
@@ -154,33 +155,65 @@ def plugin_uses(vault: Path, projects: list[Path]) -> list[tuple[Path, str, str]
     ]
 
 
+def _where(item: Outdated) -> str:
+    return item.id if item.scope == "user" else f"{item.id} in {item.root}"
+
+
+def _try_update(item: Outdated) -> bool:
+    from episteme.clients import claude
+
+    try:
+        claude.update_plugin(item)
+    except claude.ClaudeError as exc:
+        typer.echo(f"episteme: could not update {_where(item)}: {exc}", err=True)
+        return False
+    return True
+
+
+def _report(now: dict[Outdated, str]) -> bool:
+    """Say what each plugin went to; a version that is not the catalog's is a failure. False
+    then. The restart notice only when a version really changed."""
+    ok = True
+    for item, version in now.items():
+        if version != item.want:
+            ok = False
+            typer.echo(
+                f"episteme: {_where(item)} is at {version} after the update, but the catalog "
+                f"asks for {item.want}",
+                err=True,
+            )
+        if version != item.have:
+            typer.echo(f"{_where(item)}: {item.have} -> {version} (--scope {item.scope})")
+    if any(version != item.have for item, version in now.items()):
+        typer.echo("restart Claude Code to load the new plugin versions (or /reload-plugins).")
+    return ok
+
+
 def update_plugins(uses: list[tuple[Path, str, str]]) -> bool:
     """Bring the plugins of ``uses`` to the catalog's version (``activate`` only installs, which
     leaves the version there is). Runs before ``resync``, which merges the settings template of
-    the installed plugin. False when something failed."""
+    the installed plugin. An account without the marketplace has none to update. False when
+    something failed."""
     from episteme.clients import claude
 
     if not uses:
         return True
     root = uses[0][0]
     try:
+        if claude.marketplace_place(root) is None:
+            return True
         claude.update_marketplace(root)
         stale = claude.outdated(uses, root)
     except (claude.ClaudeError, ValueError) as exc:
         typer.echo(f"episteme: plugins not updated: {exc}", err=True)
         return False
-    failed = 0
-    for item in stale:
-        try:
-            claude.update_plugin(item)
-        except claude.ClaudeError as exc:
-            failed += 1
-            typer.echo(f"episteme: could not update {item.id} in {item.root}: {exc}", err=True)
-        else:
-            typer.echo(f"{item.id}: {item.have} -> {item.want} (--scope {item.scope})")
-    if len(stale) > failed:
-        typer.echo("restart Claude Code to load the new plugin versions (or /reload-plugins).")
-    return not failed
+    ran = [item for item in stale if _try_update(item)]
+    try:
+        now = claude.versions(ran, root) if ran else {}
+    except (claude.ClaudeError, ValueError) as exc:
+        typer.echo(f"episteme: could not check the plugin versions: {exc}", err=True)
+        return False
+    return _report(now) and len(ran) == len(stale)
 
 
 def resync(projects: list[Path]) -> None:

@@ -70,19 +70,29 @@ def _catalog_refs(path: Path) -> dict[str, str]:
     """``{plugin name: source.ref}`` of a ``marketplace.json``."""
     try:
         plugins = json.loads(path.read_text(encoding="utf-8"))["plugins"]
-        return {p["name"]: p["source"]["ref"] for p in plugins if "ref" in p.get("source", {})}
+        return {
+            p["name"]: p["source"]["ref"]
+            for p in plugins
+            if isinstance(p.get("source"), dict) and "ref" in p["source"]
+        }
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise ClaudeError(f"cannot read the catalog {path}: {exc}") from exc
 
 
-def catalog_versions(root: Path) -> dict[str, str]:
-    """``{plugin id: version}`` the ``episteme`` catalog pins (the ``v`` off its ``source.ref``),
-    read where Claude Code says the marketplace lives (a local one may not be under the config)."""
+def marketplace_place(root: Path) -> Path | None:
+    """Where Claude Code keeps the ``episteme`` marketplace (a local one may not be under the
+    config folder); None when this account has not added it."""
     listed = json.loads(run(["plugin", "marketplace", "list", "--json"], root) or "[]")
     place = next((i.get("installLocation") for i in listed if i.get("name") == MARKETPLACE), None)
-    if not place:
+    return Path(place) if place else None
+
+
+def catalog_versions(root: Path) -> dict[str, str]:
+    """``{plugin id: version}`` the ``episteme`` catalog pins (the ``v`` off its ``source.ref``)."""
+    place = marketplace_place(root)
+    if place is None:
         raise ClaudeError(f"the {MARKETPLACE} marketplace is not added.")
-    refs = _catalog_refs(Path(place) / ".claude-plugin" / "marketplace.json")
+    refs = _catalog_refs(place / ".claude-plugin" / "marketplace.json")
     return {f"{name}@{MARKETPLACE}": ref.removeprefix("v") for name, ref in refs.items()}
 
 
@@ -120,6 +130,16 @@ def outdated(uses: list[tuple[Path, str, str]], root: Path) -> list[Outdated]:
         key = (pid, scope, "" if scope == "user" else str(project))
         found.setdefault(key, Outdated(pid, scope, project, str(entry.get("version")), want[pid]))
     return list(found.values())
+
+
+def versions(items: list[Outdated], root: Path) -> dict[Outdated, str]:
+    """The version each of ``items`` has now (one ``plugin list``)."""
+    installed = json.loads(run(["plugin", "list", "--json"], root) or "[]")
+    found = {}
+    for item in items:
+        entry = next((e for e in installed if _is_install(e, item.id, item.scope, item.root)), {})
+        found[item] = str(entry.get("version"))
+    return found
 
 
 def update_marketplace(root: Path) -> None:

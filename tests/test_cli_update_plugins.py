@@ -15,6 +15,7 @@ from test_cli_update import Box, build
 
 from episteme.clients import claude
 from episteme.clients.applied import Applied
+from episteme.core import project_config
 
 add_cli = importlib.import_module("episteme.cli.add")
 
@@ -28,23 +29,35 @@ class FakeClaude:
     events: list[str] = field(default_factory=list)
     installed: list[dict] = field(default_factory=list)
     failing: set[str] = field(default_factory=set)
+    lands: dict[str, str] = field(default_factory=dict)  # a version `plugin update` leaves
+    added: bool = True
+    cwds: list[Path] = field(default_factory=list)  # where each `plugin update` ran
 
-    def have(self, component: str, version: str, scope: str) -> None:
+    def have(self, component: str, version: str, scope: str, project: Path | None = None) -> None:
         entry = {"id": claude.plugin_id(component), "version": version, "scope": scope}
         if scope != "user":
-            entry["projectPath"] = str(self.project)
+            entry["projectPath"] = str(project or self.project)
         self.installed.append(entry)
+
+    def _update(self, pid: str, scope: str, root: Path) -> None:
+        self.cwds.append(root)
+        for entry in self.installed:
+            if entry["id"] == pid and entry["scope"] == scope:
+                if scope == "user" or entry["projectPath"] == str(root):
+                    entry["version"] = self.lands.get(pid, CATALOG[pid.split("@")[0]][1:])
 
     def run(self, args: list[str], root: Path) -> str:
         self.events.append("claude " + " ".join(args))
-        assert root == self.project
         if args[:3] == ["plugin", "marketplace", "list"]:
-            return json.dumps([{"name": "episteme", "installLocation": str(self.place)}])
+            found = [{"name": "episteme", "installLocation": str(self.place)}]
+            return json.dumps(found if self.added else [])
         if args[:2] == ["plugin", "list"]:
             return json.dumps(self.installed)
         target = "marketplace" if args[:3] == ["plugin", "marketplace", "update"] else args[2]
         if args[1] != "list" and target in self.failing:
             raise claude.ClaudeError(f"`claude {' '.join(args)}` failed: boom")
+        if args[1] == "update":
+            self._update(args[2], args[4], root)
         return ""
 
     def updates(self) -> list[str]:
@@ -67,8 +80,8 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Env, Box, Fa
     return env, box, fake
 
 
-def scopes(env: Env, **by_component: str) -> None:
-    applied = Applied(env.vault, env.project.resolve())
+def scopes(env: Env, project: Path | None = None, **by_component: str) -> None:
+    applied = Applied(env.vault, (project or env.project).resolve())
     applied.scopes.update(by_component)
     applied.save()
 
@@ -79,12 +92,14 @@ def test_plugins_are_updated_before_the_projects_are_resynced(world) -> None:
     fake.have("memory", "0.43.0", "local")
     code, out = env.run("update")
     assert code == 0, out
-    assert "episteme-memory@episteme: 0.43.0 -> 0.43.1 (--scope local)" in out
+    assert f"episteme-memory@episteme in {fake.project}: 0.43.0 -> 0.43.1 (--scope local)" in out
     assert "restart Claude Code" in out
     assert fake.events.index("resync") > fake.events.index(
         "claude plugin update episteme-memory@episteme --scope local"
     )
-    assert fake.events.index("claude plugin marketplace update episteme") == 0
+    assert fake.events.index("claude plugin marketplace update episteme") < fake.events.index(
+        "claude plugin update episteme-memory@episteme --scope local"
+    )
 
 
 def test_only_the_outdated_ones_go_up_each_in_its_scope(world) -> None:
@@ -111,7 +126,7 @@ def test_a_failed_plugin_does_not_stop_the_others_or_the_resync(world) -> None:
     code, out = env.run("update")
     assert code == 1
     assert "could not update episteme-memory@episteme" in out
-    assert "episteme-docs@episteme: 0.42.0 -> 0.43.0" in out
+    assert f"episteme-docs@episteme in {fake.project}: 0.42.0 -> 0.43.0" in out
     assert "restart Claude Code" in out  # one did go up
     assert "resync" in fake.events
 
@@ -160,3 +175,99 @@ def test_nothing_to_update_still_checks_the_plugins_and_asks_no_restart(world) -
     code, out = env.run("update")
     assert code == 0 and "already at the highest tags" in out and "restart" not in out
     assert fake.updates() == [] and "claude plugin list --json" in fake.events
+
+
+def other_project(env: Env, tmp_path: Path) -> Path:
+    """A second registered project."""
+    other = (tmp_path / "other").resolve()
+    (other / ".git").mkdir(parents=True)
+    (other / ".episteme").mkdir()
+    (other / ".episteme" / "config.toml").write_text("components = []\n", encoding="utf-8")
+    project_config.record_trust(env.vault, other)
+    return other
+
+
+def test_two_projects_each_outdated_plugin_goes_up_from_its_own_folder(world, tmp_path) -> None:
+    env, _, fake = world
+    other = other_project(env, tmp_path)
+    scopes(env, memory="local")
+    scopes(env, other, memory="local")
+    fake.have("memory", "0.43.0", "local")
+    fake.have("memory", "0.43.0", "local", other)
+    code, out = env.run("update")
+    assert code == 0, out
+    assert sorted(fake.cwds) == sorted([fake.project, other])
+    assert f"episteme-memory@episteme in {fake.project}: 0.43.0 -> 0.43.1" in out
+    assert f"episteme-memory@episteme in {other}: 0.43.0 -> 0.43.1" in out
+
+
+def test_two_projects_only_the_outdated_one_goes_up(world, tmp_path) -> None:
+    env, _, fake = world
+    other = other_project(env, tmp_path)
+    scopes(env, memory="local")
+    scopes(env, other, memory="local")
+    fake.have("memory", "0.43.1", "local")
+    fake.have("memory", "0.43.0", "local", other)
+    code, out = env.run("update")
+    assert code == 0, out
+    assert fake.cwds == [other]
+
+
+def test_a_user_scope_plugin_is_updated_once_for_two_projects(world, tmp_path) -> None:
+    env, _, fake = world
+    other = other_project(env, tmp_path)
+    scopes(env, agentic="user")
+    scopes(env, other, agentic="user")
+    fake.have("agentic", "0.43.0", "user")
+    code, out = env.run("update")
+    assert code == 0, out
+    assert len(fake.updates()) == 1
+    assert "episteme-agentic@episteme: 0.43.0 -> 0.43.2 (--scope user)" in out
+
+
+def test_a_plugin_that_does_not_reach_the_catalog_version_is_a_failure(world) -> None:
+    env, _, fake = world
+    scopes(env, memory="local")
+    fake.have("memory", "0.1.0", "local")
+    fake.lands = {"episteme-memory@episteme": "0.1.9"}
+    code, out = env.run("update")
+    assert code == 1
+    assert "is at 0.1.9 after the update, but the catalog asks for 0.43.1" in out
+    assert "0.1.0 -> 0.1.9" in out and "restart Claude Code" in out  # it did change
+    assert "resync" in fake.events
+
+
+def test_a_plugin_that_stays_put_asks_for_no_restart(world) -> None:
+    env, _, fake = world
+    scopes(env, memory="local")
+    fake.have("memory", "0.1.0", "local")
+    fake.lands = {"episteme-memory@episteme": "0.1.0"}
+    code, out = env.run("update")
+    assert code == 1 and "is at 0.1.0 after the update" in out
+    assert "(--scope local)" not in out and "restart" not in out
+
+
+def test_an_account_without_the_marketplace_has_nothing_to_update(world) -> None:
+    env, _, fake = world
+    scopes(env, memory="local")
+    fake.added = False
+    code, out = env.run("update")
+    assert code == 0, out
+    assert fake.events == ["claude plugin marketplace list --json", "resync"]
+
+
+def test_a_catalog_source_that_is_a_path_is_not_a_ref(world) -> None:
+    env, _, fake = world
+    plugins = [
+        {"name": "episteme-memory", "source": "./plugins/memory-ref"},
+        {"name": "episteme-docs", "source": {"ref": "v0.43.0"}},
+    ]
+    (fake.place / ".claude-plugin" / "marketplace.json").write_text(
+        json.dumps({"name": "episteme", "plugins": plugins}), encoding="utf-8"
+    )
+    scopes(env, memory="local", docs="local")
+    fake.have("memory", "0.1.0", "local")
+    fake.have("docs", "0.42.0", "local")
+    code, out = env.run("update")
+    assert code == 0, out
+    assert "episteme-docs@episteme in" in out and "episteme-memory@episteme in" not in out

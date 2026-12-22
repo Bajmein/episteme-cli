@@ -64,7 +64,7 @@ Orden de revisión: dinero y fechas primero (CRITICAL), luego `finally`, `strict
 |---|---|---|---|
 | CR-MEM-01 | CRITICAL | Revisión del código de dominio | `float` para dinero, precios, tasas o saldos en vez de `Decimal` |
 | CR-MEM-02 | WARNING | `uv run ruff check --select B012` | `return`, `break` o `continue` dentro de `finally` |
-| CR-MEM-03 | WARNING | `uv run ruff check --select B905` | `zip()` o `map()` sin `strict=True` cuando las longitudes deben coincidir |
+| CR-MEM-03 | WARNING | `uv run ruff check --select B905,B912` (`B912` cubre `map()`, con target `py314` o superior) | `zip()` o `map()` sin `strict=True` cuando las longitudes deben coincidir |
 | CR-MEM-04 | WARNING | Revisión de firmas e iteradores | Función con `Iterable[T]` que recorre dos veces la entrada |
 | CR-MEM-05 | WARNING | `uv run ruff check --select DTZ` | `datetime` naive (`datetime.now()` sin `UTC` o `ZoneInfo`) |
 | CR-MEM-06 | WARNING | Revisión de buffers y recursos | `memoryview` sobre `bytearray` sin `with` antes de redimensionar, o apertura dinámica de recursos sin `ExitStack` |

@@ -55,7 +55,7 @@ Elige antes de escribir el tipo o el trait:
 
 Lo que un modelo competente suele fallar:
 
-- Añadir un método genérico, con `Self` por valor o `async fn` a un trait público sin `where Self: Sized` rompe el uso como `dyn` sin aviso en el crate.
+- Añadir un método genérico, que devuelva o reciba `Self` como tipo, con genéricos de tipo, `async fn` o `-> impl Trait` a un trait público sin `where Self: Sized` rompe el uso como `dyn` sin aviso en el crate.
 - `Box<dyn Trait>` es `'static` y no es `Send` por defecto: `Box<dyn Trait + Send + 'a>` si presta o cruza hilos. `Send` y `Sync` no se heredan del trait.
 - `derive` añade `T: Trait` a cada parámetro genérico: `#[derive(Clone)] struct Shared<T>(Arc<T>)` exige `T: Clone` sin necesitarlo.
 - `derive(Hash)` con `PartialEq` manual: la clave recién insertada puede no encontrarse. El compilador no lo ve; clippy sí, y el lint es deny.
@@ -75,13 +75,13 @@ Lo que un modelo competente suele fallar:
 | CR-TIP-02 | CRITICAL | `cargo clippy -- -D clippy::mutable_key_type` | Clave de `HashMap` o `BTreeMap` con mutabilidad interior que afecta a `Eq`, `Hash` u `Ord` |
 | CR-TIP-05 | WARNING | `cargo clippy -- -D clippy::from_over_into -D clippy::to_string_trait_impl` | `impl Into` o `impl ToString` escritos a mano |
 | CR-TIP-06 | WARNING | revisión | `Deref` o `DerefMut` simulando herencia en un tipo que no es puntero inteligente ni vista |
-| CR-TIP-07 | WARNING | `cargo clippy -- -D clippy::new_without_default` | `Default` derivado en un tipo con invariantes, o `pub fn new() -> Self` sin `Default` |
-| CR-TIP-10 | WARNING | `cargo semver-checks`; revisión | Blanket impl nuevo en un trait público; falta `#[non_exhaustive]` en enums o structs públicos que crecerán |
+| CR-TIP-07 | WARNING | `cargo clippy -- -D clippy::new_without_default`; revisión | `pub fn new() -> Self` sin `Default` (lo detecta clippy); `Default` derivado en un tipo con invariantes (solo revisión) |
+| CR-TIP-10 | WARNING | `cargo semver-checks` (herramienta externa: `cargo install cargo-semver-checks`); revisión | Blanket impl nuevo en un trait público; falta `#[non_exhaustive]` en enums o structs públicos que crecerán |
 | CR-TIP-12 | WARNING | `cargo clippy -- -D clippy::cast_possible_truncation` | `as` entre enteros con posible truncamiento |
 | CR-TIP-16 | SUGGESTION | revisión | `Box<dyn Trait>` con un conjunto cerrado de variantes: usa `enum` y `match` |
 | CR-TIP-18 | SUGGESTION | revisión | `Display` que ignora el formateador (`write!` en vez de `f.pad`) |
 | CR-TIP-19 | CRITICAL | revisión; `cargo test` con un `HashMap` de prueba | `impl Borrow<T>` cuyos `Eq`, `Ord` o `Hash` difieren de los del propietario; usa `AsRef<T>` si no hay equivalencia exacta |
-| CR-TIP-20 | WARNING | `cargo rustc -- -W missing-debug-implementations` | Tipo público sin `Debug`; si guarda secretos, `Debug` redactado a mano |
+| CR-TIP-20 | WARNING | `cargo clippy -- -W missing-debug-implementations`, o `[lints.rust] missing_debug_implementations = "warn"` | Tipo público sin `Debug`; si guarda secretos, `Debug` redactado a mano |
 | CR-TIP-21 | WARNING | revisión | `#[derive(Clone)]` sobre un tipo genérico con `Arc<T>` o `PhantomData<T>` que impone `T: Clone` innecesario |
 
 ## Referencias

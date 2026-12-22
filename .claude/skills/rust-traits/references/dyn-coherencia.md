@@ -18,7 +18,7 @@
 Un trait es dyn compatible si:
 
 - sus supertraits también lo son y `Sized` no es supertrait;
-- ningún método devuelve `Self`, tiene genéricos de tipo propios ni toma `Self` por valor, salvo con `where Self: Sized`; receptores válidos: `&self`, `&mut self`, `Box<Self>`, `Rc<Self>`, `Arc<Self>`, `Pin<P>` con `P` uno de ellos;
+- ningún método devuelve o recibe `Self` como tipo ni tiene genéricos de tipo propios, salvo con `where Self: Sized` (un receptor `self` por valor sí es compatible, aunque no se pueda llamar sobre `dyn`); receptores válidos: `&self`, `&mut self`, `Box<Self>`, `Rc<Self>`, `Arc<Self>`, `Pin<P>` con `P` uno de ellos;
 - no tiene funciones asociadas sin receptor (salvo `where Self: Sized`);
 - no tiene constantes asociadas ni GATs;
 - no usa `async fn` ni `-> impl Trait` en métodos sin `where Self: Sized`.

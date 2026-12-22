@@ -34,6 +34,7 @@
 | `Borrow<T>` | Buscar en colecciones con otro tipo | Exige que `Eq`, `Ord` y `Hash` coincidan con los de `T` |
 | `Display` | Texto para el usuario | Base de `ToString`; nunca implementes `ToString` (`to_string_trait_impl`) |
 
+- Desde ≥1.100 `Infallible` es alias de `!` (`pub type Infallible = !;`): son el mismo tipo, así que no se pueden escribir `impl From<Infallible>` e `impl From<!>` a la vez (E0119).
 - Orden de preferencia para `A → B`: método propio descriptivo (`to_*`, `as_*`, `into_*`) < `From` < `TryFrom` < `FromStr` si viene de texto.
 - `fn new(name: impl Into<String>)` solo si la función posee el texto; si solo lee, `&str` o `impl AsRef<str>`.
 - `Borrow` frente a `AsRef`: por `Borrow<str>` funciona `HashMap<String, V>::get(&str)`. Si la equivalencia no es exacta, `AsRef`; un `Borrow` incoherente hace fallar los lookups sin error.

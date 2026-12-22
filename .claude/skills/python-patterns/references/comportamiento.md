@@ -32,6 +32,10 @@ class VCSGateway(Protocol):
     def has_uncommitted_changes(self) -> bool: ...
 
 
+class VCSError(Exception):
+    """Error de dominio: el dominio no conoce subprocess."""
+
+
 class GitCliAdapter:
     """Confina el binario git tras VCSGateway con subprocess seguro."""
 
@@ -40,15 +44,19 @@ class GitCliAdapter:
         self._timeout = timeout_seconds
 
     def _execute(self, arguments: list[str]) -> str:
-        completed = subprocess.run(
-            ["git", "-C", self._workspace, *arguments],
-            shell=False,
-            check=True,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=self._timeout,
-        )
+        try:
+            completed = subprocess.run(
+                ["git", "-C", self._workspace, *arguments],
+                shell=False,
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=self._timeout,
+            )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            msg = f"git {arguments[0]} falló: {exc}"
+            raise VCSError(msg) from exc
         return completed.stdout.strip()
 
     def get_current_branch(self) -> str:

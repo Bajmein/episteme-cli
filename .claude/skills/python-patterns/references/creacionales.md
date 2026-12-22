@@ -226,6 +226,7 @@ class ServiceEnvironment:
     port: int
     tls_enabled: bool
     workers: int
+    timeout_seconds: float
 
 
 class ServiceEnvironmentBuilder:
@@ -234,6 +235,7 @@ class ServiceEnvironmentBuilder:
         self._port = 8000
         self._tls_enabled = True
         self._workers = 4
+        self._timeout_seconds = 30.0
 
     def with_host(self, host: str) -> Self:
         if not host.strip():
@@ -260,12 +262,20 @@ class ServiceEnvironmentBuilder:
         self._workers = workers
         return self
 
+    def with_timeout(self, seconds: float) -> Self:
+        if seconds <= 0:
+            msg = "timeout debe ser > 0"
+            raise ValueError(msg)
+        self._timeout_seconds = seconds
+        return self
+
     def build(self) -> ServiceEnvironment:
         return ServiceEnvironment(
             host=self._host,
             port=self._port,
             tls_enabled=self._tls_enabled,
             workers=self._workers,
+            timeout_seconds=self._timeout_seconds,
         )
 
 
@@ -315,7 +325,7 @@ def _verify_creational() -> None:
         .with_workers(8)
         .build()
     )
-    assert env == ServiceEnvironment("0.0.0.0", 8443, True, 8)
+    assert env == ServiceEnvironment("0.0.0.0", 8443, True, 8, 30.0)
 
 
 if __name__ == "__main__":

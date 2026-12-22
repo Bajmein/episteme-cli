@@ -15,7 +15,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 
 ## Reglas
 
-Clases, funciones y módulos ya son objetos de primera clase y el polimorfismo es estructural (`Protocol`). Antes de añadir una jerarquía, aplica los dos filtros.
+Clases, funciones y módulos ya son objetos de primera clase y el polimorfismo es estructural (`Protocol`). Antes de añadir una jerarquía, aplica dos filtros: (1) una abstracción de un solo método y sin estado es una función o `Callable`, no una clase; (2) las invariantes se validan una vez, al construir el tipo.
 
 - Abstracción de un solo método y sin estado → función o `type X = Callable[...]`, no clase. La propia clase es ya una factoría: pásala como `Callable[[], Port]`, sin `Creator` ni herencia.
 - Un valor de dominio entra por un constructor que valida una sola vez en la frontera («parsear, no validar») y devuelve un objeto inmutable (`@dataclass(frozen=True, slots=True)`). Valida en `__post_init__` o en `parse()`/`from_raw()`; el núcleo no vuelve a validar.
@@ -29,7 +29,7 @@ Clases, funciones y módulos ya son objetos de primera clase y el polimorfismo e
 - Strategy: `Callable` si no hay estado; `Protocol` solo con varios métodos coordinados o estado propio (p. ej. rate limiter con ventana).
 - Command: dataclass frozen con tipos exactos. En el bus, `register[C]` envuelve el handler en un adaptador que hace `isinstance(command, command_type)` antes de `handle`, para seguridad estática y en runtime sin supresiones.
 - Extensión de un flujo → hooks opcionales (`Callable[[T], None] | None`) en un dataclass, en vez de Template Method con métodos abstractos (acopla al ciclo del padre y al MRO).
-- Estados finitos → una sola función con `match` sobre `(estado, evento)` y `assert_never` en el `case _`. Si cada estado lleva datos propios, unión cerrada `type S = Draft | Published` de dataclasses frozen en lugar de `Enum`.
+- Estados finitos → una sola función con `match` sobre el estado actual (o `(estado, evento)`), el evento comprobado en cada rama, y `assert_never` en el `case _`. Si cada estado lleva datos propios, unión cerrada `type S = Draft | Published` de dataclasses frozen en lugar de `Enum`.
 - Importes y tasas: `Decimal` con `quantize()` explícito, o enteros en unidades mínimas. Nunca `float`.
 - XML o texto estructurado: `ElementTree` (que escapa) con nombres de etiqueta validados; nunca f-strings.
 
@@ -96,7 +96,7 @@ class Port:
 | ID | Nivel | Comando | Criterio de fallo |
 |---|---|---|---|
 | CR-PAT-01 | WARNING | revisión de la frontera de dominio | Se valida lo mismo en varios puntos del dominio en vez de parsear una vez en la frontera hacia tipos con invariantes. |
-| CR-PAT-02 | SUGGESTION | revisión de abstracciones; `uv run ruff check --select B,PL,S src/` y `uv run ty check src/` | Clase de un solo método sin estado que envuelve lógica trivial donde bastaba una función o `Callable`. |
+| CR-PAT-02 | SUGGESTION | revisión manual: busca clases con un único método público y sin atributos (ruff no tiene regla para esto) | Clase de un solo método sin estado que envuelve lógica trivial donde bastaba una función o `Callable`. |
 
 ## Referencias
 

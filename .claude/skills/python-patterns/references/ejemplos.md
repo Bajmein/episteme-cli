@@ -99,10 +99,126 @@ def send_metric_safe(name: str, client: dict[str, str] | None = None) -> dict[st
     return active_client
 ```
 
+## Variantes cortas
+
+Abstract Factory como `Protocol` (familia coherente, intercambiable en tests):
+
+```python
+from typing import Protocol
+
+
+class Engine(Protocol):
+    def run(self, sql: str) -> list[tuple[str, ...]]: ...
+
+
+class Transactions(Protocol):
+    def commit(self) -> None: ...
+
+
+class InfraFactory(Protocol):
+    def engine(self) -> Engine: ...
+    def transactions(self) -> Transactions: ...
+
+
+class FakeEngine:
+    def run(self, sql: str) -> list[tuple[str, ...]]:
+        return [("ok",)]
+
+
+class FakeTransactions:
+    committed = False
+
+    def commit(self) -> None:
+        self.committed = True
+
+
+class FakeInfra:
+    def engine(self) -> Engine:
+        return FakeEngine()
+
+    def transactions(self) -> Transactions:
+        return FakeTransactions()
+
+
+def run_job(infra: InfraFactory) -> int:
+    rows = infra.engine().run("select 1")
+    infra.transactions().commit()
+    return len(rows)
+
+
+assert run_job(FakeInfra()) == 1
+```
+
+Registro con `__init_subclass__` (las subclases se anotan solas; el registro guarda clases):
+
+```python
+from typing import ClassVar
+
+
+class Codec:
+    registry: ClassVar[dict[str, type["Codec"]]] = {}
+
+    def __init_subclass__(cls, *, name: str, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        if name in Codec.registry:
+            raise ValueError(f"codec duplicado: {name}")
+        Codec.registry[name] = cls
+
+
+class Gzip(Codec, name="gzip"):
+    pass
+
+
+assert Codec.registry["gzip"] is Gzip
+```
+
+`lazy import` (`≥3.15`, PEP 810): el módulo se carga al primer uso, no al arrancar.
+
+```python
+lazy import json
+
+
+def dump(data: dict[str, int]) -> str:
+    return json.dumps(data)
+
+
+assert dump({"a": 1}) == '{"a": 1}'
+```
+
+Composite con operaciones externas (`match` sobre una unión cerrada, cuando las operaciones crecen más que los tipos):
+
+```python
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class Leaf:
+    cost: float
+
+
+@dataclass(frozen=True, slots=True)
+class Group:
+    children: tuple["Node", ...]
+
+
+type Node = Leaf | Group
+
+
+def total(node: Node) -> float:
+    match node:
+        case Leaf(cost):
+            return cost
+        case Group(children):
+            return sum(total(c) for c in children)
+
+
+assert total(Group((Leaf(1.0), Group((Leaf(2.0),))))) == 3.0
+```
+
 ## Comandos de verificación
 
 ```bash
-# Defaults mutables o con llamadas (B006/B008), XML (S314/S405), subprocesos (S602/S603)
+# Defaults mutables o con llamadas (B006/B008), XML (S314), subprocesos (S602/S603)
 uv run ruff check --select B,PL,S src/
 # Tipos, Self, CommandBus genérico y exhaustividad con assert_never
 uv run ty check src/

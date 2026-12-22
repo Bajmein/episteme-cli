@@ -21,7 +21,7 @@ Versiones verificadas en diciembre de 2026 (confirma la actual antes de fijarlas
 
 ### Apagado ordenado
 
-`axum::serve(listener, app).with_graceful_shutdown(fut)` deja terminar las peticiones en vuelo. `fut` escucha Ctrl+C y SIGTERM (el orquestador envía SIGTERM; en Windows solo existe Ctrl+C: `#[cfg(unix)]`). Tras `serve`, cierra el pool (`pool.close().await`) y suelta los guards de tracing. Para acotar el drenado no envuelvas `axum::serve` en `timeout` (mataría también el servicio sano): lanza `serve` con `tokio::spawn`, espera la señal y entonces `tokio::time::timeout(plazo, handle)`.
+`axum::serve(listener, app).with_graceful_shutdown(fut)` deja terminar las peticiones en vuelo. `fut` escucha Ctrl+C y SIGTERM (el orquestador envía SIGTERM; en Windows solo existe Ctrl+C: `#[cfg(unix)]`). Tras `serve`, cierra el pool (`pool.close().await`) y suelta los guards de tracing. Para acotar el drenado no envuelvas `axum::serve` en `timeout` (mataría también el servicio sano): lanza `serve` con `tokio::spawn`, espera la señal y entonces `tokio::time::timeout(plazo, &mut handle)`. Si vence, llama a `handle.abort()`: soltar el `JoinHandle` no detiene la tarea y las peticiones lentas siguen vivas.
 
 ## reqwest 0.13
 

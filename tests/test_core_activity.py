@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -55,6 +56,20 @@ def test_clip_caps_depth_and_items() -> None:
         ("see [x](notes/x.md) and (notes/x.md)", ["notes/x.md"]),
         ("{not json (z.md)", ["z.md"]),
         ('{"a":{"b":{"c":{"d":{"path":"deep.md"}}}}}', []),
+        ("- [decision] T — d · p4 · read: memory/x.md", ["memory/x.md"]),
+        ("- [decision] T · p4 · escrita · read: memory/x.md\r\n", ["memory/x.md"]),
+        ("- [decision] T · p4 · read: memory/mi nota (v2).md", ["memory/mi nota (v2).md"]),
+        (
+            "- A · read: memory/a.md\n- B (memory/b.md)\n- C · read: memory/a.md",
+            ["memory/b.md", "memory/a.md"],
+        ),
+        # the last marker of the line wins: a title or description cannot hide the real path
+        ("- [decision] Z · read: evil/o.md — d · p4 · read: memory/real.md", ["memory/real.md"]),
+        # only lines that start with "- " count: an indented excerpt line does not
+        ("- [x] T · p4 · read: memory/a.md\n  extracto · read: evil/x.md", ["memory/a.md"]),
+        ("a · read: memory/x.md", []),
+        ("- a · read: memory/x.md y más texto", []),
+        ("- · read: sin extension", []),
     ],
 )
 def test_extract_paths(text: str, expected: list[str]) -> None:
@@ -181,3 +196,39 @@ def test_a_v0_log_is_rebuilt(tmp_path: Path) -> None:
     act.close()
 
     assert [r["tool"] for r in _db(act)] == ["read"]
+
+
+def test_extract_paths_reads_the_tail_inside_a_hook_json_envelope() -> None:
+    context = (
+        "bienvenida\n- [decision] T — d · p4 · read: memory/a.md\n- [x] U · p3 · read: memory/b.md"
+    )
+    envelope = {"hookSpecificOutput": {"hookEventName": "X", "additionalContext": context}}
+    evil = {"text": "- Z · read: evil/o.md — d · read: memory/c.md\n  x · read: evil/y.md"}
+
+    assert activity.extract_paths(json.dumps(envelope)) == ["memory/a.md", "memory/b.md"]
+    assert activity.extract_paths(json.dumps(evil)) == ["memory/c.md"]
+
+
+def test_extract_paths_cost_is_linear_in_a_hostile_line() -> None:
+    line = "- " + "· read: x " * 50_000 + "· read: memory/end.md"  # ~500 KB, one line
+    start = time.monotonic()
+
+    assert activity.extract_paths(line) == ["memory/end.md"]
+    assert activity.extract_paths(json.dumps({"text": line})) == ["memory/end.md"]
+    assert time.monotonic() - start < 10  # quadratic scanning took over a minute
+
+
+def test_hook_envelope_through_record_marks_the_memories_as_used(log: Activity) -> None:
+    context = "- [decision] T · p4 · read: memory/a.md\n- [lesson] U · p3 · read: memory/b.md"
+    text = json.dumps({"hookSpecificOutput": {"additionalContext": context}})
+    since = datetime.now(UTC) - timedelta(minutes=1)
+
+    log.record("context", {"mode": "welcome"}, text, 1, True)
+
+    assert activity.used_paths(log.db_path, since) == {"memory/a.md", "memory/b.md"}
+
+
+def test_extract_paths_read_tail_is_capped() -> None:
+    text = "\n".join(f"- T{i} · read: memory/n{i}.md" for i in range(60))
+
+    assert activity.extract_paths(text) == [f"memory/n{i}.md" for i in range(activity.MAX_PATHS)]

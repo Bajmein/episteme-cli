@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sqlite3
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ ARG_KEYS = (
     "trigger", "source", "reason", "origin", "slug", "to", "urgent",
 )  # fmt: skip
 _MD_IN_PARENS = re.compile(r"\(([^()\s]+\.md)\)")
+READ_MARK = " · read: "  # ends a memory line of episteme-memory: "- [type] title · read: <path>.md"
 
 _SCHEMA = """
 create table calls (
@@ -90,16 +92,42 @@ def _walk_list(node: list[Any], depth: int, found: list[str]) -> None:
         _walk(item, depth + 1, found)
 
 
+def _strings(node: Any, depth: int = 0) -> Iterator[str]:
+    """The strings of a decoded JSON value, down to ``MAX_WALK_DEPTH`` + 1 levels."""
+    if isinstance(node, str):
+        yield node
+    elif depth <= MAX_WALK_DEPTH + 1 and isinstance(node, (dict, list)):
+        for child in node.values() if isinstance(node, dict) else node:
+            yield from _strings(child, depth + 1)
+
+
+def _read_tails(text: str) -> list[str]:
+    """Paths after the last ``READ_MARK`` of each line that starts with ``- ``, if ``.md``."""
+    found = []
+    for line in text.splitlines():
+        if line.startswith("- "):
+            _, mark, tail = line.rpartition(READ_MARK)
+            if mark and tail.rstrip().endswith(".md"):
+                found.append(tail.strip())
+    return found
+
+
 def extract_paths(text: str) -> list[str]:
-    """Vault paths that appear in a tool result (JSON ``path``/``paths`` or ``(x.md)``)."""
+    """Vault paths in a tool result: JSON ``path``, ``(x.md)`` or a ``· read: x.md`` line end."""
     found: list[str] = []
+    texts = [text]
     if text.lstrip().startswith(("{", "[")):
         try:
-            _walk(json.loads(text), 0, found)
+            data = json.loads(text)
         except ValueError:
-            # Not valid JSON after all: the ``(x.md)`` scan below still applies.
+            # Not valid JSON after all: the text scan below still applies.
             pass
+        else:
+            _walk(data, 0, found)
+            texts = list(_strings(data))  # a hook answers in a JSON envelope: lines are escaped
     found.extend(_MD_IN_PARENS.findall(text))
+    for part in texts:
+        found.extend(_read_tails(part))
     return list(dict.fromkeys(found))[:MAX_PATHS]
 
 

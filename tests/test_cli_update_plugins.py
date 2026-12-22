@@ -98,7 +98,8 @@ def test_plugins_are_updated_before_the_projects_are_resynced(world) -> None:
     fake.have("memory", "0.43.0", "local")
     code, out = env.run("update")
     assert code == 0, out
-    assert f"episteme-memory@episteme in {shown(fake.project)}: 0.43.0 -> 0.43.1 (--scope local)" in out
+    where = shown(fake.project)
+    assert f"episteme-memory@episteme in {where}: 0.43.0 -> 0.43.1 (--scope local)" in out
     assert "restart Claude Code" in out
     assert fake.events.index("resync") > fake.events.index(
         "claude plugin update episteme-memory@episteme --scope local"

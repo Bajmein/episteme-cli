@@ -33,7 +33,7 @@ Cada uno tiene su GIL, módulos, builtins y GC, con arranque y memoria muy infer
 - `from concurrent.futures import InterpreterPoolExecutor`: **no** vive en `concurrent.interpreters`.
 - Bajo nivel (`concurrent.interpreters`): `create()`, `prepare_main(**kw)` (inyecta en `__main__` del subintérprete), `exec()`, `call()`, `call_in_thread()`, `create_queue(maxsize=...)`, `close()`.
 - `interpreters.is_shareable(obj)`: pasan sin serializar `None`, `bool`, `int`, `float`, `str`, `bytes`, `memoryview`, tuplas de shareables y las `Queue` de intérpretes. Una `list` o `dict` mutable no.
-- El callable de `submit()` va en un módulo puro e importable (en `PYTHONPATH` o instalado), nunca en `__main__`. Un módulo que importe en el nivel superior una extensión C sin inicialización multifase (p. ej. `_tracemalloc`) lanza `ImportError` en el subintérprete.
+- El callable de `submit()` viaja por referencia (módulo y nombre): ponlo en un módulo puro, de nivel superior e importable (en `PYTHONPATH` o instalado). Un callable en el script lanzador también funcionó en 3.14 y 3.15. Si el módulo no se encuentra, o importa en el nivel superior una extensión C sin inicialización multifase (p. ej. `_tracemalloc`), `future.result()` lanza `NotShareableError` ("object could not be unpickled") y su `__cause__` trae el `ModuleNotFoundError` o el `ImportError`.
 - Cada subintérprete arma su `sys.path` desde el entorno: un `sys.path.insert()` en el principal no le llega.
 - Dentro del callable no uses expresiones generadoras sobre globals del módulo: en 3.14 y 3.15.0 dan `NameError` (el `sum(math.isqrt(v) for ...)` falla; el bucle o la lista por comprensión funcionan). Compruébalo con un test del worker en un pool real.
 

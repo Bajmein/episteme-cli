@@ -17,7 +17,7 @@ Toda bifurcación concurrente se cierra en el mismo bloque léxico en que nace. 
 
 - `CancelledError` hereda de `BaseException`. No lo captures con `except BaseException:` sin relanzarlo.
 - `except asyncio.CancelledError: raise` sin limpieza es código muerto (ruff `TRY203`). Captúralo solo para drenar buffers, liberar recursos o registrar telemetría, y relánzalo.
-- No hagas `await` largos dentro de ese `except`/`finally`: la tarea sigue cancelada y un segundo `cancel()` los interrumpe. Para limpieza que debe acabar, `asyncio.timeout()` acotado o `asyncio.shield()`.
+- No hagas `await` largos dentro de ese `except`/`finally`: en asyncio la cancelación se entrega una vez, así que corren, pero un segundo `cancel()` (del timeout o del grupo) los interrumpe; en anyio y trio se reentrega en cada `await` mientras el scope siga cancelado. Para limpieza que debe acabar, `asyncio.timeout()` acotado o `asyncio.shield()`.
 
 ## Plazos
 

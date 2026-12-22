@@ -16,7 +16,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 
 - **R-31 · Elegir modelo (≥3.14 / ≥3.15).** E/S masiva: `asyncio`. CPU puro: `InterpreterPoolExecutor` (≥3.14) o procesos con `forkserver`. `3.14t`/`3.15t` solo si todas las extensiones dejan `sys._is_gil_enabled() is False`. Motivo: evita contención del GIL en CPU, procesos de más en E/S y reactivaciones silenciosas del GIL.
 - **R-32 · Lanzar o cancelar tareas (≥3.14 / ≥3.15).** `asyncio.TaskGroup` (o `anyio.create_task_group()`); `TaskGroup.cancel()` en ≥3.15. Nunca `create_task()` huérfano, nunca tragar `CancelledError`, nunca políticas de bucle legacy (se eliminan en 3.16). Motivo: sin fugas de tareas ni bloqueos al cancelar.
-- **R-33 · Código bloqueante o fan-out dentro de asyncio.** I/O síncrono o CPU a `asyncio.to_thread()` o a un pool; acota siempre con `asyncio.Semaphore` y `asyncio.Queue(maxsize=...)`. Motivo: bloquear el bucle congela todas las corrutinas; el fan-out sin límite da OOM.
+- **R-33 · Código bloqueante o fan-out dentro de asyncio.** I/O bloqueante a `asyncio.to_thread()`; CPU a `InterpreterPoolExecutor` o a procesos (hilos solo en free-threading); acota siempre con `asyncio.Semaphore` y `asyncio.Queue(maxsize=...)`. Motivo: bloquear el bucle congela todas las corrutinas; el fan-out sin límite da OOM.
 - **R-34 · Red asíncrona y generadores async.** Toda espera de red bajo `asyncio.timeout()` (y timeout propio en el cliente HTTP); generadores cerrados con `contextlib.aclosing()`. Motivo: corrutinas colgadas y fugas de descriptores al interrumpir `async for`.
 - **R-35 · Servicios de larga vida y contexto (≥3.14).** Apagado ordenado en `SIGTERM`/`SIGINT` con plazo de drenado acotado; contexto por petición en `contextvars.ContextVar`; `-X context_aware_warnings` bajo free-threading. Motivo: no cortar peticiones en vuelo ni contaminar entre peticiones.
 
@@ -71,13 +71,13 @@ Con entrada externa ilimitada no crees una tarea por elemento como arriba: usa e
 | CPU con estado independiente (≥3.14) | `InterpreterPoolExecutor` | arranca más rápido que un proceso; GIL y GC aislados |
 | CPU sobre estructuras grandes compartidas | `3.14t`/`3.15t` + locks | paralelismo real sin copiar ni serializar |
 | Extensión C insegura, o aislar un segfault | `ProcessPoolExecutor` (`forkserver`) | aislamiento del kernel |
-| No sabes si es E/S o CPU | medir con `python -m profiling.sampling run --mode wall` | elegir con datos |
+| No sabes si es E/S o CPU | medir con `python -m profiling.sampling run --mode wall` (≥3.15) | elegir con datos |
 
 Por defecto, `3.15t` es opt-in: cámbialo cuando el código sea CPU-bound en Python puro o en Rust/C con `Py_MOD_GIL_NOT_USED`, `sys._is_gil_enabled()` dé `False` tras importar todo y el CI incluya tests de contención con `threading.Barrier`.
 
 ## Gotchas
 
-- `InterpreterPoolExecutor` está en `concurrent.futures`, no en `concurrent.interpreters`. Su callable no puede vivir en `__main__` ni en un módulo que importe extensiones C sin inicialización multifase; ponlo en un módulo puro importable.
+- `InterpreterPoolExecutor` está en `concurrent.futures`, no en `concurrent.interpreters`. El callable viaja por referencia: ponlo en un módulo de nivel superior importable por el subintérprete. Si el módulo no se encuentra o importa una extensión C sin inicialización multifase (p. ej. `_tracemalloc`), `result()` lanza `NotShareableError` con el `ImportError` o `ModuleNotFoundError` como causa.
 - En un worker de subintérprete, una expresión generadora sobre globals del módulo (`sum(math.isqrt(v) for ...)`) lanza `NameError` en 3.14 y 3.15.0; usa un bucle o una lista por comprensión.
 - Un subintérprete arma su `sys.path` desde el entorno: un `sys.path.insert()` en el principal no le llega.
 - Free-threading: los locks de `dict`/`list` evitan corrupción, no hacen atómico `d[k] += 1` ni `if k not in d: d[k] = ...`; sigue haciendo falta `threading.Lock`. Un objeto caliente compartido entre muchos hilos rebota líneas de caché: particiona o usa `memoryview`.
@@ -91,7 +91,7 @@ Por defecto, `3.15t` es opt-in: cámbialo cuando el código sea CPU-bound en Pyt
 
 ## Checklist
 
-- **CR-CONC-01 · CRITICAL.** `uv run ruff check --select ASYNC`. Falla si hay I/O síncrono (`time.sleep`, `open`, `requests`, `sqlite3`) o cómputo pesado dentro de `async def` sin `asyncio.to_thread()` o pool (R-33).
+- **CR-CONC-01 · CRITICAL.** `uv run ruff check --select ASYNC` detecta `time.sleep`, `open`, `requests`/HTTP síncrono y `subprocess` dentro de `async def`; `sqlite3`, drivers SQL síncronos y cómputo pesado (hashing, parseo grande) no los detecta: revisión manual de cada `async def` buscando llamadas que no hacen `await`. Falla si queda alguno sin `asyncio.to_thread()` o pool (R-33).
 - **CR-CONC-02 · CRITICAL.** Revisión de tareas async. Falla si hay `asyncio.create_task()` sin referencia retenida ni `TaskGroup`, o un `except BaseException:` / `except CancelledError:` que impide propagar la cancelación (R-32).
 - **CR-CONC-03 · WARNING.** Revisión de límites async. Falla si hay fan-out sobre entrada externa sin `Semaphore` ni `Queue(maxsize=...)`, o una llamada de red sin `asyncio.timeout()` (R-33, R-34).
 - **CR-CONC-04 · WARNING.** Revisión de subintérpretes y `3.15t`. Falla si `InterpreterPoolExecutor` se importa de `concurrent.interpreters`, o si se despliega en `3.14t`/`3.15t` sin verificar `sys._is_gil_enabled() is False` tras importar dependencias (R-31).

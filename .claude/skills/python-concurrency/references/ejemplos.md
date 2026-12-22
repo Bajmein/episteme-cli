@@ -146,60 +146,79 @@ import sys
 logger = logging.getLogger("shutdown")
 
 
-async def run_with_graceful_shutdown() -> None:
+async def run_with_graceful_shutdown(drain_seconds: float = 1.0) -> int:
     stop_event = asyncio.Event()
+    queue: asyncio.Queue[int] = asyncio.Queue(maxsize=8)
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         with contextlib.suppress(NotImplementedError):  # Windows
             loop.add_signal_handler(sig, stop_event.set)
 
-    async def background_consumer() -> None:
+    done = 0
+
+    async def producer() -> None:  # deja de aceptar trabajo al parar
+        n = 0
+        while not stop_event.is_set():
+            await queue.put(n)
+            n += 1
+            await asyncio.sleep(0.005)
+
+    async def consumer() -> None:
+        nonlocal done
         try:
-            await stop_event.wait()
+            while True:
+                await queue.get()
+                try:
+                    await asyncio.sleep(0.01)
+                    done += 1
+                finally:
+                    queue.task_done()
         except asyncio.CancelledError:
-            logger.info("draining buffers")  # limpieza real, y se relanza
+            logger.info("consumer cancelled")  # limpieza real, y se relanza
             raise
 
     async with asyncio.TaskGroup() as tg:
-        consumer = tg.create_task(background_consumer(), name="consumer")
-        await asyncio.sleep(0.02)
-        stop_event.set()
+        producer_task = tg.create_task(producer(), name="producer")
+        consumer_task = tg.create_task(consumer(), name="consumer")
+        await asyncio.sleep(0.05)
+        stop_event.set()  # en producción lo dispara SIGTERM
+        await producer_task
+        try:
+            async with asyncio.timeout(drain_seconds):
+                await queue.join()  # drena lo que vuela
+        except TimeoutError:
+            logger.warning("drain deadline hit; %d items dropped", queue.qsize())
         if sys.version_info >= (3, 15):
             tg.cancel()  # el async with sale sin CancelledError
         else:
-            consumer.cancel()
+            consumer_task.cancel()
+    return done
 
 
 if __name__ == "__main__":
-    asyncio.run(run_with_graceful_shutdown())
+    assert asyncio.run(run_with_graceful_shutdown()) > 0
+    # plazo vencido: queda trabajo en la cola, se descarta y el grupo cierra igual
+    asyncio.run(run_with_graceful_shutdown(drain_seconds=0.001))
     print("ok")
 ```
+
+Al vencer el plazo, `asyncio.timeout` cancela el `join()` y lanza `TimeoutError`: registra lo descartado y cancela al consumidor.
 
 ## asyncio: bloqueo del bucle
 
 ```python
-# blocking_loop.py (❌ y ✅)
+# blocking_loop.py (❌)
 import asyncio
-import hashlib
 import time
 
 
 async def bad() -> None:
-    time.sleep(1)  # ❌ congela todas las tareas (ruff ASYNC251)
-
-
-def heavy_hash(data: bytes) -> str:
-    return hashlib.pbkdf2_hmac("sha256", data, b"salt", 200_000).hex()
-
-
-async def good() -> str:
-    await asyncio.sleep(1)  # ✅ espera cooperativa
-    return await asyncio.to_thread(heavy_hash, b"data")  # ✅ fuera del bucle
+    time.sleep(1)  # congela todas las tareas (ruff ASYNC251); usa await asyncio.to_thread(...)
 ```
 
 ## Subintérpretes: pool y colas
 
-El callable vive en un módulo importable y puro; el script que lo lanza no puede ser el módulo del worker.
+El callable vive en un módulo importable y puro de nivel superior: el pool lo envía por referencia (módulo y nombre). Un callable definido en el propio script lanzador también funcionó (3.14 y 3.15), pero un módulo que el subintérprete no encuentra o no puede importar falla (ver Gotchas).
 
 ```python
 # workers/cpu_worker.py

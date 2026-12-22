@@ -26,7 +26,7 @@ Comprobado compilando con rustc 1.100.1:
 - **Miri** **[nightly]** interpreta MIR y detecta UB: accesos fuera de límites, uso tras liberación, lectura de memoria sin inicializar, violaciones de aliasing y data races. Instálalo con `rustup +nightly component add miri` y corre `cargo +nightly miri test`. Es lento y no ejecuta FFI real: prueba la capa Rust.
 - No hay equivalente estable completo. En estable se complementa con sanitizers **[nightly]** (`-Zsanitizer=address`), `debug_assert!` en las invariantes, fuzzing y revisión estricta de cada `// SAFETY:`.
 - Modelos de aliasing: por defecto Stacked Borrows; Tree Borrows (`MIRIFLAGS="-Zmiri-tree-borrows"`) es más reciente y menos restrictivo para ciertos patrones con `UnsafeCell` y punteros derivados de referencias. Un código sano pasa bajo ambos. Cuál es el modelo por defecto del Miri más reciente: sin verificar.
-- Miri no se ejecutó al preparar esta skill (sin verificar en este entorno).
+- Miri sin verificar: no estaba instalado al escribir estas notas.
 - Lints recomendados donde haya `unsafe`: `undocumented_unsafe_blocks = "deny"`, `missing_safety_doc`, `multiple_unsafe_ops_per_block = "warn"`, `unsafe_op_in_unsafe_fn = "deny"`, `static_mut_refs = "deny"`; `unsafe_code = "forbid"` en los crates puros.
 
 ## Strict provenance y `MaybeUninit`
@@ -39,7 +39,7 @@ Comprobado compilando con rustc 1.100.1:
 
 **Consumir C desde Rust.** Declara el contrato en un crate `*-sys` con `unsafe extern "C"` y, encima, un crate seguro con tipos idiomáticos (RAII para liberar, `Result` para errores).
 
-- `bindgen` 0.73.2 (MSRV 1.71) genera las declaraciones desde cabeceras con `libclang`, en `build.rs` (salida en `OUT_DIR`) o como CLI para versionar el resultado y no exigir `libclang` al consumidor. Con `libclang` 22 emite `unsafe extern "C"` por defecto. Limita con `allowlist_function`.
+- `bindgen` 0.73.2 (MSRV 1.71) genera las declaraciones desde cabeceras con `libclang`, en `build.rs` (salida en `OUT_DIR`) o como CLI para versionar el resultado y no exigir `libclang` al consumidor. Con el `rust_target` por defecto y `libclang` 22 emite `unsafe extern "C"`; si fijas un `rust_target` o edición anteriores, revisa el resultado. Limita con `allowlist_function`.
 - Para pocas funciones, escríbelas a mano. Para las del sistema, el crate `libc` (estable 0.2.191; la 1.0 está en alpha, 1.0.0-alpha.5, y no es la versión por defecto).
 - `cc` 1.15.0 compila C propio desde `build.rs`.
 
@@ -61,7 +61,7 @@ Comprobado compilando con rustc 1.100.1:
 ## Plantillas de build
 
 ```rust,ignore
-// build.rs de un crate -sys: `bindgen = "0.73"` en [build-dependencies]. No compilado al preparar esta skill.
+// build.rs de un crate -sys: `bindgen = "0.73"` en [build-dependencies].
 fn main() {
     println!("cargo::rerun-if-changed=wrapper.h");
     let bindings = bindgen::Builder::default()
@@ -75,7 +75,7 @@ fn main() {
 ```
 
 ```toml
-# cbindgen.toml (no ejecutado al preparar esta skill)
+# cbindgen.toml
 language = "C"
 include_guard = "ACME_H"
 cpp_compat = true

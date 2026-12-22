@@ -53,6 +53,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 
 ## Gotchas
 
+- `unsafe` no apaga el borrow checker: solo autoriza cinco acciones (desreferenciar punteros crudos, llamar a `unsafe fn`, acceder a `static mut`, implementar un `unsafe trait`, leer campos de `union`). Un E0499, E0502 o E0505 no se arregla con `unsafe` y punteros crudos, sino con el diseño: dividir préstamos, `split_at_mut`, índices, `mem::take`, `Cell` o `RefCell`. Convertir la referencia en puntero crudo para callar el error suele acabar en UB por aliasing. Es legítimo en FFI, en estructuras que el compilador no puede verificar y en rendimiento medido.
 - `{err}` imprime solo el mensaje superior; `{err:#}`, la cadena en una línea; `{err:?}`, la cadena multilínea con backtrace. El `Display` de un envoltorio no interpola el texto de su `source()`: quien presenta el error recorre la cadena.
 - `#[from] io::Error` genérico pierde la ruta y hace indistinguibles los fallos de E/S: usa una variante con `path` y `#[source]`. Dos `#[from]` del mismo tipo en un enum dan E0119.
 - `anyhow::Error` no implementa `std::error::Error`: no sirve de `source` ni donde se exija esa bound. Convierte con `.into()` a `Box<dyn Error + Send + Sync>`.
@@ -82,7 +83,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 | CR-UNS-02 | CRITICAL | buscar `unsafe_code` en `[workspace.lints]` | `unsafe` fuera del crate aislado, o crate sin `unsafe_code = "forbid"` |
 | CR-UNS-03 | CRITICAL | `cargo +nightly miri test` **[nightly]** | función segura que puede causar UB con entradas seguras (unsound), o `unsafe` propio sin Miri en CI |
 | CR-UNS-04 | CRITICAL | `cargo clippy -- -D static_mut_refs -D unsafe_op_in_unsafe_fn` | referencia a `static mut`, `extern` sin `unsafe` en edición 2024, u operación insegura dentro de una `unsafe fn` sin bloque `unsafe {}` |
-| CR-UNS-05 | CRITICAL | `cargo clippy -- -D improper_ctypes_definitions` | panic que puede cruzar `extern "C"`, tipo no `#[repr(C)]` o no FFI-safe en una firma, o liberación con el asignador equivocado |
+| CR-UNS-05 | CRITICAL | `cargo clippy -- -D improper_ctypes_definitions` (solo tipos de la firma); el resto, revisión manual: cada `extern "C"` con `catch_unwind` y quién llama a `free` | panic que puede cruzar `extern "C"`, tipo no `#[repr(C)]` o no FFI-safe en una firma, o liberación con el asignador equivocado |
 
 ## Referencias
 

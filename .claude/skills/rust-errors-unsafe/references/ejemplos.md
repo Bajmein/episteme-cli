@@ -1,6 +1,6 @@
 # Ejemplos verificados
 
-Los snippets compilan en edición 2024 con `cargo clippy --all-targets -- -D warnings` y `cargo test` bajo Rust 1.100.1, con `thiserror` 2.0.21, `anyhow` 1.0.105 y `miette` 7.6.0 (verificado en diciembre de 2026; confirma las versiones actuales). El crate de prueba declara `unsafe_op_in_unsafe_fn = "deny"` y los módulos se llaman entre sí (`crate::errors`, `crate::boundary`). Los módulos de prueba de estos cuatro snippets (que comprueban cada resultado) se omiten aquí por brevedad. Miri, `bindgen` y `cbindgen` no se ejecutaron.
+Los snippets compilan en edición 2024 con `cargo clippy --all-targets -- -D warnings` y `cargo test` bajo Rust 1.100.1, con `thiserror` 2.0.21, `anyhow` 1.0.105 y `miette` 7.6.0 (verificado en diciembre de 2026; confirma las versiones actuales). El crate de prueba declara `unsafe_op_in_unsafe_fn = "deny"` y los módulos se llaman entre sí (`crate::errors`, `crate::boundary`). Los módulos de prueba de los cuatro primeros snippets se omiten. Miri no se ejecutó.
 
 ## Error tipado de librería, `?` y `let … else`
 
@@ -330,13 +330,9 @@ pub fn load_ok(path: &std::path::Path) -> Result<u16, LoadError> {
 pub fn first(v: &[u8]) -> u8 {
     unsafe { *v.as_ptr() }
 }
-// ✅
+// ✅ Sin unsafe: la alternativa segura rinde igual.
 pub fn first_ok(v: &[u8]) -> Option<u8> {
-    if v.is_empty() {
-        return None;
-    }
-    // SAFETY: `v` is not empty, so index 0 is valid.
-    Some(unsafe { *v.get_unchecked(0) })
+    v.first().copied()
 }
 
 #[expect(unsafe_code)]
@@ -367,5 +363,30 @@ pub fn good(s: &str) -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn greet(_name: *const std::ffi::c_char) -> String {
     String::new()
+}
+```
+
+## `unsafe` no salta el borrow checker
+
+```rust
+// ❌ E0499: dentro de `unsafe` siguen valiendo las reglas de préstamo.
+pub fn bad() {
+    let mut x = 0;
+    unsafe {
+        let a = &mut x;
+        let b = &mut x;
+        *a += 1;
+        *b += 1;
+    }
+}
+
+// ✅ Se divide el préstamo en vez de callar al compilador.
+pub fn swap_ends(v: &mut [u32]) {
+    let n = v.len();
+    if n < 2 {
+        return;
+    }
+    let (head, tail) = v.split_at_mut(n - 1);
+    std::mem::swap(&mut head[0], &mut tail[0]);
 }
 ```

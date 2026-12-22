@@ -253,7 +253,7 @@ El procesador de t-strings (SQL y HTML) está en [subprocess-sqlite-secretos.md]
 
 ```python
 # snippet: shell_bad.py
-# ❌ shell=True con entrada externa: el segundo comando se ejecuta (ruff S602); except: desnudo (E722)
+# ❌ shell=True con entrada externa: el segundo comando se ejecuta (ruff S602)
 import subprocess
 
 username = "root; echo INJECTED"
@@ -264,6 +264,7 @@ assert "INJECTED" in out.stdout.splitlines()  # una línea propia: se ejecutó c
 ```python
 # snippet: shell_ok.py
 # ✅ argv en lista: la entrada es un solo argumento, con timeout y excepción de dominio encadenada
+# (en producción usa la ruta absoluta del ejecutable o shutil.which; "echo" suelto es solo para la demostración)
 import subprocess
 
 username = "root; echo INJECTED"

@@ -15,11 +15,8 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 
 ## Reglas
 
-- **R-26 Excepciones.** Captura tipos concretos; nunca `except:` ni `except Exception: pass`. Traduce con `raise DomainError(...) from err` (causa interna) o `from None` (frontera pública que filtraría credenciales o rutas). Varios fallos a la vez: `ExceptionGroup` + `except*`. Motivo: preservar la causa y no tragar `KeyboardInterrupt`, `SystemExit` ni `CancelledError`.
-- **R-26a Contexto.** Añade contexto sin cambiar el tipo con `exc.add_note(...)` (`≥3.11`) y relanza con `raise`.
-- **R-26b `except` sin paréntesis (`≥3.14`, PEP 758).** `except A, B:` solo si no hay `as`; con `as err` los paréntesis siguen siendo obligatorios.
-- **R-27 Estado en disco.** Escribe en temporal del mismo directorio → `flush` + `os.fsync` → `os.chmod` → `os.replace` → `os.fsync` del directorio padre (POSIX). Motivo: sin cortes a medias, sin perder permisos ni la entrada de directorio.
-- **R-27a Codificación.** `encoding="utf-8"` explícito en toda apertura de texto (`PLW1514`). En `≥3.15` UTF-8 es el valor por defecto (PEP 686); en 3.14 se hereda el locale.
+- **R-26 Excepciones.** Captura tipos concretos; nunca `except:` ni `except Exception: pass`. Si capturas `BaseException` (o `except:`), relanza. Añade contexto sin cambiar el tipo con `exc.add_note(...)` (`≥3.11`) y relanza con `raise`. Traduce con `raise DomainError(...) from err` (causa interna) o `from None` (frontera pública que filtraría credenciales o rutas). Varios fallos a la vez: `ExceptionGroup` + `except*`. `except A, B:` sin paréntesis (`≥3.14`, PEP 758) solo si no hay `as`; con `as err` siguen siendo obligatorios. Motivo: preservar la causa; `except:` y `except BaseException` tragan `KeyboardInterrupt`, `SystemExit` y `CancelledError` (`except Exception` no).
+- **R-27 Estado en disco.** Escribe en temporal del mismo directorio → `flush` + `os.fsync` → `os.chmod` → `os.replace` → `os.fsync` del directorio padre (POSIX). Motivo: sin cortes a medias, sin perder permisos ni la entrada de directorio. Texto: `encoding="utf-8"` explícito en toda apertura (`PLW1514`). En `≥3.15` UTF-8 es el valor por defecto (PEP 686); en 3.14 se hereda el locale.
 - **R-28 Rutas y archivos.** Ruta con entrada de usuario: `.resolve()` en ambos extremos y `is_relative_to(root)`. `tarfile.extractall(..., filter="data")` explícito (PEP 706; en `≥3.14` ya es el valor por defecto). Compresión Zstandard: `compression.zstd` (`≥3.14`, PEP 784) en vez de paquetes externos.
 - **R-29 Inyección y deserialización.** `subprocess.run(argv_list, shell=False, check=True, timeout=...)`; `yaml.safe_load` + `isinstance(raw, dict)`; nada de `eval`/`exec`/`pickle` sobre datos externos (`pickle` solo en IPC entre procesos propios); SQL y HTML parametrizados o con procesadores de t-strings (`≥3.14`, PEP 750).
 - **R-30 Secretos, SQLite, claves.** Secretos redactados en `__repr__`, logs y excepciones; tokens con `secrets`, comparación con `hmac.compare_digest`. `sqlite3.connect(path, timeout=..., autocommit=...)` siempre con argumentos con nombre (`≥3.15` lo exige). Claves primarias ordenables: `uuid.uuid7()` (`≥3.14`).
@@ -52,6 +49,7 @@ Recomendación por defecto (cámbiala según la matriz de plataformas): omitir `
 - `sqlite3.connect(db, 5.0)` lanza `TypeError` en `≥3.15` (kw-only); los tres primeros parámetros de `create_function()` y `create_aggregate()` pasan a positional-only.
 - `yaml.safe_load` devuelve `None`, `list`, `int` o `str` con documentos válidos: valida la raíz antes de indexar.
 - `assert` desaparece con `python -O`: nunca para validar entradas, autorización o invariantes de seguridad (`S101`).
+- `except Exception` no atrapa `KeyboardInterrupt`, `SystemExit` ni `CancelledError` (heredan de `BaseException`); `except:` y `except BaseException` sí: relanza siempre.
 - No mezcles `except` y `except*` en el mismo `try` (`SyntaxError`).
 - `subprocess` en servicios con secretos en el entorno: pasa `env` explícito con lista blanca (`PATH`, `LANG`...); nunca secretos en `argv`.
 - `UnsafeLoader`, `yaml.load` sin `Loader` y `!!python/object` ejecutan código al cargar: solo `safe_load`.
@@ -61,20 +59,22 @@ Recomendación por defecto (cámbiala según la matriz de plataformas): omitir `
 
 | ID | Nivel | Comando | Falla si |
 |---|---|---|---|
-| CR-ERR-01 | CRITICAL | `uv run ruff check --select E722,BLE001` | `except:` desnudo o `except Exception: pass` que silencia fallos o traga `CancelledError`/`KeyboardInterrupt` |
+| CR-ERR-01 | CRITICAL | `uv run ruff check --select E722,BLE001,S110` | `except:` desnudo (traga `CancelledError`/`KeyboardInterrupt`), o `except Exception`/`except BaseException` con `pass` que silencia fallos reales |
 | CR-ERR-02 | WARNING | `uv run ruff check --select B904` | `raise` dentro de `except` sin `from err` (o `from None` intencionado) |
 | CR-ERR-03 | WARNING | revisión de concurrencia | `except Exception` alrededor de `TaskGroup` donde llegan `ExceptionGroup` que piden `except*` |
 | CR-IO-01 | CRITICAL | revisión de persistencia local | `write_text` u `open("w")` directos sobre estado o config, sin protocolo atómico completo |
-| CR-IO-02 | WARNING | `uv run ruff check --select PLW1514`; `python -X warn_default_encoding` | apertura de texto sin `encoding="utf-8"` con `>=3.14`; CRITICAL si la matriz incluye Windows |
+| CR-IO-02 | WARNING | `uv run ruff check --preview --select PLW1514`; `python -X warn_default_encoding` | apertura de texto sin `encoding="utf-8"` con `>=3.14`; CRITICAL si la matriz incluye Windows |
 | CR-IO-03 | CRITICAL | revisión de rutas y `tar` | `base / user_input` sin `.resolve()` + `is_relative_to`, o `extractall()` sin `filter="data"` |
 | CR-IO-04 | WARNING | revisión SQLite | `connect()` sin `autocommit` explícito ni `closing()`, o WAL activado dentro de una transacción |
-| CR-SEC-01 | CRITICAL | `uv run ruff check --select S602,S603`; `uv run bandit -c pyproject.toml -r src/` | `shell=True`, o sin `timeout`, sobre entrada externa |
+| CR-SEC-01 | CRITICAL | `uv run ruff check --select S602,S603`; `uv run bandit -c pyproject.toml -r src/`; revisión manual: `timeout=` en cada `subprocess.run` | `shell=True` sobre entrada externa (lo detectan las herramientas); `subprocess` sin `timeout` (solo revisión manual: ninguna regla lo marca) |
 | CR-SEC-02 | CRITICAL | `uv run ruff check --select S301,S307,S506`; `uv run bandit -r src/` | `eval`/`exec`/`pickle.loads`/`yaml.load` sin `SafeLoader` sobre datos no confiables, o `safe_load` sin `isinstance(raw, dict)` |
 | CR-SEC-03 | CRITICAL | revisión de SQL y HTML | SQL o HTML con f-strings o concatenación sobre datos externos |
 | CR-SEC-04 | CRITICAL | `uv run pip-audit --strict --locked` | vulnerabilidad conocida en el lock sin mitigación ni actualización |
 | CR-SEC-05 | CRITICAL | revisión de secretos y auth | secreto en `__repr__`, logs o argv; token comparado con `==`; `random` en vez de `secrets` |
 
-Pasada rápida: `uv run ruff check --select S,B,PLW1514,E722 src/` y `python -W error::SyntaxWarning -X warn_default_encoding -m pytest`.
+Pasada rápida: `uv run ruff check --preview --select S,B,PLW1514,E722 src/` y `python -W error::SyntaxWarning -X warn_default_encoding -m pytest`.
+
+`PLW1514` es regla en preview y con `target-version = "py315"` ruff no la emite (UTF-8 ya es el valor por defecto): con target 3.15 no avisa aunque falte `encoding`.
 
 ## Referencias
 

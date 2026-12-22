@@ -59,7 +59,7 @@ Si algo falla (`except BaseException`), borra el temporal y relanza. Implementac
 ## Codificación
 
 - `≥3.15`: UTF-8 por defecto en todos los sistemas (PEP 686; se anula con `PYTHONUTF8=0` o `-X utf8=0`).
-- `3.14`: omitir `encoding` hereda el locale; en Windows con páginas ANSI corrompe datos. Escribe `encoding="utf-8"` siempre (`PLW1514`; en runtime `-X warn_default_encoding`).
+- `3.14`: omitir `encoding` hereda el locale; en Windows con páginas ANSI corrompe datos. Escribe `encoding="utf-8"` siempre (`PLW1514`, regla en preview: `ruff check --preview`; con target 3.15 no avisa; en runtime `-X warn_default_encoding`).
 - Escribe con `newline=""` si el formato exige saltos de línea exactos.
 
 ## tar y compression.zstd

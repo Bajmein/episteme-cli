@@ -179,13 +179,20 @@ mod tests {
 }
 ```
 
-Olvidar el campo obligatorio en el typestate no compila. Como doctest de un crate de librería:
+Olvidar el campo obligatorio en el typestate no compila. Como doctest autónomo de un crate de librería:
 
 ````rust
 // file: typestate_falla.rs
 /// ```compile_fail,E0599
-/// use rust_patterns_check::construccion::TsBuilder;
-/// let _ = TsBuilder::new().build(); // no method `build` for TsBuilder<NoUrl>
+/// use std::marker::PhantomData;
+/// pub struct NoUrl;
+/// pub struct HasUrl;
+/// pub struct TsBuilder<U>(PhantomData<fn() -> U>);
+/// impl TsBuilder<HasUrl> {
+///     pub fn build(self) {}
+/// }
+/// let b: TsBuilder<NoUrl> = TsBuilder(PhantomData);
+/// b.build(); // no method named `build` found for `TsBuilder<NoUrl>`
 /// ```
 pub fn marker() {}
 ````

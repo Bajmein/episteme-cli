@@ -5,10 +5,7 @@
 - Guard propio: guarda lo necesario para deshacer y lo ejecuta en `drop` (restaurar directorio, borrar temporal, cerrar span, revertir transacción).
 - Commit explícito: `Option<Cleanup>` o flag; `commit(self)` lo consume con `take()` y, si en `drop` queda `Some`, hace rollback.
 - `Drop` no devuelve errores ni es `async`: si la limpieza puede fallar, ofrece `close(self) -> Result` y deja `Drop` como respaldo que ignora o registra. `BufWriter` ignora los errores de `flush` en `drop`.
-- `drop` no corre con `mem::forget`, ciclos de `Rc`, `process::exit`, `panic = "abort"` ni al abortar un hilo: no sirve para garantizar seguridad (`unsafe`), la fuga es segura.
-- Orden: los campos se destruyen en orden de declaración; las locales, en orden inverso. Un `drop` que entra en pánico durante un unwinding aborta el proceso.
-- `std::mem::DropGuard` (≥1.100): clausura al soltarse; `DropGuard::dismiss` lo desarma y devuelve el valor. `scopeguard` 1.2.0 (`defer!`, `guard`) si el MSRV es menor. Para guards reutilizables, un tipo propio es más legible.
-- `mem::take`, `mem::replace` y `Option::take` mueven un valor desde un `&mut` dejando uno válido: sirven para consumir campos en `drop` o en transiciones sin `clone`.
+- Orden de destrucción, `let _guard`, `DropGuard`, `scopeguard`, `mem::take` y qué no garantiza `Drop`: skill `rust-ownership`.
 
 ## Strategy
 
@@ -33,10 +30,7 @@ De más simple a más abierta: (1) enum con `match` si son pocas y cerradas; (2)
 
 ## Mutabilidad interior con propósito
 
-- `Cell<T>` (`T: Copy`) para contadores y flags en `&self`, sin coste.
-- `RefCell<T>`: préstamos dinámicos, pánico `already borrowed` si se viola. Préstamos cortos, nunca devuelvas un `Ref` fuera del tipo, `try_borrow*` donde sea defendible. Un `borrow()` en la condición de un `if let` sigue vivo en el cuerpo (en 2024 se suelta antes del `else`, no antes del cuerpo): cierra el ámbito antes de `borrow_mut`.
-- `OnceCell`/`OnceLock` (≥1.70) y `LazyLock` (≥1.80): valor calculado una vez; reemplazan `lazy_static` y `once_cell` en código nuevo.
-- `Arc<Mutex<T>>` es el análogo concurrente de `Rc<RefCell<T>>`. Si `&RefCell<T>` o `Rc<RefCell<T>>` aparece en una firma pública, es un olor.
+- `Cell`, `RefCell`, `OnceCell`/`OnceLock`/`LazyLock` y `Arc<Mutex<T>>`: skill `rust-ownership`. Aquí solo el patrón: la mutabilidad interior es un detalle oculto tras la API; `&RefCell<T>` o `Rc<RefCell<T>>` en una firma pública es un olor.
 - Alternativas: separar datos que se mutan de los que se leen, pasar `&mut` explícito, IDs/arena, canales o `Vec` + índices.
 - Cachés `RefCell<HashMap<..>>` u `OnceCell` mantienen `&self` en una API lógicamente inmutable, pero el tipo deja de ser `Sync`: documéntalo o usa `Mutex`/`OnceLock`.
 
@@ -123,7 +117,7 @@ impl Job {
                 Job::Running { attempt: attempt + 1 }
             }
             (Job::Running { .. }, Event::Error(reason)) => Job::Failed { reason },
-            // Combinación ilegal: se conserva el estado.
+            // Descarte intencional: toda combinación no listada conserva el estado (la máquina ignora el evento).
             (state, _) => state,
         }
     }

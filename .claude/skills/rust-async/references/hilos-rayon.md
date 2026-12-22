@@ -44,7 +44,10 @@ Modelo de memoria de C++20.
 | `AcqRel` | Ambos, en read-modify-write (`fetch_add`, `compare_exchange`) | RMW que publica y consume |
 | `SeqCst` | Orden total global; sobrecoste medible en ARM/POWER | Solo con varias variables que exigen orden total, y sabiendo por qué |
 
-Ante la duda, un `Mutex` es correcto y casi siempre lo bastante rápido. Atómicos complejos: prueba con `loom` (sin verificar aquí) o Miri.
+Ante la duda, un `Mutex` es correcto y casi siempre lo bastante rápido. Atómicos complejos: pruébalos con `loom` o Miri.
+
+- `loom`: dependencia de desarrollo; el código bajo prueba importa los tipos de `loom::sync::*` y `loom::thread` en lugar de los de `std` (con `#[cfg(loom)]`), y la prueba corre dentro de `loom::model(|| { .. })`, que explora los interleavings. Se activa con `RUSTFLAGS="--cfg loom" cargo test --release`; declara `[lints.rust] unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)'] }` en `Cargo.toml` para que `cfg(loom)` no avise. Verificado: compila con y sin `--cfg loom`; no ejecuté `loom::model`.
+- Miri: `cargo +nightly miri test`; exige el toolchain nightly con el componente `miri` (`rustup +nightly component add miri`).
 
 ## rayon
 

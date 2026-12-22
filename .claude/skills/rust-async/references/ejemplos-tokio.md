@@ -208,7 +208,8 @@ async fn main() -> std::io::Result<()> {
     }
 
     token.cancel();
-    // Bounded drain: do not hang a deploy on a stuck task.
+    // Bounded drain: do not hang a deploy on a stuck task. TaskTracker does not abort:
+    // on timeout we only stop waiting (with a JoinSet, call shutdown().await instead).
     if timeout(Duration::from_secs(5), tracker.wait()).await.is_err() {
         eprintln!("drain deadline exceeded; exiting anyway");
     }

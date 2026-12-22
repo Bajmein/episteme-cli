@@ -9,7 +9,7 @@ Versiones verificadas en diciembre de 2026: tokio 1.55 (MSRV 1.85), tokio-util 0
 - `Pin` evita mover un future autorreferencial tras el primer `poll`. En la práctica: `Box::pin(fut)` o `std::pin::pin!(fut)` (≥1.68) cuando necesitas `Unpin` o `dyn`.
 - Edición 2024: `Future` e `IntoFuture` están en el prelude.
 - **Async closures** (`async |x| ..`, `AsyncFn`/`AsyncFnMut`/`AsyncFnOnce`), ≥1.85: el future puede tomar prestado de la captura, cosa que `|x| async move {..}` no permite. Úsalas en parámetros `F: AsyncFnMut(..)`.
-- **`async fn` en traits**, ≥1.75. El future devuelto no tiene un bound `Send` expresable en el trait (return-type notation sigue **[nightly]**, sin verificar su estado exacto). Para librerías públicas que deban ser `Send`: `-> impl Future<Output = T> + Send` en la firma, o `trait-variant` (sin verificar). `async-trait` solo si necesitas `dyn Trait` con métodos async.
+- **`async fn` en traits**, ≥1.75. El future devuelto no tiene un bound `Send` expresable en el trait (return-type notation sigue **[nightly]**, sin verificar su estado exacto). Para librerías públicas que deban ser `Send`: `-> impl Future<Output = T> + Send` en la firma, o la macro `trait-variant` (0.1.3): `#[trait_variant::make(SendSvc: Send)] trait Svc { async fn get(&self) -> u32; }` genera `SendSvc` con el bound `Send`, y los tipos implementan `SendSvc` (verificado). Con un tipo concreto que no se lanza con `spawn`, basta `async fn` nativo. `async-trait` solo si necesitas `dyn Trait` con métodos async.
 - Cancelar un future es soltarlo. Cada `.await` es un punto de cancelación: entre dos `.await` el código es atómico respecto a la cancelación; una operación de varios pasos a medias, no.
 - tokio es el valor por defecto del ecosistema (reqwest, axum, sqlx). `smol` es una alternativa ligera con menos compatibilidad. Una librería agnóstica no fija el ejecutor.
 
@@ -54,7 +54,7 @@ Versiones verificadas en diciembre de 2026: tokio 1.55 (MSRV 1.85), tokio-util 0
 2. Distribuirla a las tareas: `token.child_token()` o `watch`.
 3. Dejar de aceptar trabajo nuevo (en axum, `with_graceful_shutdown`).
 4. Drenar lo en vuelo con un **plazo** (`timeout`) sobre `TaskTracker::wait()` o `JoinSet::join_next`.
-5. Abortar lo que quede (`JoinSet::shutdown().await`).
+5. Con `JoinSet`, abortar lo que quede (`shutdown().await`). `TaskTracker` no aborta: al vencer el plazo solo dejas de esperar y las tareas siguen hasta que termine el proceso o se suelte el runtime. Un `spawn_blocking` ya iniciado no se aborta, y soltar el runtime lo espera (verificado: 500 ms de espera); para acotarlo, `Runtime::shutdown_timeout`.
 6. Cerrar recursos: pool de BD, flush de logs.
 
 La cancelación es cooperativa: sin plazo de drenado, una tarea atascada cuelga el despliegue.

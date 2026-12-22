@@ -72,7 +72,7 @@ Python: el paquete pide `>=3.14` (`requires-python`, ruff `py314`); aquí y en e
 | Plugins e instalación | [`docs/instalacion.md`](docs/instalacion.md) |
 | Por qué se decidió cada cosa | memorias de episteme (`search` con `project="episteme"`) |
 | Skill `/build`, que ejecuta un módulo del plan | `.claude/skills/build/` |
-| Las demás skills (`/episteme-agentic:…`, `/episteme-python:…`, `/episteme-rust:…`, `/episteme-git:…`) | plugins del repo `episteme-agentic`; se activan con `episteme add <componente>` |
+| Las demás skills (`/episteme-agentic:<grupo>-<skill>`, con los grupos `agentic`, `python`, `rust` y `git`) | plugins del repo `episteme-agentic`; se activan con `episteme add <componente>` |
 | Instrucciones para agy | `GEMINI.md`, que remite aquí: revísalo si cambian `.claude/rules/` o lo que aquí es solo de Claude Code |
 | Ramas, commits y cómo se mezcla un PR | [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) |
 | Instrucciones para Copilot | `.github/copilot-instructions.md`, que remite aquí: revísalo si cambia lo que nombra |

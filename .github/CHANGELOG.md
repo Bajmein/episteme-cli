@@ -4,6 +4,10 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Cambiado
+
+- Desde `episteme-agentic` 0.46.0, las skills de `agentic`, `python`, `rust` y `git` se llaman `/episteme-agentic:<grupo>-<skill>` (por ejemplo, `/episteme-python:typing` pasa a `/episteme-agentic:python-typing`). `episteme add`, `remove` y `update` no cambian; los plugins suben con `episteme update`.
+
 ## [0.43.4] - 2026-12-22
 
 ### Añadido

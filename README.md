@@ -129,8 +129,8 @@ Para algunas tareas hay atajos:
 | `/episteme-memory:reminder <texto>` | Dejar un recordatorio para una fecha o, sin fecha, para la próxima sesión |
 | `/episteme-docs:docs [suite]` | Poner al día la documentación de terceros |
 | `/episteme-messages:messages` | Escribir a otra sesión y leer lo que llegó |
-| `/episteme-agentic:scaffold` | Crear o revisar `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `.github/`, las reglas y `.gitignore` |
-| `/episteme-git:convenciones` | Escribir commits, PR e issues con un formato común |
+| `/episteme-agentic:agentic-scaffold` | Crear o revisar `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `.github/`, las reglas y `.gitignore` |
+| `/episteme-agentic:git-convenciones` | Escribir commits, PR e issues con un formato común |
 
 Cada atajo llega con su componente. En agy y Copilot CLI hay bienvenida y contexto por mensaje, sin el resto de automatismos.
 

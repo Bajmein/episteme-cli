@@ -19,7 +19,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 - Closure que sale de la función o va a otro hilo o tarea → `move` (sin él, E0373). Con `Rc`/`Arc`, clona antes del `move`. `move` no cambia qué trait implementa la closure.
 - Devolver closures → `-> impl Fn(..)` si hay un solo tipo concreto; `Box<dyn Fn(..)>` con alias `type` solo si ramas distintas o almacenamiento heterogéneo.
 - Closure que toca I/O async y debe prestar de sus capturas → `AsyncFn*` y `async |x| …` (≥1.85); `|x| async move { … }` no puede expresarlo.
-- Closure dentro de un método con `&mut self` → extrae a locales los campos que usa antes de la closure: `self.helper()` captura `self` entero (E0500, E0502).
+- Closure dentro de un método con `&mut self` → extrae a locales los campos que usa antes de la closure: `self.helper()` captura `self` entero (E0500 si la closure muta, E0502 si solo lee y luego mutas `self`).
 - Transformar, filtrar o agregar → cadena de adaptadores + consumidor, sin `collect` intermedio. Efectos o salida temprana con varios `?` o `break` etiquetados → `for`.
 - Nunca `.map(..)` solo por su efecto: es perezoso y no corre. Usa `for`, `extend` o `for_each` al final de la cadena.
 - Operación falible sobre una secuencia → `collect::<Result<Vec<_>, _>>()` o `try_fold`; no `unwrap` en medio de la cadena.
@@ -72,7 +72,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 | ID | Nivel | Comando | Falla si |
 |---|---|---|---|
 | CR-FUN-01 | WARNING | revisión | La cota de la closure es más fuerte de lo necesario (`FnOnce` < `FnMut` < `Fn` en exigencia) o hay `Box<dyn Fn>` donde bastaba `impl Fn`. |
-| CR-FUN-02 | WARNING | `cargo clippy --all-targets -- -D warnings` (`unused_must_use`, `needless_range_loop`) | Hay `.map(..)` solo por su efecto o un bucle por índice sobre un slice. |
+| CR-FUN-02 | WARNING | `cargo clippy --all-targets -- -D warnings` (`unused_must_use`, `map_unit_fn`, `needless_range_loop`; `clippy::option_map_unit_fn` en `Option`) | Hay `.map(..)` solo por su efecto o un bucle por índice sobre un slice. |
 | CR-FUN-03 | WARNING | `cargo clippy -- -W clippy::wildcard_enum_match_arm` (restriction) | Un `match` con `_ =>` sobre un enum propio sin justificación. |
 | CR-FUN-04 | SUGGESTION | revisión | Hay `unwrap()` en medio de una cadena de iteradores en vez de `collect::<Result<_, _>>()` o `try_fold`. |
 | CR-FUN-05 | WARNING | revisión; `trybuild` | Una macro usa rutas relativas en vez de `$crate::` o `::std::`, o evalúa dos veces un `$x:expr`. |

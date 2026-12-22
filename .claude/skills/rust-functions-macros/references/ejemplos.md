@@ -217,7 +217,7 @@ mod tests {
 ```
 
 ```rust
-// ❌ `map` perezoso por su efecto: no hace nada (rustc: unused_must_use);
+// ❌ `map` perezoso por su efecto: no hace nada (rustc: unused_must_use y map_unit_fn, ambos en el grupo unused; `clippy::option_map_unit_fn` para `Option::map`);
 // el bucle por índice dispara clippy::needless_range_loop.
 pub fn bad_sum(xs: &[u32]) -> u32 {
     let mut t = 0;

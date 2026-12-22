@@ -66,10 +66,10 @@ if __name__ == "__main__":
 
 ## Gotchas
 
-- **Fallo abierto por defecto.** Una excepción no controlada sale con código 1, y en la mayoría de los hosts (Claude Code) 1 es un error que no bloquea: la acción sigue. Envuelve `main()` en `try/except Exception` y sal con `2` desde un hook de seguridad. `SystemExit` se deja pasar.
+- **Fallo abierto por defecto.** Una excepción no controlada sale con código 1, y en la mayoría de los hosts (Claude Code) 1 sin JSON válido es un error que no bloquea: la acción sigue. Envuelve `main()` en `try/except Exception` y sal con `2` desde un hook de seguridad. `SystemExit` se deja pasar.
 - **Timeout de stdin también es entrada inválida.** Si el hilo lector no recibe nada en el plazo, un hook de seguridad bloquea; devolver «sin datos, permitido» es fallar abierto. Un hook que solo observa puede permitir, pero dilo en stderr.
-- **Convención de salida (Claude Code).** `2` bloquea y `stderr` es el motivo; `0` sin salida no aprueba, solo deja el flujo normal de permisos; para decidir por JSON, `0` más `hookSpecificOutput` con `permissionDecision`. Cualquier otro código es no bloqueante, aunque el JSON diga `allow`. `PostToolUse` no puede bloquear (su `2` solo muestra `stderr`).
-- **`try/except` no basta.** Si el hook agota su `timeout`, no arranca o sale con un código distinto de `0` y `2`, Claude Code (≥2.1.295) sigue adelante. Lo único que bloquea es `"onFailure": "block"` en la configuración del hook (no vale para `Stop`).
+- **Convención de salida (Claude Code).** `2` bloquea y `stderr` es el motivo; `0` sin salida no aprueba, solo deja el flujo normal de permisos; para decidir por JSON, `0` más `hookSpecificOutput` con `permissionDecision`. Con otro código, un JSON válido en `stdout` decide por sí solo (también puede denegar); sin JSON es un error no bloqueante. `PostToolUse` no puede bloquear (su `2` solo muestra `stderr`).
+- **`try/except` no basta.** Si el hook agota su `timeout`, no arranca o sale con un código distinto de `0` y `2` sin JSON válido, Claude Code (≥2.1.295) sigue adelante. Lo único que bloquea es `"onFailure": "block"` en la configuración del hook (sin efecto en `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` ni en hooks en segundo plano).
 - **Bucle en `Stop`.** Un hook `Stop` que sale con `2` mientras algo siga fallando reentra sin fin: lee `stop_hook_active` del payload y sal con `0` si es `true`.
 - **Los errores de uso de `argparse` salen con `2`**, el mismo código que BLOCK. En un hook es fail-closed y aceptable; en una CLI humana documenta el código.
 - **`suggest_on_error` y `color` por defecto.** En 3.14, `color=True` es el defecto pero `suggest_on_error` es `False`; en ≥3.15 ambos son `True`. Pásalo explícito si el script corre en 3.14. `NO_COLOR` y stderr sin tty ya los respeta `argparse`: no repliques esa lógica.
@@ -82,9 +82,9 @@ if __name__ == "__main__":
 
 | ID | Nivel | Comando | Falla si |
 |---|---|---|---|
-| CR-CLI-01 | CRITICAL | Revisar la CLI o el hook; `./tool ... 2>/dev/null \| python -m json.tool` | Hay logs, banners o diagnósticos en `stdout` cuando este es canal de datos o protocolo (R-39) |
-| CR-CLI-02 | CRITICAL | Probar con stdin vacío, JSON malformado y una excepción forzada; comprobar el código de salida | Un hook de seguridad falla abierto ante error interno o excepción no controlada, o aplica `extra="forbid"` a payloads ajenos (R-39) |
-| CR-CLI-03 | WARNING | Revisar los `.py` autónomos; `head -n 12 <archivo>` | Script operativo sin cabecera PEP 723 (`# /// script`, `requires-python`, `exclude-newer`) o ejecutado fuera de `uv run --script` (R-40) |
+| CR-CLI-01 | CRITICAL | Revisar la CLI o el hook; `./tool ... 2>/dev/null \| python -m json.tool` (con NDJSON, `--json-lines`) | Hay logs, banners o diagnósticos en `stdout` cuando este es canal de datos o protocolo (R-39) |
+| CR-CLI-02 | CRITICAL | Probar con stdin vacío, JSON malformado y una excepción forzada, comprobando que salen con 2; `grep -rn 'extra="forbid"' src scripts` | Un hook de seguridad falla abierto ante error interno o excepción no controlada, o aplica `extra="forbid"` a payloads ajenos (R-39) |
+| CR-CLI-03 | WARNING | Revisar los `.py` autónomos; `grep -L '^# /// script' scripts/*.py` lista los que no tienen cabecera (revisión manual: solo importan los scripts autónomos, no los módulos de un paquete) | Script operativo sin cabecera PEP 723 (`# /// script`, `requires-python`, `exclude-newer`) o ejecutado fuera de `uv run --script` (R-40) |
 
 ## Referencias
 

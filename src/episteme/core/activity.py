@@ -28,7 +28,9 @@ ARG_KEYS = (
     "tags", "status", "zone", "heading", "lines", "limit", "match", "title", "task",
     "trigger", "source", "reason", "origin", "slug", "to", "urgent",
 )  # fmt: skip
-_MD_IN_PARENS = re.compile(r"\(([^()\s]+\.md)\)")
+# ``(x.md)`` anywhere, or ``· read: x.md`` closing a line (episteme-memory listings; the path may
+# hold spaces or parentheses, so it runs to the end of the line).
+_MD_PATH = re.compile(r"\(([^()\s]+\.md)\)|· read: ([^\n]*?\.md)[ \t\r]*$", re.MULTILINE)
 
 _SCHEMA = """
 create table calls (
@@ -91,15 +93,15 @@ def _walk_list(node: list[Any], depth: int, found: list[str]) -> None:
 
 
 def extract_paths(text: str) -> list[str]:
-    """Vault paths that appear in a tool result (JSON ``path``/``paths`` or ``(x.md)``)."""
+    """Vault paths in a tool result: JSON ``path``, ``(x.md)`` or a ``· read: x.md`` line end."""
     found: list[str] = []
     if text.lstrip().startswith(("{", "[")):
         try:
             _walk(json.loads(text), 0, found)
         except ValueError:
-            # Not valid JSON after all: the ``(x.md)`` scan below still applies.
+            # Not valid JSON after all: the text scan below still applies.
             pass
-    found.extend(_MD_IN_PARENS.findall(text))
+    found.extend(a or b for a, b in _MD_PATH.findall(text))
     return list(dict.fromkeys(found))[:MAX_PATHS]
 
 

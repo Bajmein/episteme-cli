@@ -55,6 +55,16 @@ def test_clip_caps_depth_and_items() -> None:
         ("see [x](notes/x.md) and (notes/x.md)", ["notes/x.md"]),
         ("{not json (z.md)", ["z.md"]),
         ('{"a":{"b":{"c":{"d":{"path":"deep.md"}}}}}', []),
+        ("- [decision] T — d · p4 · read: memory/x.md", ["memory/x.md"]),
+        ("- [decision] T · p4 · escrita · read: memory/x.md\r\n", ["memory/x.md"]),
+        ("- [decision] T · p4 · read: memory/mi nota (v2).md", ["memory/mi nota (v2).md"]),
+        (
+            "- A · read: memory/a.md\n- B (memory/b.md)\n- C · read: memory/a.md",
+            ["memory/a.md", "memory/b.md"],
+        ),
+        ("- B (memory/b.md) y luego · read: memory/a.md", ["memory/b.md", "memory/a.md"]),
+        ("a · read: memory/x.md y más texto", []),
+        ("· read: sin extension", []),
     ],
 )
 def test_extract_paths(text: str, expected: list[str]) -> None:
@@ -181,3 +191,9 @@ def test_a_v0_log_is_rebuilt(tmp_path: Path) -> None:
     act.close()
 
     assert [r["tool"] for r in _db(act)] == ["read"]
+
+
+def test_extract_paths_read_tail_is_capped() -> None:
+    text = "\n".join(f"- T{i} · read: memory/n{i}.md" for i in range(60))
+
+    assert activity.extract_paths(text) == [f"memory/n{i}.md" for i in range(activity.MAX_PATHS)]

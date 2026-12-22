@@ -1,6 +1,6 @@
 # axum, tower, reqwest, sqlx y tracing: detalle
 
-Versiones verificadas en diciembre de 2026 (confirma la actual antes de fijarlas): axum 0.8.9, axum-core 0.5.6, tower-http 0.6, reqwest 0.13.5, sqlx 0.9.1 (MSRV 1.94), tracing 0.1, tracing-subscriber 0.3.
+Versiones verificadas en diciembre de 2026 (confirma la actual antes de fijarlas): axum 0.8.9, axum-core 0.5.6, tower-http 0.6 (la que usa axum 0.8.9; existe la 0.7, que no es compatible con sus capas), reqwest 0.13.5, sqlx 0.9.1 (MSRV 1.94), tracing 0.1, tracing-subscriber 0.3.
 
 ## Pila HTTP
 
@@ -17,17 +17,17 @@ Versiones verificadas en diciembre de 2026 (confirma la actual antes de fijarlas
 
 `.layer(A).layer(B)` ejecuta B por fuera de A. Orden recomendado, de dentro a fuera: límite de cuerpo, concurrencia, `CatchPanicLayer`, `TimeoutLayer`, `TraceLayer` (la más externa registra también los 408 y los 500). Autenticación y CORS cambian de semántica según su posición: cúbrelo con un test de integración (ver `ejemplos.md`).
 
-`Router::layer` envuelve solo las rutas ya añadidas; las rutas puestas después no la llevan. Usa `route_layer` para aplicar una capa solo a las rutas que coinciden (no a los 404).
+`Router::layer` envuelve las rutas ya añadidas y también el fallback (el 404); las rutas puestas después no la llevan. `route_layer` aplica la capa solo a las rutas que coinciden (no a los 404) y hace panic si el router aún no tiene rutas.
 
 ### Apagado ordenado
 
-`axum::serve(listener, app).with_graceful_shutdown(fut)` deja terminar las peticiones en vuelo. `fut` escucha Ctrl+C y SIGTERM (el orquestador envía SIGTERM; en Windows solo existe Ctrl+C: `#[cfg(unix)]`). Tras `serve`, cierra el pool (`pool.close().await`) y suelta los guards de tracing. Para acotar el drenado, envuelve en `tokio::time::timeout`.
+`axum::serve(listener, app).with_graceful_shutdown(fut)` deja terminar las peticiones en vuelo. `fut` escucha Ctrl+C y SIGTERM (el orquestador envía SIGTERM; en Windows solo existe Ctrl+C: `#[cfg(unix)]`). Tras `serve`, cierra el pool (`pool.close().await`) y suelta los guards de tracing. Para acotar el drenado no envuelvas `axum::serve` en `timeout` (mataría también el servicio sano): lanza `serve` con `tokio::spawn`, espera la señal y entonces `tokio::time::timeout(plazo, handle)`.
 
 ## reqwest 0.13
 
 - Un `Client` por proceso (pool y TLS); clonarlo es barato. Configura `timeout` y `connect_timeout` siempre.
 - `error_for_status()` convierte 4xx/5xx en `Err`. `.json(&T)` serializa y `.json::<T>()` deserializa (feature `json`).
-- Reintentos solo en métodos idempotentes, con backoff y jitter (capa `tower` o `reqwest-middleware`, sin verificar).
+- Reintentos solo en métodos idempotentes, con backoff y jitter (`ClientBuilder::retry` existe en 0.13.5 pero sin backoff; capa `tower` o `reqwest-middleware`, sin verificar).
 - `reqwest::blocking` no se usa dentro de un runtime async.
 - TLS: desde 0.13 el backend por defecto es `rustls` con `aws-lc` y `rustls-platform-verifier` (almacén de certificados del sistema). Los métodos de `ClientBuilder` para TLS llevan el prefijo `tls_*` (p. ej. `tls_certs_merge`). OpenSSL/native-tls es una feature explícita: revísala al actualizar desde 0.12.
 
@@ -45,7 +45,7 @@ Versiones verificadas en diciembre de 2026 (confirma la actual antes de fijarlas
 ## tracing
 
 - Spans (intervalos con contexto) y eventos; `tracing-subscriber` decide dónde y cómo se emiten.
-- `#[instrument(skip(state), err)]`: un span por llamada con los argumentos como campos. `skip`/`skip_all` para secretos, cuerpos grandes y tipos sin `Debug`. `err` registra el `Err` como evento.
+- `#[instrument(skip_all, fields(..), err)]`: un span por llamada con los argumentos como campos. `skip_all` y campos explícitos por defecto: `skip(state)` deja pasar el resto de argumentos (el cuerpo `Json` con PII). `skip` solo para excluir uno concreto. `err` registra el `Err` como evento.
 - Campos estructurados: `info!(%addr, user_id, "login")`; `%` usa `Display`, `?` usa `Debug`. Sin `format!` en el mensaje cuando un campo basta.
 - Filtros: `EnvFilter` y `RUST_LOG` (`RUST_LOG=info,sqlx=warn,mi_app=debug`).
 - `.init()` hace panic si ya hay suscriptor global: inicializa una vez al inicio de `main`; `try_init` en tests.

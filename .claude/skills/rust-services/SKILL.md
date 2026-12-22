@@ -25,8 +25,8 @@ Reglas derivadas de la prosa (sin ID):
 - Servidor de producción → `TimeoutLayer`, límite de cuerpo (`DefaultBodyLimit` o `RequestBodyLimitLayer`), `ConcurrencyLimitLayer`, `CatchPanicLayer`, `with_graceful_shutdown` con Ctrl+C y SIGTERM, y `/health`.
 - Cliente HTTP → un solo `reqwest::Client` reutilizado, con `timeout` y `connect_timeout`, y `error_for_status()` en cada respuesta.
 - Reintentos → solo en métodos idempotentes, con backoff y jitter.
-- Trabajo bloqueante en un handler (`std::fs`, `thread::sleep`, cómputo largo, `reqwest::blocking`) → `spawn_blocking`.
-- `#[instrument]` → `skip`/`skip_all` en secretos, cuerpos grandes y tipos sin `Debug`; `err` para registrar el `Err`.
+- Trabajo bloqueante en un handler → I/O bloqueante (`std::fs`, `thread::sleep`) a `spawn_blocking`; CPU sostenido a rayon con `oneshot`; nunca `reqwest::blocking`.
+- `#[instrument]` en handlers → `skip_all` y campos explícitos (`skip(state)` deja pasar el cuerpo `Json`, con PII); `err` registra el `Err`.
 - Logs → campos estructurados (`info!(%addr, user_id, "login")`), no `format!` en el mensaje; nunca secretos ni PII.
 - Spans a través de `tokio::spawn` → `.instrument(span)` o `.in_current_span()`.
 - Pruebas de rutas → el `Router` es un `Service`: `tower::ServiceExt::oneshot` sin abrir un puerto (feature `util` de tower); cubre el orden de capas.
@@ -45,20 +45,20 @@ Reglas derivadas de la prosa (sin ID):
 | `query!` o `query_as` + `FromRow` | `query_as` (sin BD en compilación) | `query!` si CI mantiene `DATABASE_URL` o `.sqlx/` | Decisión de proyecto: documenta cuál usas |
 | Observabilidad | `tracing` + `tracing-subscriber` | `log` + `env_logger` (apps triviales) | Spans, campos estructurados, async |
 | Destino de logs | JSON a stdout/stderr del orquestador en servicios; stderr en CLIs y hooks | fichero con `tracing-appender` `non_blocking` | stdout libre para datos |
-| Reintentos HTTP | capa `tower` | `reqwest-middleware` (sin verificar) | Solo idempotentes, con backoff y jitter |
+| Reintentos HTTP | capa `tower` | `ClientBuilder::retry` de reqwest (sin backoff), `reqwest-middleware` (sin verificar) | Solo idempotentes, con backoff y jitter |
 | Lock a través de `.await` | `tokio::sync::Mutex` | rediseñar con canal | El guard std no cruza un await |
 
 ## Gotchas
 
 - **Orden de capas.** `.layer(A).layer(B)` pone B por fuera. `TraceLayer` la más externa (registra también los 408 del `TimeoutLayer`, que va justo debajo). Autenticación, CORS y timeouts cambian de semántica con el orden: test de integración.
-- **Capas y rutas.** `Router::layer` solo envuelve las rutas añadidas antes de llamarla; `route_layer` aplica solo a las rutas que coinciden, no a los 404.
+- **Capas y rutas.** `Router::layer` envuelve las rutas añadidas antes de llamarla y también el fallback (404); `route_layer` aplica solo a las rutas que coinciden y hace panic si aún no hay rutas.
 - **Límite de cuerpo.** Los extractores `Bytes`/`String`/`Json` limitan a 2 MB por defecto; `RequestBodyLimitLayer` responde 413 antes del handler.
 - **`Handler` is not implemented.** Extractor no `Send`, argumento fuera de orden o guard retenido a través de `.await`. `#[axum::debug_handler]` (feature `macros`) mejora el mensaje.
 - **`unwrap()` en un handler** mata la tarea de esa conexión: `CatchPanicLayer` o evitar panics.
 - **Un 500 sin `error_for_status()` es `Ok`**; sin timeout, el `Client` cuelga indefinidamente; `reqwest::get(url)` en bucle crea un cliente por llamada.
 - **reqwest ≥0.13:** TLS por defecto es `rustls` con el almacén del sistema; los métodos TLS de `ClientBuilder` llevan prefijo `tls_*`. OpenSSL es una feature explícita: revísala al subir desde 0.12.
 - **sqlx:** `sqlite::memory:` es una BD por conexión (en tests, `max_connections(1)` o fichero temporal). Un pool agotado espera hasta `acquire_timeout`: causa típica de «se cuelga». `tx` soltada sin commit hace rollback. `query!` exige `DATABASE_URL` o `.sqlx/` versionado (`cargo sqlx prepare`).
-- **tracing:** `.init()` hace panic si ya hay suscriptor (usa `try_init` en tests). El `WorkerGuard` de `non_blocking` debe vivir hasta el final de `main`. Los spans no cruzan `tokio::spawn` solos. `#[instrument]` sin `skip` filtra secretos.
+- **tracing:** `.init()` hace panic si ya hay suscriptor (usa `try_init` en tests). El `WorkerGuard` de `non_blocking` debe vivir hasta el final de `main`. Los spans no cruzan `tokio::spawn` solos. `#[instrument]` sin `skip_all` registra todos los argumentos (secretos, PII).
 - **Apagado.** Cierra el pool (`pool.close().await`) y suelta los guards de tracing después de que `serve` termine; así no cortas peticiones en vuelo.
 - **Bloquear el runtime** (`std::thread::sleep`, `std::fs`, `reqwest::blocking`) congela un worker; con `current_thread`, todo el runtime.
 - **OpenTelemetry y `tokio-console`** (`--cfg tokio_unstable`): versiones sin verificar.
@@ -69,7 +69,7 @@ Niveles: CRITICAL bloquea, WARNING se corrige, SUGGESTION es opcional.
 
 | ID | Nivel | Comando | Falla si |
 |---|---|---|---|
-| CR-SEC-05 | CRITICAL | `sqlx::query!`, `.bind()` (revisión; `rg 'format!\(.*(SELECT|INSERT|UPDATE|DELETE)'`) | Consulta SQL construida con `format!` o concatenación de datos externos (R-34) |
+| CR-SEC-05 | CRITICAL | `rg -inU 'format!\(\s*"\s*(select|insert|update|delete|with)\b' --glob '*.rs'` y revisión manual de concatenaciones | Consulta SQL construida con `format!` o concatenación de datos externos (R-34) |
 | CR-CONC-06 | WARNING | revisión | `Client` de reqwest sin `timeout`/`connect_timeout`, creado por petición, o sin `error_for_status()` |
 | CR-CONC-07 | WARNING | revisión | Servidor sin apagado ordenado, sin manejo de `SIGTERM`, sin `TimeoutLayer` o sin límite de cuerpo |
 | CR-OBS-01 | WARNING | revisión | `#[instrument]` sin `skip`/`skip_all` sobre argumentos secretos o grandes |

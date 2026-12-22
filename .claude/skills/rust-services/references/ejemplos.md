@@ -63,7 +63,8 @@ impl IntoResponse for ApiError {
     }
 }
 
-#[instrument(skip(state))]
+// skip_all: `input` lleva el texto del usuario (posible PII) y no debe ir al span.
+#[instrument(skip_all)]
 async fn create(State(state): State<AppState>, Json(input): Json<NewNote>) -> Result<(StatusCode, Json<Note>), ApiError> {
     let note = sqlx::query_as::<_, Note>("INSERT INTO notes (text) VALUES (?1) RETURNING id, text")
         .bind(input.text)
@@ -72,8 +73,9 @@ async fn create(State(state): State<AppState>, Json(input): Json<NewNote>) -> Re
     Ok((StatusCode::CREATED, Json(note)))
 }
 
-#[instrument(skip(state))]
+#[instrument(skip_all, fields(id))]
 async fn read(State(state): State<AppState>, Path(id): Path<i64>) -> Result<Json<Note>, ApiError> {
+    tracing::Span::current().record("id", id); // campo explícito, solo lo permitido
     sqlx::query_as::<_, Note>("SELECT id, text FROM notes WHERE id = ?1")
         .bind(id)
         .fetch_optional(&state.db)
@@ -283,7 +285,7 @@ async fn login(user_id: u64, _token: Token) -> Result<(), std::io::Error> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // Fichero sin bloquear: el guard vive hasta el final de main.
+    // Escritura sin bloquear (aquí a stderr; con un fichero es igual): el guard vive hasta el final de main.
     let (writer, _guard) = tracing_appender::non_blocking(std::io::stderr());
     // try_init: no hace panic si ya hay un suscriptor (tests).
     let _ = tracing_subscriber::fmt()

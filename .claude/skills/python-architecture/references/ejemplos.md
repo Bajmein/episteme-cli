@@ -8,14 +8,12 @@ Snippets compilados o ejecutados con Python 3.15.0 (diciembre de 2026). Los marc
 # hexagonal.py: el dominio no importa infraestructura; la raíz de composición cablea.
 from dataclasses import dataclass
 from decimal import Decimal
-from enum import StrEnum
 from typing import NewType, Protocol
 
 InvoiceId = NewType("InvoiceId", str)
 
 
-class DomainValidationError(Exception):
-    pass
+class DomainValidationError(Exception): ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,8 +40,7 @@ class CustomerInvoice:
 
     def settle(self) -> None:
         if self.is_settled:
-            msg = f"invoice {self.invoice_id} already settled"
-            raise DomainValidationError(msg)
+            raise DomainValidationError(f"invoice {self.invoice_id} already settled")
         self.is_settled = True
 
 
@@ -95,12 +92,8 @@ class RecordingPaymentGatewayAdapter:
         return self._accept
 
 
-class BackendMode(StrEnum):
-    MEMORY = "memory"
-
-
 def make_invoice_use_case(
-    mode: BackendMode, *, gateway: PaymentGatewayPort | None = None
+    *, gateway: PaymentGatewayPort | None = None
 ) -> tuple[SettleInvoiceUseCase, InvoiceRepositoryPort]:
     """Composition root: the only place that names concrete adapters."""
     repository: InvoiceRepositoryPort = InMemoryInvoiceRepositoryAdapter()
@@ -110,7 +103,7 @@ def make_invoice_use_case(
 
 if __name__ == "__main__":
     gateway = RecordingPaymentGatewayAdapter()
-    use_case, repo = make_invoice_use_case(BackendMode.MEMORY, gateway=gateway)
+    use_case, repo = make_invoice_use_case(gateway=gateway)
     repo.save(
         CustomerInvoice(InvoiceId("INV-1"), "cust-42", MonetaryAmount(Decimal("129.99"), "EUR"))
     )
@@ -148,7 +141,10 @@ def module_parts(file_path: Path, src_root: Path) -> list[str]:
 def resolve_relative(current: list[str], level: int, module: str | None) -> str:
     package = current[:-1]
     ascend = level - 1
-    base = [] if ascend > len(package) else package[: len(package) - ascend]
+    if ascend >= len(package):
+        msg = f"relative import beyond the top-level package: {'.'.join(current)}"
+        raise ValueError(msg)
+    base = package[: len(package) - ascend]
     if module:
         base.extend(module.split("."))
     return ".".join(base)
@@ -169,6 +165,8 @@ class BoundaryVisitor(ast.NodeVisitor):
         self._forbidden = tuple(forbidden)
         self._allow_tc = allow_tc
         self._in_tc = False
+        self._importlib_names: set[str] = {"importlib"}
+        self._import_module_names: set[str] = set()
         self.violations: list[Violation] = []
 
     def _hit(self, target: str, line: int, kind: str) -> bool:
@@ -194,6 +192,8 @@ class BoundaryVisitor(ast.NodeVisitor):
     def visit_Import(self, node: ast.Import) -> None:
         kind = "lazy-import" if getattr(node, "is_lazy", 0) else "import"
         for alias in node.names:
+            if alias.name == "importlib":
+                self._importlib_names.add(alias.asname or alias.name)
             self._hit(alias.name, node.lineno, kind)
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
@@ -206,17 +206,27 @@ class BoundaryVisitor(ast.NodeVisitor):
                 candidate = f"{resolved}.{alias.name}" if resolved else alias.name
                 self._hit(candidate, node.lineno, f"relative-{kind}")
         elif node.module:
-            self._hit(node.module, node.lineno, kind)
+            if node.module == "importlib":
+                self._import_module_names.update(
+                    a.asname or a.name for a in node.names if a.name == "import_module"
+                )
+            if not self._hit(node.module, node.lineno, kind):
+                for alias in node.names:  # `from billing import infrastructure`
+                    self._hit(f"{node.module}.{alias.name}", node.lineno, kind)
 
     def visit_Call(self, node: ast.Call) -> None:
         dynamic = (
             isinstance(node.func, ast.Attribute)
             and node.func.attr == "import_module"
             and isinstance(node.func.value, ast.Name)
-            and node.func.value.id == "importlib"
-        ) or (isinstance(node.func, ast.Name) and node.func.id == "__import__")
-        if dynamic and node.args:
-            first = node.args[0]
+            and node.func.value.id in self._importlib_names
+        ) or (
+            isinstance(node.func, ast.Name)
+            and (node.func.id == "__import__" or node.func.id in self._import_module_names)
+        )
+        keyword_name = next((k.value for k in node.keywords if k.arg == "name"), None)
+        first = node.args[0] if node.args else keyword_name
+        if dynamic and first is not None:
             if isinstance(first, ast.Constant) and isinstance(first.value, str):
                 self._hit(first.value, node.lineno, "dynamic-import")
             elif not (self._in_tc and self._allow_tc):
@@ -253,17 +263,27 @@ if __name__ == "__main__":
             "    return importlib.import_module(name)\n",
             encoding="utf-8",
         )
+        (domain / "extra.py").write_text(
+            "from billing import infrastructure\n"
+            "import importlib as il\n"
+            "from importlib import import_module as im\n"
+            "il.import_module('sqlite3')\n"
+            "im(name='billing.infrastructure.db')\n",
+            encoding="utf-8",
+        )
         found = audit(src, domain, ["sqlite3", "billing.infrastructure"])
         targets = [(v.target, v.kind) for v in found]
         assert ("sqlite3", "import") in targets
         assert ("billing.infrastructure", "relative-from-import") in targets
         assert ("billing.infrastructure.http", "dynamic-import") in targets
         assert ("<dynamic>", "dynamic-import") in targets
-        assert len(found) == 5, targets  # 4 in orders.py + 1 in __init__.py; TYPE_CHECKING is no false positive
+        assert ("billing.infrastructure", "from-import") in targets  # from billing import infrastructure
+        assert ("sqlite3", "dynamic-import") in targets  # aliased importlib
+        assert ("billing.infrastructure.db", "dynamic-import") in targets  # alias + name= keyword
+        # 4 in orders.py + 1 in __init__.py + 3 in extra.py; TYPE_CHECKING is no false positive
+        assert len(found) == 8, targets
         assert sum(v.source_file.name == "__init__.py" for v in found) == 1
 ```
-
-En un test real, `assert audit(...) == []` sobre `src/<pkg>/domain` con los prefijos prohibidos del proyecto.
 
 ## `lazy import` a nivel de módulo (≥3.15)
 
@@ -356,6 +376,7 @@ class OrderEntityUnsafe:
 
 ```python
 # ✅ TYPE_CHECKING sin comillas (anotaciones diferidas, ≥3.14) y puerto inyectado
+# (billing.domain.ports es ilustrativo: no existe aquí, así que el snippet solo se compila)
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -371,9 +392,7 @@ class OrderEntity:
 # ❌ Herramientas de desarrollo como extra de runtime: acaban en Provides-Extra de PyPI
 [project.optional-dependencies]
 dev = ["ruff>=0.17.8", "pytest>=9.2.0"]
-```
 
-```toml
 # ✅ PEP 735: no se publica ni se instala con paquete[extra]
 [dependency-groups]
 dev = ["ruff>=0.17.8", "pytest>=9.2.0"]

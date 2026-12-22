@@ -66,11 +66,11 @@ Cinco puntos, de arquitectura a publicación:
 
 | ID | Nivel | Comando | Falla si |
 |---|---|---|---|
-| CR-ARQ-01 | CRITICAL | Tests AST de fronteras (`uv run pytest`) | El dominio importa frameworks web, clientes HTTP o drivers de base de datos, o un paquete distribuible no tiene layout `src/` |
+| CR-ARQ-01 | CRITICAL | Tests AST de fronteras (`uv run pytest`); el layout, a mano: ¿existe `src/<paquete>/`? | El dominio importa frameworks web, clientes HTTP o drivers de base de datos, o un paquete distribuible no tiene layout `src/` |
 | CR-ARQ-02 | WARNING | `uv run ruff check --select PLC0415,TID253,TC` | Hay un import local fuera de la lista medida, o un ciclo de tipos resuelto con import local en vez de `if TYPE_CHECKING:` |
-| CR-ARQ-03 | WARNING | Revisar `pyproject.toml` | Hay herramientas de desarrollo en `[project.optional-dependencies]` en vez de `[dependency-groups]`, o `uv_build` sin cota `<0.15` |
-| CR-ARQ-04 | WARNING | Revisar `pyproject.toml` | Falta la licencia SPDX, falta `exclude-newer` en `[tool.uv]`, o un paquete público no declara `__all__` en su frontera |
-| CR-ARQ-05 | CRITICAL | Revisar `.github/workflows/` | Se publica a PyPI con un token estático (`PYPI_API_TOKEN`) en vez de Trusted Publishing OIDC con atestaciones PEP 740 |
+| CR-ARQ-03 | WARNING | Revisión manual: mira `[project.optional-dependencies]` y `[build-system].requires` | Hay herramientas de desarrollo en `[project.optional-dependencies]` en vez de `[dependency-groups]`, o `uv_build` sin cota `<0.15` |
+| CR-ARQ-04 | WARNING | Revisión manual: mira `license`, `[tool.uv]` y el `__all__` de cada `__init__.py` público | Falta la licencia SPDX, falta `exclude-newer` en `[tool.uv]`, o un paquete público no declara `__all__` en su frontera |
+| CR-ARQ-05 | CRITICAL | Revisión manual: busca `PYPI_API_TOKEN`, `password:` y `id-token: write` en `.github/workflows/` | Se publica a PyPI con un token estático (`PYPI_API_TOKEN`) en vez de Trusted Publishing OIDC con atestaciones PEP 740 |
 
 Complementos: `uv run deptry src/` y `python -X importtime=2 -m <paquete>.<entrada>`.
 

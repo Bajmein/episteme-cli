@@ -1,10 +1,10 @@
 ---
-name: goal
+name: agentic-goal
 description: "Modo objetivo (portada del /goal de agy): trabajar en autonomía, sin pausas intermedias, hasta verificar que el objetivo está cumplido con evidencia real. Para tareas largas: migraciones, arreglos masivos de tests."
 argument-hint: "<objetivo con criterios verificables>"
 disable-model-invocation: true
 ---
-# /goal
+# /agentic-goal
 
 Objetivo: `$ARGUMENTS`. Solo uno activo por conversación: uno nuevo cancela el anterior.
 
@@ -13,4 +13,4 @@ Objetivo: `$ARGUMENTS`. Solo uno activo por conversación: uno nuevo cancela el 
 3. **Autoauditoría antes de cerrar:** relee el pedido original y asocia cada entregable con evidencia concreta (contenido de archivos, salida de tests, logs de build), no con esfuerzo supuesto. Si falta alguno, vuelve al paso 2.
 4. **Cierra** diciendo qué se verificó y con qué comando. Si kenno pide parar, márcalo «cancelado» y termina el turno normal.
 
-Límites: no hay tope de iteraciones, pero aplican los permisos de siempre y el aviso de límite de uso de la cuenta (a partir del 90 %, llévalo a un punto estable y avisa). Para cambios grandes, haz antes plan mode o `/grill-me` y entrega el plan aprobado a `/goal`.
+Límites: no hay tope de iteraciones, pero aplican los permisos de siempre y el aviso de límite de uso de la cuenta (a partir del 90 %, llévalo a un punto estable y avisa). Para cambios grandes, haz antes plan mode o `/grill-me` y entrega el plan aprobado a `/agentic-goal`.

@@ -1,10 +1,10 @@
 ---
-name: commit
-description: Tras un `! git status` de kenno, pregunta si quiere hacer commit y, si dice que sí, separa los cambios en commits atómicos según cuántos archivos y cambios lógicos haya. Úsala siempre que el mensaje de kenno sea la salida de `git status` (un bloque `<bash-input>git status…</bash-input>` con su `<bash-stdout>`), aunque no escriba nada más, y también cuando pida «haz commit», «commitea esto» o /commit.
+name: git-commit
+description: Tras un `! git status` de kenno, pregunta si quiere hacer commit y, si dice que sí, separa los cambios en commits atómicos según cuántos archivos y cambios lógicos haya. Úsala siempre que el mensaje de kenno sea la salida de `git status` (un bloque `<bash-input>git status…</bash-input>` con su `<bash-stdout>`), aunque no escriba nada más, y también cuando pida «haz commit», «commitea esto» o /git-commit.
 argument-hint: "[un solo commit | solo staged | pista para el mensaje]"
 ---
 
-# /commit: preguntar tras `git status` y commits atómicos
+# /git-commit: preguntar tras `git status` y commits atómicos
 
 Argumentos: $ARGUMENTS
 
@@ -12,7 +12,7 @@ Cuando kenno ejecuta `! git status` está mostrando qué hay pendiente porque qu
 commit. No respondas con un resumen del status ni con «¿qué quieres hacer?»: **pregunta si
 hacer commit**, con una propuesta concreta.
 
-Si kenno ya pidió el commit («haz commit», /commit), no preguntes si quiere hacerlo: ve al
+Si kenno ya pidió el commit («haz commit», /git-commit), no preguntes si quiere hacerlo: ve al
 paso 3. Pregunta solo si la división en commits no es obvia.
 
 ## 1. Leer los cambios

@@ -1,12 +1,10 @@
 # Seguridad
 
-> **Nota (M3.5).** Este repo ya no trae el código de los módulos ni el plugin: viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`. Las rutas `plugin/…` y `plugin-docs/…` de este documento son las de v0.42.0, que sigue instalada hasta la migración de la máquina (M5.2); se pueden ver en el historial de git de este repo.
-
 [← Volver al README](../README.md)
 
 Modelo de amenaza de episteme: qué se considera de confianza, qué se trata como dato, qué defensas hay y qué límites se aceptan. Cómo reportar una vulnerabilidad: [SECURITY.md](../SECURITY.md).
 
-episteme es un servidor local por stdio, sin red (la única excepción es `/episteme-docs:docs`, que descarga páginas). De confianza son la persona, su vault, su `episteme.toml` y los hooks del plugin instalado. No son de confianza el texto que sale de notas, docs, mensajes y estados, lo que viene de GitHub, y los archivos de un proyecto que no es tuyo (un repo clonado).
+episteme son servidores locales por stdio, sin red (las excepciones son `/episteme-docs:docs`, que descarga páginas, y los comandos que bajan módulos o miran tags en GitHub: `episteme add`, `episteme update` y el aviso de versión). De confianza son la persona, su vault, su `episteme.toml` y los hooks y plugins de los módulos instalados en su máquina. No son de confianza el texto que sale de notas, docs, mensajes y estados, lo que viene de GitHub, y los archivos de un proyecto que no es tuyo (un repo clonado).
 
 ## Qué es dato y qué es orden
 
@@ -28,25 +26,24 @@ Detalle de los hooks: [Hooks](hooks.md).
 - `read` y `search` no redactan: añaden `warnings` (`<tipo> in <ruta>`) cuando lo que devuelven parece una credencial.
 - El filtro es de mejor esfuerzo (ver [Límites aceptados](#límites-aceptados)).
 
-## Hooks frente a un repo ajeno (agy y Copilot CLI)
+## Hooks frente a un repo ajeno
 
-Los hooks de agy y Copilot CLI leen la config MCP del proyecto (`.agents/mcp_config.json`, `.github/mcp.json`), que en un repo clonado la escribió otro. `plugin/hooks/episteme-hook.py` y `episteme-sync.py` no la obedecen sin más:
+Un repo clonado puede traer su `.episteme/config.toml`, su `.mcp.json`, `.agents/` y `.github/`, escritos por otra persona. `episteme hook` (el despachador de agy y Copilot CLI, y de lo que Claude Code llama con `command`) no obedece nada de eso sin más:
 
-- **Lista blanca del comando.** Solo lanzan el servidor si el comando es `episteme`, `uv` o `uvx`; con `uv`/`uvx`, `--from` solo puede ser el repo de episteme (HTTPS o SSH) o el paquete `episteme-memory`, `--directory` y `--vault` quedan fuera del proyecto y `uv run` lleva siempre `--directory`. `EPISTEME_HOOK_COMMANDS` (rutas separadas por `os.pathsep`) admite otros comandos con cualquier argumento: es una decisión de quien configura la máquina.
-- **Sin el cwd.** Un nombre sin ruta se busca con `shutil.which` solo en las entradas absolutas de `PATH`, nunca en el cwd, y se lanza con la ruta encontrada; un programa que cae dentro del repo se rechaza.
-- **Entorno reducido.** El servidor arranca sin el entorno completo (se conservan las variables de proxy y de certificados) y con `UV_NO_CONFIG=1`; del `env` del proyecto solo valen las claves `EPISTEME_*`.
-- **Escritura de `episteme-sync.py`.** Atómica y sin seguir enlaces simbólicos: un archivo que es un enlace, o sale del proyecto, no se escribe y el aviso dice «actualízalo a mano». No hay modo laxo.
-- **Consulta a PyPI.** La comprobación de versión pide por HTTPS `https://pypi.org/pypi/episteme-memory/json`; `EPISTEME_UPDATE_PYPI` solo acepta los esquemas `https` y `file` (otro se rechaza y se pasa a git).
-- **git sin config del repo.** Corre con `core.fsmonitor=false`; la comprobación de versión (`git ls-remote`) corre además fuera del repo, con `GIT_DIR` nulo, `GIT_CONFIG_NOSYSTEM=1` y sin config global, y solo con los transportes HTTPS y SSH. `work-state.py` y el módulo `doc-review` de `/episteme:scaffold` también corren git sin `fsmonitor`.
+- **Solo componentes del entry point.** Los hooks los registran los paquetes que esta máquina instaló (grupo `episteme.hooks`); un proyecto solo elige cuáles están activos (`components`) o los apaga (`<componente>.hooks = false`). No puede añadir un comando.
+- **Solo un `config.toml` de confianza.** La config del proyecto solo se aplica si esta máquina la escribió o la confirmaste (`<vault>/.index/trust.json`, con el SHA-256 del archivo); sin eso, el hook no llama a ningún componente. Ver [Configuración](configuracion.md).
+- **Sin lanzar el servidor del proyecto.** Los hooks de agy y Copilot CLI ya no arrancan el servidor que diga el `.mcp.json` ni `.agents/mcp_config.json`: cada componente lee el vault y el proyecto en el mismo proceso. Antes (0.42) lo hacían, con una lista blanca del comando; esa lista ya no se usa.
+- **Aviso de versión.** Pide el último tag a GitHub con `git ls-remote` (https y ssh), nunca a PyPI, fuera del repo (`GIT_DIR` nulo), sin config de git del sistema ni de la persona (`GIT_CONFIG_NOSYSTEM=1`), sin preguntar credenciales, con `core.fsmonitor=false` y solo con los transportes HTTPS y SSH.
 - **`messages.db`.** Se rechaza si trae vistas, triggers o tablas virtuales, o si no es del usuario.
-- **`work-state.py`** trata los datos de GitHub y del repo como dato: limpia, recorta y rotula títulos, ramas y entradas del CHANGELOG, y solo lee este último si es un archivo regular, con tope.
-- El contexto que `episteme-hook.py` entrega lleva la línea que lo marca como dato.
+- **`work-state.py`** (`episteme-memory`) trata los datos de GitHub y del repo como dato: limpia, recorta y rotula títulos, ramas y entradas del CHANGELOG, y solo lee este último si es un archivo regular, con tope. Corre git sin `fsmonitor`, como el módulo `doc-review` de `scaffold` (`episteme-agentic`).
+- **Escritura de `episteme add`.** Escribe con reemplazo atómico, se niega a tocar un archivo que sea un enlace simbólico (hay que actualizarlo a mano) y deja en `<vault>/.index/applied.json` cómo estaba cada archivo, para que `remove` devuelva los mismos bytes; sin ese registro, `remove` no borra nada que no pueda probar que escribió.
+- El contexto que entregan los hooks de agy y Copilot CLI lleva la línea que lo marca como dato.
 
-Detalle: [Qué acepta el hook de un proyecto](hooks.md#qué-acepta-el-hook-de-un-proyecto).
+Detalle: [Qué ejecuta el hook de un proyecto](hooks.md#qué-ejecuta-el-hook-de-un-proyecto).
 
 ## Transcripts y `uv`
 
-- **Raíz de los transcripts.** La orden de extracción (compactar, `/clear`, retomar) y `digest-allow.py` aceptan un transcript solo si, ya resuelto, está bajo `~/.claude*/projects/` o `$CLAUDE_CONFIG_DIR/projects/`, sin `..` y sin componentes que empiecen por `-` bajo la carpeta del proyecto. La regla vive en `valid_transcript` (`episteme.session.capture`) y se repite en `digest-allow.py`, que no importa `episteme`; un test las mantiene iguales. `estado=` solo nombra un estado del proyecto actual.
+- **Raíz de los transcripts.** La orden de extracción (compactar, `/clear`, retomar) y `digest-allow.py` aceptan un transcript solo si, ya resuelto, está bajo `~/.claude*/projects/` o `$CLAUDE_CONFIG_DIR/projects/`, sin `..` y sin componentes que empiecen por `-` bajo la carpeta del proyecto. La regla vive en `valid_transcript` (`episteme_memory.session.capture`) y se repite en `digest-allow.py`, que no importa `episteme`; un test las mantiene iguales. `estado=` solo nombra un estado del proyecto actual.
 - **`uv run --no-config`.** Los hooks del plugin (también los de agy y Copilot CLI) y el extractor lanzan `uv` con `--no-config`, para que no lea el `uv.toml` de la carpeta actual, que puede ser de un repo ajeno. Un test comprueba que `PREFIX` de `digest-allow.py`, el `if` del hook y `extractor.md` coinciden.
 
 ## Topes y recorridos lineales
@@ -76,22 +73,22 @@ El filtro de `%%` y el de código en línea de las notas, la búsqueda de identi
 
 `/episteme-docs:docs` solo descarga de direcciones públicas: resuelve el host antes de cada petición y de cada redirección y rechaza las que no sean globales (loopback, red local, enlace local, metadatos). Si una redirección cambia de origen (esquema, host o puerto), quita la cabecera `Authorization`, así que la `CONTEXT7_API_KEY` no viaja a otro sitio. La bandeja (`<vault>/.index/docs-inbox/<suite>/`) es 0700. Detalle: [Suites de documentación](documentacion.md).
 
-## Permisos de Claude Code que instala el plugin
+## Permisos de Claude Code que instala `episteme add`
 
-- `mcp__episteme__session` y `mcp__episteme__plan` van en el `allow` (`plugin/skills/setup/settings.json`; `episteme-sync.py` los añade a los proyectos con `_add_permissions`): los llaman los hooks de compactación y de plan mode, y sin el allow cada uno pediría confirmación. Es a propósito. Solo escriben en `sesiones/` y `planes/`.
+- `mcp__episteme-memory__session` y `mcp__episteme-memory__plan` van en el `allow` (la plantilla `plugin/skills/memory/settings.json` de `episteme-memory`, que `episteme add memory` y `episteme update` fusionan en `.claude/settings.local.json`): los llaman los hooks de compactación y de plan mode, y sin el allow cada uno pediría confirmación. Es a propósito. Solo escriben en `sesiones/` y `planes/`.
 - `remember`, `revise` y `docs(action="write")` quedan en «ask».
-- `plugin/hooks/digest-allow.py` es un `allow` condicional y acotado: solo dentro del agente `episteme:extractor` y solo para el comando exacto del script `transcript_digest.py` de esa versión del plugin, con un transcript de la raíz permitida. Cualquier otra cosa no recibe salida y decide Claude Code como siempre. Un `allow` de un hook no salta un `deny` ni un `ask`, y el hook nunca deniega ni bloquea.
+- `plugin/hooks/digest-allow.py` (`episteme-memory`) es un `allow` condicional y acotado: solo dentro del agente `episteme-memory:extractor` y solo para el comando exacto del script `transcript_digest.py` de esa versión del plugin, con un transcript de la raíz permitida. Cualquier otra cosa no recibe salida y decide Claude Code como siempre. Un `allow` de un hook no salta un `deny` ni un `ask`, y el hook nunca deniega ni bloquea.
 - Los `deny` de `Read` y `Edit` sobre el vault reducen errores del agente; no son un aislamiento y no cubren Bash.
 
 ## Límites aceptados
 
-- **El cupo de mensajes se repone a mano.** `MAX_SENDS` (10 envíos desde el último mensaje de la persona) se pone a cero con un `UserPromptSubmit`; quien pueda llamar al tool `context` con ese evento lo repone.
+- **El cupo de mensajes se repone a mano.** `MAX_SENDS` (10 envíos desde el último mensaje de la persona) se pone a cero con un `UserPromptSubmit`; quien pueda llamar al tool `hook` de `episteme-messages` con ese evento lo repone.
 - **El `session_id` se puede soltar.** Un agente que llame a `SessionStart` con `source="clear"` (o `"resume"`) permite que el siguiente hook fije otro id.
 - **Rebinding de DNS en `docs_check`.** Entre la comprobación de la dirección y la conexión, el DNS puede cambiar. Está anotado en el código.
 - **Los permisos de agy y Copilot CLI son del cliente.** agy no aplica permisos de proyecto: la regla `mcp(episteme/*)` va en su `settings.json` global, que episteme no escribe (la skill corre con `--mode plan`). En Copilot CLI, episteme registra sus tools con `"tools": ["*"]` en `.github/mcp.json`, así que `remember` y `revise` no pasan por una confirmación de episteme. episteme no restringe los permisos de ningún cliente.
-- **`migrate_omega`.** Es el script `scripts/migrate_omega.py`, de la persona, no un tool. Escribe memorias con la validación de `remember`, pero traduce el tipo `constraint` y toma la `priority` de `omega.db` (`TYPE_MAP`, `_priority`): lo migrado puede quedar como constraint o como norma de prioridad 5, que son órdenes sin envolver. Úsalo solo con un export propio y revisa después las `constraint` y las de prioridad 5 ([Migración de OMEGA](migracion-omega.md)).
+- **`migrate_omega`.** Es el script `scripts/migrate_omega.py` de `episteme-memory`, de la persona, no un tool. Escribe memorias con la validación de `remember`, pero traduce el tipo `constraint` y toma la `priority` de `omega.db` (`TYPE_MAP`, `_priority`): lo migrado puede quedar como constraint o como norma de prioridad 5, que son órdenes sin envolver. Úsalo solo con un export propio y revisa después las `constraint` y las de prioridad 5 ([Migración de OMEGA](migracion-omega.md)).
 - **`--no-config` ignora también el `uv.toml` del usuario.** Quien configure índice, proxy o TLS solo en su `uv.toml` los pasa por variables de entorno (`UV_DEFAULT_INDEX` o la antigua `UV_INDEX_URL`, `HTTP_PROXY`/`HTTPS_PROXY`, `SSL_CERT_FILE`): `--no-config` solo desactiva los archivos de configuración, no las variables de entorno de uv.
-- **El registro fija una versión de PyPI.** `uvx --from episteme-memory==X.Y.Z` (`plugin/skills/setup/SKILL.md`); lo protege que PyPI no deja resubir una versión. Sigue sin haber hash ni verificación de firma: es un límite aceptado. La vía desde GitHub fija un tag `v*`, también inmutable (no se mueve ni se borra).
+- **La instalación fija un tag de GitHub.** `episteme add` y `episteme update` instalan cada módulo desde el tag `vX.Y.Z` más alto de su repo (`git+https://github.com/Bajmein/episteme-<c>@vX.Y.Z`); lo protege que esos tags no se mueven ni se borran, pero sigue sin haber hash ni verificación de firma: es un límite aceptado. Los repos de los módulos son privados: quien instala necesita credenciales con acceso.
 - **El `allow` de `session` y `plan`** deja escribirlos sin confirmación (ver arriba). Lo que guardan vuelve después con `session` (`restore`, `show`) y `search`, como dato.
 - **`digest-allow` como allow acotado.** Es la regla `hooks-auto-allow-decision` de AgentShield: un hook que devuelve `allow` merece revisión, y este lo hace solo para un comando fijo.
 - **El filtro de credenciales es de mejor esfuerzo** y **una memoria guardada vuelve al contexto**: ver [SECURITY.md](../SECURITY.md).

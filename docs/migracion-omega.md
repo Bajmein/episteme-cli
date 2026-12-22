@@ -1,7 +1,5 @@
 # Migración de OMEGA
 
-> **Nota (M3.5).** Este repo ya no trae el código de los módulos ni el plugin: viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`. Las rutas `plugin/…` y `plugin-docs/…` de este documento son las de v0.42.0, que sigue instalada hasta la migración de la máquina (M5.2); se pueden ver en el historial de git de este repo.
-
 [← Volver al README](../README.md)
 
 ```bash
@@ -13,7 +11,7 @@ uv run scripts/migrate_omega.py --export "$d/omega/omega-memories" \
   --map-project /home/ana/src/fabrik=fabrik --dry-run
 ```
 
-Haz todo en la misma shell (`d` no pasa de una shell a otra). Tras repetir el segundo comando sin `--dry-run`, borra el export con `rm -rf "$d"`. `--limit` es el tope de notas del export: con más de 1000 memorias, súbelo. El paso 6 de `/episteme:setup` hace lo mismo exportando desde una copia de `omega.db`.
+Haz todo en la misma shell (`d` no pasa de una shell a otra). Tras repetir el segundo comando sin `--dry-run`, borra el export con `rm -rf "$d"`. `--limit` es el tope de notas del export: con más de 1000 memorias, súbelo. El script está en el repo `episteme-memory` (`scripts/migrate_omega.py`): corre los comandos desde la raíz de su clone, con sus dependencias instaladas (`uv sync`).
 
 Sin `--dry-run` escribe; `--dry-run` cuenta lo mismo que la ejecución real. Usa la misma validación y detección de duplicados que `remember`, así que una segunda ejecución no duplica nada. Qué hace con cada cosa:
 

@@ -4,6 +4,10 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Cambiado
+
+- La documentación de `docs/` y los diagramas de `static/diagrams/` describen la 0.43 (instalación, hooks, tools por componente, `episteme update`); vuelven las secciones de medición que se habían ido con los módulos.
+
 ## [0.43.2] - 2026-12-22
 
 ### Corregido

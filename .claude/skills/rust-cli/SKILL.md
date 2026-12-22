@@ -13,8 +13,8 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 
 ## Reglas
 
-- **R-41** · CLI o hook que consume un agente → `stdout` solo datos, `stderr` diagnósticos; `main` devuelve `ExitCode` y el error va a stderr (con `anyhow`, `{err:#}`); nunca `process::exit` en medio de la lógica; en `clap`, exit 2 es uso incorrecto y no se reimplementa → `process::exit` no ejecuta `Drop`, y el parseo del agente exige un stdout limpio. Mínimo: `clap` 4.6 (`IsTerminal` ≥1.70).
-- **R-42** · Guardia de seguridad en un hook `PreToolUse` → fallar cerrada ante cualquier error interno: exit 2 (motivo en stderr, bloquea) o exit 0 con el JSON `hookSpecificOutput` y `permissionDecision: "deny"`, sin mezclar las dos vías; deserializar el payload sin `deny_unknown_fields` y con `Option` o `#[serde(default)]` en lo que pueda faltar → solo el exit 2 o la decisión explícita bloquean: cualquier otro código (1, 3…) deja pasar la acción, y `deny_unknown_fields` en un protocolo ajeno rompe ante un campo nuevo y bloquea todo. Mínimo: hooks de Claude Code.
+- **R-41** · CLI o hook que consume un agente → `stdout` solo datos, `stderr` diagnósticos; `main` devuelve `ExitCode` y el error va a stderr (con `anyhow`, `{err:#}`); nunca `process::exit` en medio de la lógica; en `clap`, exit 2 es uso incorrecto y no se reimplementa → `process::exit` no ejecuta `Drop`, y el parseo del agente exige un stdout limpio. Mínimo: `clap` 4 (derive); `IsTerminal` de std, ≥1.70.
+- **R-42** · Guardia de seguridad en un hook `PreToolUse` → fallar cerrada ante cualquier error interno: exit 2 (motivo en stderr, bloquea) o exit 0 con el JSON `hookSpecificOutput` y `permissionDecision: "deny"`, sin mezclar las dos vías; deserializar el payload sin `deny_unknown_fields` y con `Option` o `#[serde(default)]` en lo que pueda faltar → solo el exit 2 o la decisión explícita bloquean: cualquier otro código (1, 3…) sin JSON válido deja pasar la acción (solo `onFailure: "block"` en la configuración del hook lo cubre), y `deny_unknown_fields` en un protocolo ajeno rompe ante un campo nuevo y bloquea todo. Mínimo: protocolo de hooks de Claude Code (`onFailure` exige Claude Code ≥2.1.295).
 
 Esqueleto de `main` (compilado en `references/ejemplos.md`):
 
@@ -24,7 +24,7 @@ fn main() -> ExitCode {
     match run(&cli) {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("error: {e}");
+            eprintln!("error: {e:#}"); // with anyhow; plain Display otherwise
             ExitCode::from(2) // guardia de hook: fallar cerrada
         }
     }
@@ -68,10 +68,10 @@ Para una CLI que no es guardia, el error de la operación sale con `1` y el de u
 
 | ID | Nivel | Comando | Falla si |
 |---|---|---|---|
-| CR-CLI-01 | CRITICAL | revisión | Diagnósticos, banners o logs en `stdout` de una CLI o hook cuyo `stdout` es canal de datos o protocolo (hook, agente, `--json`). En una CLI cuyo `stdout` no es protocolo, baja a WARNING. |
+| CR-CLI-01 | CRITICAL | revisión manual: cada `println!` y cada log; `cmd 2>/dev/null` debe dejar solo datos | Diagnósticos, banners o logs en `stdout` de una CLI o hook cuyo `stdout` es canal de datos o protocolo (hook, agente, `--json`). En una CLI cuyo `stdout` no es protocolo, baja a WARNING. |
 | CR-CLI-02 | CRITICAL | prueba de hook con entrada inválida | Un hook de seguridad falla abierto: sale con 1, o con 0 sin decisión, ante un error interno. |
 | CR-CLI-03 | WARNING | `Cli::command().debug_assert()` en un test | Falta ese test, o los structs de entrada de un hook o protocolo ajeno usan `deny_unknown_fields` (solo vale para configuración propia). |
-| CR-CLI-04 | WARNING | revisión | CLI o hook con `process::exit` en medio de la lógica o con códigos de salida sin documentar; en una CLI normal, también diagnósticos en `stdout`. |
+| CR-CLI-04 | WARNING | revisión manual: buscar `process::exit` con `rg 'process::exit'` y los códigos en `--help` | CLI o hook con `process::exit` en medio de la lógica o con códigos de salida sin documentar; en una CLI normal, también diagnósticos en `stdout`. |
 
 Qué hacer al revisar: lee primero `main` (¿`ExitCode`?, ¿qué código ante `Err`?), luego cada `println!` (¿datos o diagnóstico?) y por último los structs de `Deserialize`.
 

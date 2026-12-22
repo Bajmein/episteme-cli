@@ -4,7 +4,7 @@ Todo compilado en edición 2024 con Rust estable 1.100.1: `cargo clippy --all-ta
 
 ## Crate completo: CLI con hook `PreToolUse`
 
-`Cargo.toml` (dependencias: `clap` 4 con `derive`, `serde` con `derive`, `serde_json`). Probado: un `deny` sale con exit 0 y el JSON en stdout; una entrada ilegible sale con 2 y el motivo en stderr; un campo nuevo como `session_id` no rompe.
+`Cargo.toml` (dependencias: `clap` 4 con `derive`, `serde` con `derive`, `serde_json`). `evaluate` es ilustrativo: una búsqueda de subcadenas no es una guardia de seguridad real. Probado: un `deny` sale con exit 0 y el JSON en stdout; una entrada ilegible, o que no es un objeto JSON (`[]`), sale con 2 y el motivo en stderr; un campo nuevo como `session_id` no rompe.
 
 ```rust
 use std::io::{self, Read, Write};
@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Parser, Debug)]
 #[command(version, about = "Command guard for agent hooks")]
 struct Cli {
-    /// Format of the data written to stdout.
+    /// Format of the data `check` writes to stdout (`hook` always emits the protocol JSON).
     #[arg(long, value_enum, default_value_t = Format::Json, global = true)]
     format: Format,
     #[command(subcommand)]
@@ -65,6 +65,8 @@ struct Decision {
     permission_decision_reason: String,
 }
 
+// Illustrative rules only: a substring match is NOT a real security guard
+// (it misses `rm  -rf /`, quoting, aliases, etc.). Use it to show the shape.
 fn evaluate(command: &str) -> Result<(), String> {
     const FORBIDDEN: [&str; 2] = ["rm -rf /", "git push --force"];
     FORBIDDEN
@@ -94,7 +96,11 @@ fn run(cli: &Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
         Command::Hook => {
             let mut buf = String::new();
             io::stdin().lock().read_to_string(&mut buf)?;
-            let input: HookInput = serde_json::from_str(&buf)?;
+            let value: serde_json::Value = serde_json::from_str(&buf)?;
+            if !value.is_object() {
+                return Err("hook input must be a JSON object".into());
+            }
+            let input: HookInput = serde_json::from_value(value)?;
             if let Some(output) = decide(&input) {
                 serde_json::to_writer(&mut stdout, &output)?;
                 writeln!(stdout)?;
@@ -148,6 +154,12 @@ mod tests {
     fn ignores_other_tools_and_missing_fields() {
         assert!(decide(&input(r#"{"tool_name":"Read"}"#)).is_none());
         assert!(decide(&input("{}")).is_none());
+    }
+
+    #[test]
+    fn rejects_non_object_input() {
+        let value: serde_json::Value = serde_json::from_str("[]").unwrap();
+        assert!(!value.is_object());
     }
 
     #[test]

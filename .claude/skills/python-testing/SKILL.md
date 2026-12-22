@@ -76,7 +76,7 @@ Con un hook de agente: `PostToolUse` corre los peldaños 1-2 sobre el archivo ed
 | CR-TEST-03 | WARNING | `grep -rL hypothesis tests/` y revisión manual de parsers y código `3.15t` | Un parser o serializador no tiene propiedades Hypothesis (`exclude_categories`), o el código free-threaded no tiene tests con `threading.Barrier` bajo `PYTHON_GIL=0` (R-42) |
 | CR-TEST-04 | SUGGESTION | `grep -n -e 'branch = true' -e 'core = "sysmon"' pyproject.toml` | No salen las dos líneas (R-44) |
 | CR-LINT-01 | CRITICAL | `uv run ruff check . && uv run ruff format --check . && uv run ruff check --select PGH004 .` | Hay violaciones, formato divergente o `# noqa` sin código de regla (PGH004) (R-43) |
-| CR-LINT-02 | WARNING | `grep -L -e '^permissions:' -e '^concurrency:' .github/workflows/*.yml` y revisión manual | Un workflow no declara `permissions` mínimos o `concurrency`, usa acciones desfasadas (`checkout` o `setup-uv` por debajo de la versión actual) o falta la matriz `3.14`/`3.15` (R-44) |
+| CR-LINT-02 | WARNING | `grep -L '^permissions:' .github/workflows/*.yml`, `grep -L '^concurrency:' .github/workflows/*.yml` y revisión manual | Un workflow no declara `permissions` mínimos o `concurrency`, usa acciones desfasadas (`checkout` o `setup-uv` por debajo de la versión actual) o falta la matriz `3.14`/`3.15` (R-44) |
 
 ## Referencias
 

@@ -44,6 +44,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 
 ## Gotchas
 
+- **`unsafe` no apaga el borrow checker.** Un E0499, E0502 o E0505 no se arregla con `unsafe` ni con punteros crudos: divide el préstamo (`split_at_mut`, campos disjuntos), usa índices, `mem::take` o `Cell`/`RefCell`. Cuándo `unsafe` es legítimo: `rust-errors-unsafe`.
 - **Move, Copy, Clone.** Mover es un `memcpy` de la cabecera: barato. `Copy` es compromiso de API (quitarlo rompe a los usuarios): solo en tipos pequeños y sin recursos; un tipo con `Drop` no puede ser `Copy`. No se mueve fuera de `&` ni de `v[i]`: `mem::take`/`replace`, `Option::take`, `swap_remove`, `drain` o `into_iter()`.
 - **Reborrow.** Pasar un `&mut T` a una función que espera `&mut T` no lo mueve: se reborrowea y vuelve a estar disponible. `&mut` no es `Copy`.
 - **Una anotación `'a` no alarga nada**: describe una relación entre préstamos. Con NLL el préstamo dura hasta su último uso, no hasta el final del bloque.
@@ -68,18 +69,18 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 
 | ID | Nivel | Comando | Falla si |
 |---|---|---|---|
-| CR-MEM-01 | WARNING | `cargo clippy` (`ptr_arg`, `borrowed_box`) | Firma con `&String`, `&Vec<T>` o `&Box<T>` (R-05). |
-| CR-MEM-02 | WARNING | `cargo clippy` (`redundant_clone`, `clone_on_copy`) | `.clone()` sin razón de propiedad donde cabe un préstamo; clonar `Rc`/`Arc` no cuenta (R-06). |
-| CR-MEM-03 | WARNING | revisión manual; `cargo clippy` solo marca `Rc<Mutex<_>>` (`rc_mutex`) y `Rc<String>`/`Rc<Vec<_>>` (`rc_buffer`) | `Rc<RefCell<_>>` o `Arc<Mutex<_>>` por defecto, sin justificar, en firma pública o como grafo (R-07). |
-| CR-MEM-04 | CRITICAL | `cargo clippy -- -D warnings` (`static_mut_refs`) | Ciclo de `Rc`/`Arc` sin `Weak`, o referencia a un `static mut` (R-04, R-07). |
-| CR-MEM-05 | CRITICAL | `cargo clippy` (`await_holding_lock`, `await_holding_refcell_ref`) | Guard de lock cruzando un `.await`, o `RefCell` prestado con una llamada reentrante. |
-| CR-MEM-06 | WARNING | `cargo clippy` (`string_slice`, restriction) y revisión | Corte de `&str` por bytes sin comprobar la frontera, o `to_str().unwrap()` sobre `Path` (R-08). |
+| CR-MEM-01 | WARNING | `cargo clippy` (`ptr_arg`, `borrowed_box`); no mira campos de struct ni `impl` de traits ajenos | Firma con `&String`, `&Vec<T>` o `&Box<T>` (R-05). |
+| CR-MEM-02 | WARNING | `cargo clippy -W clippy::redundant_clone` (nursery; `clone_on_copy` ya avisa); revisión manual del resto: un `.clone()` que ahorra un préstamo no lo detecta ningún lint | `.clone()` sin razón de propiedad donde cabe un préstamo; clonar `Rc`/`Arc` no cuenta (R-06). |
+| CR-MEM-03 | WARNING | `cargo clippy -W clippy::rc_mutex -W clippy::rc_buffer` (restriction) solo ve `Rc<Mutex<_>>` y `Rc<String>`/`Rc<Vec<_>>`; revisión manual: busca `Rc<RefCell<` y `Arc<Mutex<` en firmas públicas y campos | `Rc<RefCell<_>>` o `Arc<Mutex<_>>` por defecto, sin justificar, en firma pública o como grafo (R-07). |
+| CR-MEM-04 | CRITICAL | `cargo clippy -- -D warnings` (`static_mut_refs`, error en 2024) para el `static mut`; revisión manual para los ciclos: busca `Rc<RefCell<Option<Rc<` o hijos y padre ambos con `Rc`, y que haya un test de `strong_count`/`weak_count` | Ciclo de `Rc`/`Arc` sin `Weak`, o referencia a un `static mut` (R-04, R-07). |
+| CR-MEM-05 | CRITICAL | `cargo clippy` (`await_holding_lock`, `await_holding_refcell_ref`); la llamada reentrante a un `RefCell` es revisión manual: mira qué funciones llamas con un `RefMut` vivo | Guard de lock cruzando un `.await`, o `RefCell` prestado con una llamada reentrante. |
+| CR-MEM-06 | WARNING | `cargo clippy -W clippy::string_slice` (restriction) para cortes; revisión manual: `grep -rn 'to_str()'` sobre rutas | Corte de `&str` por bytes sin comprobar la frontera, o `to_str().unwrap()` sobre `Path` (R-08). |
 | CR-MEM-07 | WARNING | revisión | `T: 'static` o `&'static` sin necesidad; `Box::leak` seguido de liberación manual. |
 | CR-MEM-08 | CRITICAL | revisar `panic = "abort"` en `[profile]` de `Cargo.toml` | Un `Drop` necesario para la corrección (no solo limpieza) con `panic = "abort"` posible. |
 | CR-MEM-09 | WARNING | `cargo build` (`let_underscore_lock`) | `let _ = guard;`: el guard se destruye al instante (R-09). Con un `MutexGuard` ya es error de compilación por el lint de rustc (deny); el nivel WARNING se conserva porque otros guards con `Drop` no los cubre. |
-| CR-MEM-10 | SUGGESTION | `cargo clippy` (`large_enum_variant`) y test de `size_of` | Tipo crítico sin test de `size_of`, o arrays grandes pasados por valor. |
+| CR-MEM-10 | SUGGESTION | `cargo clippy` (`large_enum_variant`) y `-W clippy::large_types_passed_by_value` (pedantic); el test de `size_of` es revisión manual | Tipo crítico sin test de `size_of`, o arrays grandes pasados por valor. |
 
-Verificar todo: `cargo clippy --all-targets -- -D warnings`. Activa en `[lints.clippy]` lo que no es por defecto: `clone_on_ref_ptr`, `rc_buffer`, `redundant_clone` (nursery), `string_slice`. `cargo +nightly miri test` detecta lecturas inválidas y fugas en `unsafe`.
+Verificar todo: `cargo clippy --all-targets -- -D warnings`. No son por defecto y se activan con `-W` o en `[lints.clippy]`: `redundant_clone` (nursery), `rc_mutex`, `rc_buffer` y `string_slice` (restriction), `large_types_passed_by_value` (pedantic). `cargo +nightly miri test` detecta lecturas inválidas y fugas en `unsafe`.
 
 ## Referencias
 

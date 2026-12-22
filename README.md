@@ -76,10 +76,10 @@ Primero instalas la CLI `episteme`, una vez por máquina. Después, en cada proy
 **Necesitas** [uv](https://docs.astral.sh/uv/) (consigue Python si falta) y Git.
 
 > [!IMPORTANT]
-> Los repos de los componentes todavía son privados: para instalarlos necesitas acceso y una clave SSH dada de alta en GitHub.
+> Los repos de los componentes todavía son privados: necesitas acceso. Con este comando, `episteme add` los baja por HTTPS y usa el helper de credenciales de git (por ejemplo, `gh auth setup-git`). Si prefieres una clave SSH, instala la CLI con `git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.2` y los componentes también se bajan por SSH.
 
 ```bash
-uv tool install 'git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.2'
+uv tool install 'git+https://github.com/Bajmein/episteme-cli@v0.43.2'
 ```
 
 En la raíz de tu proyecto:
@@ -131,7 +131,7 @@ Para algunas tareas hay atajos:
 
 Cada atajo llega con su componente. En agy y Copilot CLI hay bienvenida y contexto por mensaje, sin el resto de automatismos.
 
-Al abrir una sesión, episteme avisa si falta un componente o si hay una versión nueva; `episteme update` la instala y vuelve a sincronizar tus proyectos.
+Al abrir una sesión en agy o en Copilot CLI, episteme avisa si falta un componente o si hay una versión nueva (en Claude Code, por ahora, no sale ese aviso); `episteme update` la instala y vuelve a sincronizar tus proyectos.
 
 Si activas `[messages]` en `episteme.toml`, los agentes de Claude Code pueden recibir mensajes de otros agentes aunque estén ociosos: un hook de espera los despierta cuando llega uno ([Mensajes entre agentes](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-entre-agentes-messages)). agy los recibe al empezar cada llamada al modelo y al terminar el turno; esperarlos estando ocioso es opcional (`agy_wait_seconds`, ver [Mensajes en agy](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-en-agy)). Copilot CLI los recibe con cada mensaje tuyo y tras cada herramienta, pero no estando ocioso ([Mensajes en Copilot CLI](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-en-copilot-cli)). Desactivado, no hace nada.
 

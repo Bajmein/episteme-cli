@@ -1,7 +1,5 @@
 # Suites de documentación
 
-> **Nota (M3.5).** Este repo ya no trae el código de los módulos ni el plugin: viven en `episteme-memory`, `episteme-docs`, `episteme-messages` y `episteme-agentic`. Las rutas `plugin/…` y `plugin-docs/…` de este documento son las de v0.42.0, que sigue instalada hasta la migración de la máquina (M5.2); se pueden ver en el historial de git de este repo.
-
 [← Volver al README](../README.md)
 
 Además de memorias, el vault guarda documentación de terceros (Claude Code, mise, uv…) en `docs/`, para que Claude la busque con `search` y la lea con `read` sin salir a la web. Cada conjunto de páginas de una misma fuente es una **suite**, y se mantiene al día bajo demanda con la skill `/episteme-docs:docs`.
@@ -16,8 +14,8 @@ mode = "docs"
 ```
 
 - Cada página de la fuente es una nota `.md`: el frontmatter lo pone episteme y el cuerpo es el texto de la página tal cual se descarga (las páginas de `llms.txt` suelen empezar con `> ## Documentation Index …`), salvo el frontmatter YAML con que empiezan algunas (las de mise desde noviembre de 2026): el script y `docs(action="write")` lo quitan, y el hash se calcula sin él. Solo cuenta como frontmatter un bloque `---` … `---` al principio cuyas líneas parecen YAML (`clave:`, sangradas, `- elemento`, comentarios o en blanco); una página que empieza con una línea horizontal la conserva.
-- Solo `docs(action="write")` escribe en una zona `docs` (y `docs(action="remove")` la quita entera). `revise` y `remember` responden `read_only_zone`; `review` trata la zona como de solo lectura (sus problemas van en `read_only`), y el backup no la incluye, porque las páginas se pueden volver a bajar.
-- Una zona que no es `docs` (por ejemplo, una `read-only`) no es una suite: `docs(action="status")`, `docs(action="write")` y `docs(action="remove")` responden `read_only_zone`.
+- Solo `docs(action="write")` escribe en una zona `docs` (y `episteme docs remove <suite>`, de la CLI, la quita entera). `episteme-memory` no sirve estas zonas: `revise` responde `not_found` («… which this server does not serve. Use the server of that zone.»), `review` con `zone="docs/…"`, `invalid_argument: unknown zone`, y `remember` solo crea memorias en la zona `memory`. El backup no las incluye, porque las páginas se pueden volver a bajar.
+- Una zona que no es `docs` (por ejemplo, una `read-only`) no es una suite: `docs(action="status")` y `docs(action="write")` responden `read_only_zone`, y `episteme docs remove` la rechaza.
 
 ## Esquema de las notas
 
@@ -64,7 +62,7 @@ def body_hash(body: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:HASH_LEN]
 ```
 
-Se calcula al vuelo y no se guarda en el frontmatter: la primera revisión solo reescribe las páginas que de verdad cambiaron. El script de la skill lleva una copia idéntica (`episteme.docs.body_hash`); un test comprueba que dan lo mismo.
+Se calcula al vuelo y no se guarda en el frontmatter: la primera revisión solo reescribe las páginas que de verdad cambiaron. El script de la skill lleva una copia idéntica (`episteme_docs.docs.body_hash`, en `episteme-docs`); un test comprueba que dan lo mismo.
 
 ## Los tools
 
@@ -72,7 +70,6 @@ Se calcula al vuelo y no se guarda en el frontmatter: la primera revisión solo 
 | --- | --- | --- |
 | `docs(action="status", suite?, pages=false)` | sí | Sin `suite`, `{"suites": [...]}` con, por suite, `inbox` (la ruta absoluta de su bandeja; no la crea), `notes` (sin el manifiesto), `with_source`, `deprecated`, `invalid`, `local` (notas `origin: local`), `manifest_valid`, `upstream`, `include`, `context7`, `synced`, `markdown` (`null` si falta) y `manual` (`false` si falta). Con `suite` (`docs/mise` o `mise`), ese objeto; con `pages=true` añade `pages`, un TSV con una línea por nota con `source`: `<source>\t<hash>\t<ruta en la suite>\t<status>`. En TSV, una suite de 400 notas cabe en unos 10 000 tokens |
 | `docs(action="write", suite, path?, source?, body?, body_ref?, fields?)` | no | Ver abajo |
-| `docs(action="remove", suite)` | no | Ver «Quitar una suite» |
 
 `docs(action="write")`:
 
@@ -83,11 +80,11 @@ Se calcula al vuelo y no se guarda en el frontmatter: la primera revisión solo 
 - **`fields`** se fusiona en el frontmatter (`null` borra una clave), como `revise set`. Si cambian el cuerpo o los `fields`, `updated` pasa a hoy, salvo que `fields` traiga `updated`. Un `source` repetido en la suite es `invalid_argument`.
 - **Secretos**: los textos de `fields` pasan por el mismo filtro de credenciales que `remember`. El `body` no: es texto público, idéntico al de la fuente, y la documentación trae claves de ejemplo que el filtro rechazaría.
 - **Frontmatter roto**: si el de la nota no se puede leer, se reconstruye solo con `fields`, que entonces tiene que traer todas las claves obligatorias.
-- **Devuelve** `{"path", "created", "changed", "hash"}`. Con `changed: false` no se escribió nada. Cada nota escrita entra en el rastro de la sesión («De esta sesión» tras compactar), pero no cuenta como memoria guardada.
+- **Devuelve** `{"path", "created", "changed", "hash"}`. Con `changed: false` no se escribió nada. Una nota escrita con `docs(action="write")` no entra en el rastro de la sesión («De esta sesión» tras compactar): ese rastro vive en el proceso de `episteme-memory` (`episteme-memory/src/episteme_memory/server.py`), y `episteme-docs` no tiene uno propio.
 
 ## La skill `/episteme-docs:docs`
 
-`/episteme-docs:docs` revisa todas las suites; `/episteme-docs:docs claude code` solo esa (el argumento se compara con el nombre de la suite, su `title` y sus `aliases`). La descarga la hace `plugin-docs/skills/docs/scripts/docs_check.py`, en la máquina de la persona, con la biblioteca estándar de Python:
+`/episteme-docs:docs` revisa todas las suites; `/episteme-docs:docs claude code` solo esa (el argumento se compara con el nombre de la suite, su `title` y sus `aliases`). La descarga la hace `plugin/skills/docs/scripts/docs_check.py` de `episteme-docs`, en la máquina de la persona, con la biblioteca estándar de Python:
 
 | Comando | Qué hace |
 | --- | --- |
@@ -107,7 +104,7 @@ Una segunda corrida seguida tiene que dar 0 cambiadas.
 - **El servidor no tiene HTTP.** episteme solo lista hashes y escribe lo que recibe; las descargas son del script, en la máquina de la persona.
 - **La bandeja está dentro del vault**, en `.index/docs-inbox/<suite>/` (fuera de toda zona, sin indexar, fuera del backup). El único escritor fuera de los tools es `docs_check.py`; `docs(action="write")` solo lee y borra ahí, confinado a la bandeja y por nombre-hash. Cada cuerpo pesa como mucho 2 MiB (el tope de indexado); una página mayor no se escribe, porque episteme no la indexaría (`reference/cli.md` de uv, con 807 KB, cabe).
 - **`read` corta a 20.000 caracteres**: las páginas grandes de una suite se leen por `heading` (una sección o un rango de líneas corta a 60.000).
-- **Una página no se borra ni se mueve.** Una que desaparece de la fuente queda como `deprecated`. Solo se quita una suite entera, con `docs(action="remove")` (ver abajo).
+- **Una página no se borra ni se mueve.** Una que desaparece de la fuente queda como `deprecated`. Solo se quita una suite entera, con `episteme docs remove` (ver abajo).
 - **El índice de la suite no se reescribe.** El cuerpo del `README.index.md` (la lista de páginas) es de la persona: las páginas nuevas se informan para enlazarlas a mano.
 
 ## Agregar una suite nueva
@@ -118,12 +115,14 @@ Una segunda corrida seguida tiene que dar 0 cambiadas.
 
 ## Quitar una suite
 
-`docs(action="remove", suite="render")` quita la suite entera; no hay forma de quitar una página suelta (esas se marcan `deprecated`). No borra nada:
+`episteme docs remove render` (con `--yes` para no confirmar; `--vault` o `EPISTEME_VAULT` eligen otro vault) quita la suite entera; no hay forma de quitar una página suelta (esas se marcan `deprecated`). No borra nada:
 
 1. Mueve la carpeta de la suite a `<vault>/.index/trash/<zona con - por />-<AAAA-MM-DD>/` (por ejemplo `.index/trash/docs-render-2026-12-02/`; si ya existe, `-2`, `-3`…). Las zonas `docs` no están en el backup, así que esta papelera es la única vía de vuelta.
 2. Quita `[zones."docs/render"]` de `episteme.toml` (solo esa tabla; el resto del archivo, sus comentarios y su modo quedan igual). Si esta escritura falla, la carpeta vuelve a su sitio.
-3. Borra la bandeja de la suite (`.index/docs-inbox/render/`) y saca sus notas del índice.
+3. Borra la bandeja de la suite (`.index/docs-inbox/render/`) y saca sus notas del índice (`.index/docs.db`).
 
-Solo acepta zonas `docs`: una `memory`, `read-only`, `session` o `plan` da `read_only_zone`, y una suite que no existe, `not_found`. Tampoco quita una suite que contenga otra zona o que sea un enlace simbólico. Los otros procesos del servidor conservan la zona hasta que se reinicien (sin carpeta, `docs(action="status")` la cuenta con 0 notas).
+El agente no tiene un tool para esto: la CLI va con `Bash(episteme docs *)` en `ask`, es decir, con aprobación.
+
+Solo acepta zonas `docs`: una `memory`, `read-only`, `session` o `plan` da `read_only_zone`, y una suite que no existe, `not_found`. Tampoco quita una suite que contenga otra zona o que sea un enlace simbólico. Los servidores ya arrancados conservan la zona hasta que se reinicien (sin carpeta, `docs(action="status")` la cuenta con 0 notas).
 
 **Recuperarla:** mueve la carpeta de `.index/trash/` a su sitio en el vault (`docs/render`), vuelve a declarar la zona en `episteme.toml` con `mode = "docs"` y reinicia Claude Code. La papelera no se vacía sola: bórrala a mano cuando ya no la necesites.

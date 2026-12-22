@@ -79,10 +79,10 @@ First you install the `episteme` CLI, once per machine. Then, in each project, y
 **You need** [uv](https://docs.astral.sh/uv/) (it gets Python if it is missing) and Git.
 
 > [!IMPORTANT]
-> The component repos are still private: to install them you need access and an SSH key registered on GitHub.
+> The component repos are still private: you need access. With this command, `episteme add` downloads them over HTTPS and uses git's credential helper (for example, `gh auth setup-git`). If you prefer an SSH key, install the CLI with `git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.2` and the components are downloaded over SSH too.
 
 ```bash
-uv tool install 'git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.2'
+uv tool install 'git+https://github.com/Bajmein/episteme-cli@v0.43.2'
 ```
 
 At the root of your project:
@@ -134,7 +134,7 @@ For some tasks there are shortcuts:
 
 Each shortcut comes with its component. agy and Copilot CLI get the welcome and per-message context, without the other automations.
 
-When a session opens, episteme tells you if a component is missing or a new version is out; `episteme update` installs it and resyncs your projects.
+When a session opens in agy or Copilot CLI, episteme tells you if a component is missing or a new version is out (in Claude Code that notice does not appear yet); `episteme update` installs it and resyncs your projects.
 
 If you enable `[messages]` in `episteme.toml`, Claude Code agents can receive messages from other agents even while idle: a waiting hook wakes them when one arrives ([messages between agents](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-entre-agentes-messages), in Spanish). agy gets them at the start of each model call and at the end of the turn; waiting for them while idle is optional (`agy_wait_seconds`, see [messages in agy](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-en-agy), in Spanish). Copilot CLI gets them with each of your messages and after each tool, but not while idle ([messages in Copilot CLI](https://github.com/Bajmein/episteme-cli/blob/main/docs/hooks.md#mensajes-en-copilot-cli), in Spanish). When disabled, it does nothing.
 

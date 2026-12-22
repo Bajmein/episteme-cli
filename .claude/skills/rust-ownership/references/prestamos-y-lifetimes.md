@@ -44,7 +44,7 @@ Si queda una salida sin determinar, anota: varias entradas y salida prestada (`f
 
 - `fn f(x: &T) -> impl Iterator<Item = u8>` captura el lifetime de `x` y de todos los parámetros en alcance. `+ use<>` o `use<T>` lo recorta (≥1.82; en traits ≥1.87). Es la causa más común de «borrowed value does not live long enough» tras migrar.
 - Temporales de la expresión final y de `if let`: ver [raii-y-drop.md](raii-y-drop.md).
-- Cierres (≥1.94): una closure no-`move` puede capturar parte de una variable por valor y el resto por préstamo; cambia el instante del `Drop` y los errores de préstamo (sin verificar en detalle aquí).
+- Cierres: desde la edición 2021 una closure captura por campos (variables disjuntas de un `struct`). Desde 1.94 la captura alrededor de patrones es más precisa: una closure no-`move` que antes capturaba una variable entera por valor puede capturar ahora una parte por valor y el resto por préstamo. Puede aparecer un error del borrow checker donde antes no, o cambiar el punto en que corre `Drop` (notas de 1.94.0).
 - `mismatched_lifetime_syntaxes` (≥1.89, warn): `Iter<'_, T>`, no `Iter<T>` (comprobado: avisa «hiding a lifetime that's elided elsewhere»).
 
 ## Problema #3 de NLL y Polonius [nightly]

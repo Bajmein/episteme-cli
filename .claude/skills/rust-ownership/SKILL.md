@@ -48,7 +48,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 - **Reborrow.** Pasar un `&mut T` a una función que espera `&mut T` no lo mueve: se reborrowea y vuelve a estar disponible. `&mut` no es `Copy`.
 - **Una anotación `'a` no alarga nada**: describe una relación entre préstamos. Con NLL el préstamo dura hasta su último uso, no hasta el final del bloque.
 - **Struct con referencia.** Los métodos que devuelven datos del origen devuelven `&'a str` (lifetime del struct), no el de `&mut self`, o el resultado bloquea el siguiente `&mut self` (ver `Parser::next_token`).
-- **`T: 'static` es una cota, no una referencia estática**: la cumple todo tipo dueño (`String`, `Arc<Config>`, `i32`). Lo exigen `thread::spawn` y `tokio::spawn`. No pidas `&'static` donde bastaba la cota: acabas en `Box::leak`, y no liberes un leak a mano (`Box::into_raw` si necesitas recuperar el puntero).
+- **`T: 'static` es una cota, no una referencia estática**: la cumple todo tipo dueño (`String`, `Arc<Config>`, `i32`). Lo exigen `thread::spawn` y `tokio::spawn`. No pidas `&'static` donde bastaba la cota: acabas en `Box::leak`. `Box::leak` es para datos que viven todo el programa; si vas a liberar el valor, usa `Box::into_raw` y después `Box::from_raw`.
 - **Edición 2024: `impl Trait` de retorno captura todos los lifetimes en alcance.** Tras migrar es la causa típica de «borrowed value does not live long enough»; recorta con `+ use<>` o `use<T>` (≥1.82; en traits ≥1.87).
 - **Edición 2024: temporales.** Los de la expresión final se sueltan antes que los locales (`tail_expr_drop_order`) y los de `if let` antes del `else` (`if_let_rescope`): `if let Some(v) = m.lock().unwrap().take() { … } else { m.lock() … }` era un *deadlock* en 2021 y funciona en 2024.
 - **Sintaxis oculta (≥1.89).** `mismatched_lifetime_syntaxes` (warn): escribe `Iter<'_, T>`, no `Iter<T>`.
@@ -70,13 +70,13 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 |---|---|---|---|
 | CR-MEM-01 | WARNING | `cargo clippy` (`ptr_arg`, `borrowed_box`) | Firma con `&String`, `&Vec<T>` o `&Box<T>` (R-05). |
 | CR-MEM-02 | WARNING | `cargo clippy` (`redundant_clone`, `clone_on_copy`) | `.clone()` sin razón de propiedad donde cabe un préstamo; clonar `Rc`/`Arc` no cuenta (R-06). |
-| CR-MEM-03 | WARNING | `cargo clippy` (`rc_mutex`, `rc_buffer`) | `Rc<RefCell<_>>` o `Arc<Mutex<_>>` por defecto, sin justificar, en firma pública o como grafo (R-07). |
+| CR-MEM-03 | WARNING | revisión manual; `cargo clippy` solo marca `Rc<Mutex<_>>` (`rc_mutex`) y `Rc<String>`/`Rc<Vec<_>>` (`rc_buffer`) | `Rc<RefCell<_>>` o `Arc<Mutex<_>>` por defecto, sin justificar, en firma pública o como grafo (R-07). |
 | CR-MEM-04 | CRITICAL | `cargo clippy -- -D warnings` (`static_mut_refs`) | Ciclo de `Rc`/`Arc` sin `Weak`, o referencia a un `static mut` (R-04, R-07). |
 | CR-MEM-05 | CRITICAL | `cargo clippy` (`await_holding_lock`, `await_holding_refcell_ref`) | Guard de lock cruzando un `.await`, o `RefCell` prestado con una llamada reentrante. |
 | CR-MEM-06 | WARNING | `cargo clippy` (`string_slice`, restriction) y revisión | Corte de `&str` por bytes sin comprobar la frontera, o `to_str().unwrap()` sobre `Path` (R-08). |
 | CR-MEM-07 | WARNING | revisión | `T: 'static` o `&'static` sin necesidad; `Box::leak` seguido de liberación manual. |
 | CR-MEM-08 | CRITICAL | revisar `panic = "abort"` en `[profile]` de `Cargo.toml` | Un `Drop` necesario para la corrección (no solo limpieza) con `panic = "abort"` posible. |
-| CR-MEM-09 | WARNING | `cargo build` (`let_underscore_lock`) y `cargo clippy` | `let _ = guard;`: el guard se destruye al instante (R-09). |
+| CR-MEM-09 | WARNING | `cargo build` (`let_underscore_lock`) | `let _ = guard;`: el guard se destruye al instante (R-09). Con un `MutexGuard` ya es error de compilación por el lint de rustc (deny); el nivel WARNING se conserva porque otros guards con `Drop` no los cubre. |
 | CR-MEM-10 | SUGGESTION | `cargo clippy` (`large_enum_variant`) y test de `size_of` | Tipo crítico sin test de `size_of`, o arrays grandes pasados por valor. |
 
 Verificar todo: `cargo clippy --all-targets -- -D warnings`. Activa en `[lints.clippy]` lo que no es por defecto: `clone_on_ref_ptr`, `rc_buffer`, `redundant_clone` (nursery), `string_slice`. `cargo +nightly miri test` detecta lecturas inválidas y fugas en `unsafe`.

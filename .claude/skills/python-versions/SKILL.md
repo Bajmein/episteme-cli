@@ -17,7 +17,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 - **R-02** Al instalar dependencias en desarrollo, CI o contenedores: versiona `uv.lock` (y exporta `pylock.toml`, PEP 751, si hay consumidores de otras herramientas) y corre `uv sync --frozen`. Motivo: builds reproducibles con hashes, sin deriva silenciosa.
 - **R-03** En módulos nuevos con `requires-python >= 3.14`: no escribas `from __future__ import annotations` (PEP 563, deprecado en 3.14). Las anotaciones se evalúan de forma diferida por PEP 649/749; el import las vuelve `str` y rompe la introspección (Pydantic incluido). En 3.12/3.13 sigue haciendo falta.
 - **R-04** Al migrar de 3.12/3.13 a 3.14/3.15 o al mantener la CI: corre la suite con `-W error::SyntaxWarning` (y tus propios warnings como error), pasa `sqlite3.connect()` a argumentos por nombre tras `database` (`≥3.15`) y cambia `PurePath.is_reserved()` por `ntpath.isreserved()` (`≥3.15`, removido). Motivo: PEP 765 y las rupturas de 3.15 se descubren antes de producción.
-- **R-05** Para el JIT (`PYTHON_JIT=1`) y lo `[3.16 alpha]`: deja el JIT apagado salvo que un benchmark propio muestre ganancia neta, y nunca lo asumas en builds free-threaded. No uses sintaxis ni APIs de 3.16 alpha (`??`, `re` ampliado) en producción. El JIT sigue **[experimental]** y solo existe en el build con GIL.
+- **R-05** Para el JIT (`PYTHON_JIT=1`) y lo `[3.16 alpha]`: deja el JIT apagado salvo que un benchmark propio muestre ganancia neta, y nunca lo asumas en builds free-threaded. No uses sintaxis ni APIs de 3.16 alpha (`??`, `re` ampliado) en producción. El JIT sigue **[experimental]** en 3.14 y 3.15 y solo existe en el build con GIL.
 
 ## Decidir
 
@@ -27,7 +27,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 | Script PEP 723 | `">=3.14"`; `">=3.15"` solo con `lazy import`, `frozendict`, `sentinel` o `math.integer` |
 | Librería pública en PyPI | `">=3.12"` (`">=3.13"` si es nueva) + `typing_extensions` para PEP 728/747/800 |
 | CPU-bound en Python puro con hilos | Probar `3.15t` tras auditar extensiones; si una no declara compatibilidad, el GIL se reactiva con `RuntimeWarning` |
-| Latencia sensible y mucho bytecode | `PYTHON_JIT=1` **[experimental]** (`≥3.15`) solo tras medir; consume más memoria |
+| Latencia sensible y mucho bytecode | `PYTHON_JIT=1` **[experimental]** (`≥3.14`) solo tras medir; consume más memoria |
 | Usas `asyncio.set_event_loop_policy` | `asyncio.Runner(loop_factory=...)` o `asyncio.run(..., loop_factory=...)` ya: las políticas se eliminan en 3.16 |
 | Necesitas una novedad de 3.15 con base 3.14 | Alternativa de 3.14: `MappingProxyType`, `Enum` o objeto centinela, `math.*`, bucles; ver `references/ciclo-vida.md` |
 
@@ -42,7 +42,7 @@ Rama a elegir: 3.14 y 3.15 están en *bugfix* con binarios oficiales; 3.12 y 3.1
 
 ## Gotchas
 
-- Con `requires-python = ">=3.14"` sigue haciendo falta `encoding="utf-8"`: el modo UTF-8 por defecto (PEP 686) llega en `≥3.15` y se apaga con `PYTHONUTF8=0`. En 3.14 y Windows, omitirlo hereda la página ANSI y corrompe datos. Mantén `PLW1514` si soportas 3.14.
+- Con `requires-python = ">=3.14"` sigue haciendo falta `encoding="utf-8"`: el modo UTF-8 por defecto (PEP 686) llega en `≥3.15` y se apaga con `PYTHONUTF8=0`. En 3.14 y Windows, omitirlo hereda la página ANSI y corrompe datos. Mantén `PLW1514` si soportas 3.14. Es regla preview: sin `--preview` (o `preview = true` con `explicit-preview-rules = true` en la configuración) ruff avisa de que no tiene efecto y da «All checks passed!».
 - `exclude-newer` de uv anterior a la salida de `3.15.0` (9 de octubre de 2026) impide resolver wheels `cp315`/`cp315t` y fuerza compilar desde fuente.
 - `-W error` global rompe la CI por deprecaciones ajenas: usa `-W error::SyntaxWarning` y `filterwarnings` en `pyproject.toml`, con las dependencias externas exentas.
 - `DeprecationWarning` está silenciado fuera de `__main__`: sin filtros explícitos en la suite, las deprecaciones aparecen recién al subir de versión.
@@ -55,7 +55,6 @@ Rama a elegir: 3.14 y 3.15 están en *bugfix* con binarios oficiales; 3.12 y 3.1
 - Un `return`, `break` o `continue` dentro de `finally` descarta la excepción activa: `SyntaxWarning` en `≥3.14` y `B012` en ruff.
 - En 3.14 el `forkserver` es el método por defecto de `multiprocessing` en POSIX: revisa código que dependía de `fork`.
 - El tail-call interpreter es opt-in en 3.14 y por defecto solo en los binarios oficiales de Windows 64-bit de 3.15; no lo asumas en Linux.
-
 - `lazy import` no admite `def`, `class`, `try` ni `import *` (`SyntaxError`); en 3.14 la alternativa es el import local con `TID253` activo.
 - Las firmas PGP de CPython se discontinuaron en `≥3.14` (PEP 761): verifica con Sigstore y, en PyPI, con atestaciones (PEP 740).
 - `InterpreterPoolExecutor` vive en `concurrent.futures`, no en `concurrent.interpreters`.
@@ -63,7 +62,7 @@ Rama a elegir: 3.14 y 3.15 están en *bugfix* con binarios oficiales; 3.12 y 3.1
 Auditoría base de versiones:
 
 ```bash
-uv run ruff check --select UP,B012,PLW1514 .
+uv run ruff check --preview --select UP,B012,PLW1514 .
 uv run ty check --python-version 3.14 .
 python3.15 -W error::SyntaxWarning -m compileall -q src/
 ```
@@ -73,7 +72,7 @@ python3.15 -W error::SyntaxWarning -m compileall -q src/
 - **CR-VER-01** (CRITICAL) `pyproject.toml` y `uv run python --version`. Falla si falta `requires-python`, apunta a 3.10 (EOL) o contradice la política de las Reglas.
 - **CR-VER-02** (CRITICAL) `uv sync --frozen --all-groups`. Falla si `uv.lock` falta o está desincronizado en una aplicación desplegable o en la CI.
 - **CR-VER-03** (WARNING) `rg 'from __future__ import annotations' src/`. Falla si hay un hit en código nuevo con `requires-python >= 3.14` sin justificar compatibilidad.
-- **CR-VER-04** (CRITICAL) `python3.15 -W error::SyntaxWarning -W error::DeprecationWarning -m pytest` (exime a las dependencias ajenas con `filterwarnings`). Falla con `sqlite3.connect()` posicional tras `database`, `PurePath.is_reserved()` o políticas de event loop de `asyncio`.
+- **CR-VER-04** (CRITICAL) `python3.15 -W error::SyntaxWarning -W error::DeprecationWarning -m pytest`. Los `filterwarnings` de la configuración de pytest se aplican después de `-W` y ganan: exime ahí (`ignore::DeprecationWarning:<módulo>`) las deprecaciones de dependencias ajenas. Falla con `sqlite3.connect()` posicional tras `database`, `PurePath.is_reserved()` o políticas de event loop de `asyncio`.
 - **CR-VER-05** (WARNING) Revisar `Dockerfile`, CI y código. Falla si `PYTHON_JIT=1` está activo sin benchmark documentado o en un build free-threaded, o si hay sintaxis `[3.16 alpha]` en la rama de producción.
 
 ## Referencias

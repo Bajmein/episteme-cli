@@ -32,7 +32,7 @@ Con base 3.14, el factor decisivo para pasar a `>=3.15` es que todo el grafo ten
 
 | Funcionalidad | PEP | Desde | Efecto práctico | Regla de ruff o ty |
 |---|---|---|---|---|
-| Defaults en parámetros de tipo | 696 | 3.13 | `class Box[T = object]:` | `UP043` |
+| Defaults en parámetros de tipo | 696 | 3.13 | `class Box[T = object]:` | `UP043` (quita argumentos por defecto redundantes); `UP046` y `UP047` para PEP 695 |
 | `TypeIs` | 742 | 3.13 | Estrecha `if` y `else` | nativo en ty |
 | `ReadOnly` en `TypedDict` | 705 | 3.13 | Claves inmutables | ty |
 | `@warnings.deprecated` | 702 | 3.13 | Aviso en runtime y estático | regla `deprecated` de ty |

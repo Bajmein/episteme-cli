@@ -69,9 +69,9 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 |---|---|---|---|
 | CR-TIP-03 | CRITICAL | `cargo clippy -- -W clippy::undocumented_unsafe_blocks` | hay `unsafe impl Send/Sync` sin `// SAFETY:` |
 | CR-TIP-04 | CRITICAL | `const _: () = assert_send_sync::<T>();` | un tipo público que debe ser `Send + Sync` no tiene la aserción y un cambio de campo lo vuelve `!Send` |
-| CR-TIP-08 | WARNING | `cargo clippy -- -W clippy::multiple_bound_locations`; revisión | el struct lleva bounds que su definición no exige |
+| CR-TIP-08 | WARNING | revisión manual: bounds en `struct W<T: ..>` que la definición no usa (clippy no los detecta) | el struct lleva bounds que su definición no exige |
 | CR-TIP-09 | WARNING | revisión | un `pub trait` tiene `async fn` sin decisión documentada sobre `Send`, o un `Box<dyn Trait>` cruza hilos sin `+ Send`/`+ Sync` |
-| CR-TIP-11 | WARNING | `cargo clippy -- -W impl_trait_overcaptures` (`cargo fix --edition` en la migración) | un `-> impl Trait` con `+ '_` o captura sobrante no lleva `use<..>` donde hace falta |
+| CR-TIP-11 | WARNING | con el crate aún en 2021, `cargo fix --edition` o `-W rust_2024_compatibility`; en 2024 la lint no avisa: revisión manual de cada `-> impl Trait` que devuelve un iterador o closure | un `-> impl Trait` con `+ '_` o captura sobrante no lleva `use<..>` donde hace falta |
 | CR-TIP-13 | WARNING | revisión; `rust-version` en `Cargo.toml` | hay `!` o `Result<T, !>` con `rust-version < 1.100` (usa `Infallible`) |
 | CR-TIP-15 | SUGGESTION | revisión | un typestate con marcadores `pub` sin sellar, o un trait público que solo implementa el crate sin sellar, en una API que va a evolucionar |
 

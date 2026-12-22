@@ -31,7 +31,7 @@ Verificado en diciembre de 2026 (stable 1.100.1 del 27 de noviembre; beta 1.101 
 | 1.94 | 2026-03 | `<[T]>::array_windows`; `LazyLock::get`; Cargo lee TOML 1.1; macros de `std` por prelude (pueden chocar con macros propias como `matches`) |
 | 1.95 | 2026-04 | `if let` guards; `cfg_select!`; `core::range::RangeInclusive`; `Atomic*::update` |
 | 1.96 | 2026-05 | `assert_matches!`; `core::range::{Range, RangeFrom, RangeToInclusive}` (`Copy`); `uninhabited_static` a deny |
-| 1.97 | 2026-07 | `build.warnings`; mangling `v0` por defecto; `bit_width` y afines en enteros; `std::char::*` obsoleto |
+| 1.97 | 2026-07 | `build.warnings`; mangling `v0` por defecto; `bit_width` y afines en enteros; `std::char::*` anunciado como obsoleto (en 1.100.1 los ítems llevan `deprecated(since = "TBD")` y rustc no avisa) |
 | 1.98 | 2026-08 | `str::strip_circumfix`; `map_or_default`; operaciones `algebraic_*` de flotantes |
 | 1.99 | 2026-10 | funciones C-variádicas en Rust; perfil `debug` integrado; `std::i32::MAX` y demás módulos de enteros obsoletos |
 | 1.100 | 2026-11-12 | `!` estable y `Infallible = !`; API de allocators; `mem::DropGuard`; `str::trim_prefix`; `[lints.cargo]`; `min-publish-age`; `cargo install` usa el `Cargo.lock` del `.crate`; nuevo layout de `target/` |
@@ -39,7 +39,7 @@ Verificado en diciembre de 2026 (stable 1.100.1 del 27 de noviembre; beta 1.101 
 
 ## Consecuencias que cambian el código
 
-- Un cierre no-`move` puede capturar parte de una variable por move y el resto por préstamo (≥1.94): puede mover el instante de `Drop` o dar errores nuevos del borrow checker.
+- Captura alrededor de patrones (≥1.94, notas de 1.94.0): una closure no-`move` que capturaba una variable entera por valor puede capturar ahora una parte por valor y otra por préstamo, lo que cambia el instante de `Drop` o da errores nuevos del borrow checker. No es la captura disjunta por campos, que es de la edición 2021.
 - `core::range` aporta rangos `Copy` que implementan `IntoIterator` sin ser `Iterator`: caben en un `struct` `Copy`.
 - `cargo install --locked` es un no-op desde 1.100; consérvalo si el proyecto admite toolchains anteriores.
 - Un panic que sale de un `extern "C"` aborta (≥1.81) en vez de ser UB.

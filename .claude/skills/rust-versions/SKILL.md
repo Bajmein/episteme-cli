@@ -9,7 +9,7 @@ paths:
 
 # rust-versions
 
-Qué versión de Rust, qué edición y qué toolchain usar, y cómo migrar entre ellas. Línea base: Rust 1.100.1 (stable al 19 de diciembre de 2026), edición 2024.
+Qué versión de Rust, qué edición y qué toolchain usar, y cómo migrar entre ellas. Línea base: Rust 1.100.1 (publicada el 27 de noviembre de 2026; era la stable vigente al 19 de diciembre de 2026), edición 2024.
 
 Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos.
 
@@ -73,7 +73,7 @@ Elegir MSRV: aplicación, sin política (toolchain exacto). Librería: publica u
 | CR-VER-05 | SUGGESTION | buscar `cargo script` y `-Zscript` | cargo script (nightly) en CI estable o producción, o dependencias del script sin versión fijada |
 | CR-VER-06 | WARNING | `clippy::legacy_numeric_constants`; buscar `lazy_static` y `once_cell` | `std::<int>::MAX`, `lazy_static` u `once_cell` donde hay equivalente en `std` |
 | CR-VER-07 | WARNING | `cargo report future-incompatibilities` | un lint `future-incompatible` o «will become a hard error» silenciado con `#[allow]` |
-| CR-VER-08 | WARNING | `clippy::collapsible_if` | `if let` anidados o `if` dentro de un brazo de `match` donde caben let chains (≥1.88, 2024) o `if let` guards (≥1.95) |
+| CR-VER-08 | WARNING | `clippy::collapsible_if` (`if let` anidados); `clippy::collapsible_match` (anidamiento en un brazo de `match`) | `if let` anidados o `if` dentro de un brazo de `match` donde caben let chains (≥1.88, 2024) o `if let` guards (≥1.95). `collapsible_if` respeta el MSRV: con `rust-version` < 1.88 no salta, así que revisa a mano si el proyecto lo sube |
 | CR-VER-09 | WARNING | revisar el manifiesto | sintaxis o API que exige más que `rust-version` (`assert_matches!` ≥1.96, `!` como tipo ≥1.100) sin subir el MSRV |
 
 Tras cada salto de edición o toolchain: `cargo check --all-targets --all-features`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (con `cargo test --doc`) y `cargo fmt --check`.

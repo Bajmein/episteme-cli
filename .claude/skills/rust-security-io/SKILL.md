@@ -33,7 +33,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 | Archivo pequeño | `fs::read_to_string` / `fs::read`, con la ruta en el error |
 | Línea a línea o archivo grande | `BufReader::new(File::open(p)?).lines()` |
 | Configuración o estado | Escritura atómica (`tempfile` + `persist`) |
-| Log | `OpenOptions::new().append(true).create(true)` (appends pequeños atómicos en POSIX) |
+| Log | `OpenOptions::new().append(true).create(true)` (`O_APPEND`: cada `write` va al final, pero solo es atómico en archivos locales; no lo asumas en NFS ni con escrituras grandes o varios `write` por registro) |
 | Directorio temporal | `tempfile::tempdir()` (nombre único, 0700, limpieza al soltar) |
 | Archivo sensible | `OpenOptionsExt::mode(0o600)` al crear, no `chmod` después |
 | Programa con datos externos | `Command::new(p).args([..])` |
@@ -50,16 +50,16 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 
 ## Gotchas
 
-- **Los permisos cambian**: `NamedTempFile` crea el temporal con 0600 y `persist` lo deja así; si el destino tenía otro modo, restáuralo antes del `persist`.
+- **Los permisos cambian**: `NamedTempFile` crea el temporal con 0600 y `persist` lo deja así; si el destino tenía otro modo, copia el del original antes del `persist` (`tmp.as_file().set_permissions(meta.permissions())`, ver ejemplos).
 - `rename` entre sistemas de archivos falla (`EXDEV`): el temporal va junto al destino, no en `/tmp`.
-- `Path::join` con ruta absoluta ignora la base (clippy lo marca: `join_absolute_paths`). Validar solo `Component::Normal` no detecta symlinks ya existentes en la base: canonicaliza y compara. `canonicalize` falla si la ruta no existe (canonicaliza el padre) y devuelve rutas UNC (`\\?\`) en Windows.
+- `Path::join` con ruta absoluta ignora la base (clippy lo marca: `join_absolute_paths`). Validar solo `Component::Normal` no detecta symlinks ya existentes en la base: canonicaliza el padre y compara, y rechaza también un symlink en el último componente (`symlink_metadata`). Aun así hay TOCTOU entre comprobar y abrir: si otro proceso puede escribir en la raíz, usa `cap-std` u `openat` con `O_NOFOLLOW`. `canonicalize` falla si la ruta no existe (canonicaliza el padre) y devuelve rutas UNC (`\\?\`) en Windows.
 - `to_str().unwrap()` sobre una `Path` falla con rutas no UTF-8; `to_string_lossy()` solo para mostrar, nunca para reconstruir. Los argumentos no UTF-8 son válidos (`OsStr`).
 - `read`/`write` sueltos casi nunca bastan: `read_exact`, `write_all` o `io::copy` reintentan `Interrupted`. `read_to_string` y `read_line` **añaden** al buffer: `clear()` entre usos. `BufWriter` exige `flush()` explícito (el `Drop` ignora errores).
 - Con `panic = "abort"` no hay `Drop`: ni temporales ni `ZeroizeOnDrop` se limpian. La escritura atómica debe sobrevivir a un abort; no confíes en la limpieza.
 - `Command::status()`/`output()` dan `Ok` aunque el hijo falle: revisa `success()` y `stderr`; `ExitStatus::code()` es `None` si murió por señal. Haz siempre `wait()` (sin zombis). Con `spawn()`, lee stderr en otro hilo o se interbloquea por pipe lleno.
 - `env_clear()` quita también `PATH`: redefínelo. Sin `env_clear`, el hijo hereda todo, secretos incluidos; `Command::env("TOKEN", ..)` también se lo pasa.
 - Los `.bat`/`.cmd` de Windows pasan por `cmd.exe` con escape propio (BatBadBut, CVE-2024-24576, mitigado en 1.77.2): no los lances con argumentos no confiables.
-- Clippy no detecta `sh -c`: añade `rg 'arg\("-c"\)|"sh"|"bash"'` a la revisión.
+- Clippy no detecta `sh -c`: añade `rg 'arg\("-c"\)|"(sh|bash|cmd)"'` a la revisión.
 - `SecretString` evita fugas por `Debug`, pero `expose_secret().to_owned()`, `clone()` y `format!("{token}")` crean copias que nunca se borran: presta `&str`/`&[u8]` el mínimo tiempo. `zeroize` tampoco cubre copias previas (realloc, `clone`, registros), swap ni volcados ya ocurridos.
 - `serde_json::to_string(&config)` serializa el secreto: `#[serde(skip)]` o wrapper. `#[instrument]` sin `skip(token)` lo filtra a las trazas.
 - Los argumentos de línea de comandos **no** son seguros (visibles en `ps`); las variables de entorno se ven en `/proc/<pid>/environ` y las heredan los hijos.
@@ -76,11 +76,11 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 | CR-SUP-01 | CRITICAL | `cargo deny check`, `cargo audit` | Sin `cargo deny`/`audit` en CI; `Cargo.lock` sin versionar en un binario; dependencia `*` o git sin revisión (R-29) |
 | CR-SUP-02 | WARNING | `deny.toml` | `ignore` de un aviso sin motivo ni fecha de revisión |
 | CR-SUP-03 | WARNING | revisión del PR | `build.rs` o proc-macro nuevos sin revisión en el PR |
-| CR-SUP-04 | WARNING | `cargo::unused_dependencies`; `cargo-machete` | Dependencia declarada que nadie usa; en `dev-dependencies`, machete o udeps |
+| CR-SUP-04 | WARNING | `cargo build` con `[lints.cargo] unused_dependencies = "warn"` en `Cargo.toml`; `cargo-machete` | Dependencia declarada que nadie usa; en `dev-dependencies`, machete o udeps |
 | CR-SUP-05 | WARNING | `.cargo/config.toml` | Dependencias de crates.io sin cooldown (`[registry] global-min-publish-age`, ≥1.100) ni `cargo audit`/`cargo deny` en CI (R-29, R-48) |
 | CR-IO-01 | CRITICAL | revisión | `fs::write` directo de estado o configuración, o `exists()` seguido de una operación (R-30) |
 | CR-IO-02 | CRITICAL | revisión | Ruta no confiable unida con `join` sin validar (R-31) |
-| CR-SEC-01 | CRITICAL | revisión; `rg 'sh -c'` | `sh -c` o `cmd /C` con datos externos (R-32) |
+| CR-SEC-01 | CRITICAL | revisión; `rg 'arg\("-c"\)\|"(sh\|bash\|cmd)"'` (`rg 'sh -c'` no ve `.arg("-c")`) | `sh -c` o `cmd /C` con datos externos (R-32) |
 | CR-SEC-02 | WARNING | revisión | `Command` sin `--` ante datos no confiables, sin `env_clear`, o sin comprobar `status` (R-32) |
 | CR-SEC-03 | CRITICAL | revisión; `gitleaks` | Secreto con `derive(Debug)`/`Serialize`, impreso en logs o pasado por argv (R-33) |
 | CR-SEC-04 | WARNING | `subtle`; revisión | Token comparado con `==`, o `#[instrument]` sin `skip` de campos secretos |

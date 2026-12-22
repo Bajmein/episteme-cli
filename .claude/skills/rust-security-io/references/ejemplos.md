@@ -26,6 +26,10 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
     let mut tmp = NamedTempFile::new_in(dir)?;
     tmp.write_all(data)?;
     tmp.as_file().sync_all()?;
+    // The temp file is 0600: keep the mode of the file being replaced, if any.
+    if let Ok(meta) = std::fs::metadata(path) {
+        tmp.as_file().set_permissions(meta.permissions())?;
+    }
     tmp.persist(path).map_err(|e| e.error)?;
     #[cfg(unix)]
     File::open(dir)?.sync_all()?;
@@ -39,16 +43,25 @@ pub fn safe_join(base: &Path, rel: &Path) -> Option<PathBuf> {
         .then(|| base.join(rel))
 }
 
-/// Lexical check plus symlink check: canonicalize the existing parent and compare.
+/// Lexical check plus symlink check: canonicalize the parent (it must exist, else
+/// `Err(NotFound)`), compare with the base, and reject a symlink as the last component.
 pub fn safe_join_strict(base: &Path, rel: &Path) -> io::Result<Option<PathBuf>> {
     let Some(joined) = safe_join(base, rel) else { return Ok(None) };
     let base = base.canonicalize()?;
     let parent = joined.parent().unwrap_or(&base).canonicalize()?;
-    Ok(parent.starts_with(&base).then_some(joined))
+    if !parent.starts_with(&base) {
+        return Ok(None);
+    }
+    match std::fs::symlink_metadata(&joined) {
+        Ok(meta) if meta.file_type().is_symlink() => Ok(None),
+        Ok(_) => Ok(Some(joined)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Some(joined)),
+        Err(e) => Err(e),
+    }
 }
 ```
 
-`safe_join` solo es léxico: un symlink dentro de `base` lo atraviesa. `safe_join_strict` canonicaliza el padre (que debe existir) y compara; para sandbox completo, `cap-std`. El test `strict_catches_symlink` lo demuestra.
+`safe_join` solo es léxico: un symlink dentro de `base` lo atraviesa. `safe_join_strict` canonicaliza el padre y compara, y rechaza un symlink en el último componente (`symlink_metadata`). Si el padre no existe devuelve `Err(NotFound)`, no `None`: crea los directorios antes o trata ese error. Sigue habiendo **TOCTOU** entre comprobar y abrir: si otro proceso puede escribir en la raíz, cambia el symlink entre ambos pasos. En ese caso usa `cap-std` (`Dir::open`) u `openat` con `O_NOFOLLOW`. El test `strict_catches_symlink` lo demuestra.
 
 ```rust
 // ❌ Truncado en sitio, TOCTOU con `exists()` y ruta del usuario concatenada sin validar.
@@ -179,6 +192,18 @@ mod tests {
         assert_eq!(n, 1, "no temp files left");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn atomic_keeps_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("f");
+        std::fs::write(&p, b"a").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_atomic(&p, b"b").unwrap();
+        assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o644);
+    }
+
     #[test]
     #[allow(clippy::join_absolute_paths)]
     fn join_replaces_base_when_absolute() {
@@ -204,6 +229,14 @@ mod tests {
         assert!(safe_join_strict(d.path(), Path::new("link/f")).unwrap().is_none());
         std::fs::create_dir(d.path().join("ok")).unwrap();
         assert!(safe_join_strict(d.path(), Path::new("ok/f")).unwrap().is_some());
+        // final component is a symlink pointing outside the root
+        let target = out.path().join("secret");
+        std::fs::write(&target, b"x").unwrap();
+        std::os::unix::fs::symlink(&target, d.path().join("ok/last")).unwrap();
+        assert!(safe_join_strict(d.path(), Path::new("ok/last")).unwrap().is_none());
+        // missing parent: Err(NotFound)
+        let e = safe_join_strict(d.path(), Path::new("nope/f")).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

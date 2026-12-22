@@ -260,15 +260,6 @@ function herramienta(b) {
 
 const U = opc.usuario;
 const eventos = []; // { quien, titulo, ts, partes[] }
-// Un mensaje en cola puede llegar dos veces, por la cola y directo: se salta solo si su pareja ya
-// llegó por la otra vía. Así un «sí» repetido no se pierde.
-const llegadas = { cola: new Map(), directo: new Map() };
-let via = 'directo';
-function repetido(clave) {
-  const n = (llegadas[via].get(clave) || 0) + 1;
-  llegadas[via].set(clave, n);
-  return n <= (llegadas[via === 'cola' ? 'directo' : 'cola'].get(clave) || 0);
-}
 let cifras = { usuario: 0, herramientas: 0, compactaciones: 0 };
 
 /** Cada compactación y cada tarea abren su propio turno; lo demás se suma al último si es del mismo. */
@@ -289,16 +280,14 @@ function parte(quien, ts, md, titulo) {
   if (e.partes.at(-1) !== md) e.partes.push(md);
 }
 function mensajeUsuario(ts, texto, nota = '') {
-  const clave = unaLinea(texto);
-  if (!clave || repetido(clave)) return;
+  if (!texto.trim()) return;
   cifras.usuario++;
   // Un mensaje que es solo un comando se muestra igual que su <command-name>.
   const md = /^\/[\w:-]+(\s|$)/.test(texto.trim()) && !texto.trim().includes('\n') ? `\`${texto.trim()}\`` : prosa(texto);
   parte(U, ts, md + nota);
 }
 function mensajeDeOtraSesion(ts, nombre, cuerpo) {
-  const clave = unaLinea(cuerpo);
-  if (!clave || repetido(clave)) return;
+  if (!cuerpo.trim()) return;
   parte(`sesión:${nombre}`, ts, prosa(cuerpo), `${nombre} (otra sesión)`);
 }
 
@@ -376,7 +365,6 @@ let tsPrevio; // un mensaje en cola lleva la hora en que se encoló, no la de en
 for (const e of entradas) {
   if (e.isSidechain || (e.uuid && uuids.has(e.uuid))) continue;
   uuids.add(e.uuid);
-  via = e.type === 'attachment' ? 'cola' : 'directo';
   const ts = e.timestamp;
   const tsAntes = tsPrevio;
   if (ts) tsPrevio = ts;
@@ -403,8 +391,7 @@ for (const e of entradas) {
     else if (a.origin?.kind === 'auto-continuation') {
       // Lo envía Claude Code (p. ej. el plan tras «Yes, clear context»), no el usuario.
       const texto = sinRecordatorios(prompt);
-      const clave = unaLinea(texto);
-      if (clave && !repetido(clave)) {
+      if (texto.trim()) {
         const entrega = tsAntes && tsAntes > ts ? tsAntes : ts;
         const encolado = new Date(ts).toLocaleTimeString('sv-SE', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
         parte('Claude Code (automático)', entrega, `*Mensaje automático de Claude Code, no de ${U}: encolado a las ${encolado} y entregado en este punto.*\n\n${prosa(texto)}`);

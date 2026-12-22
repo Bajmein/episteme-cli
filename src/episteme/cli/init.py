@@ -82,10 +82,11 @@ def link_project(vault: Path, assume_yes: bool) -> tuple[Path, list[str]]:
 
 def _report_components(declared: list[str]) -> None:
     from episteme.core.components import installed
+    from episteme.core.project_config import PLUGIN_ONLY
 
     typer.echo(f"Components: {', '.join(declared) or '-'}")
     for name in declared:
-        if name != "agentic" and not installed(name):  # agentic has no package
+        if name not in PLUGIN_ONLY and not installed(name):
             typer.echo(f"  {name}: not installed; run `episteme add {name}`")
 
 

@@ -10,6 +10,10 @@ from typing import Annotated, NoReturn
 
 import typer
 
+from episteme.core.project_config import COMPONENTS
+
+ALL_COMPONENTS = ", ".join(COMPONENTS)
+
 # P10: the order clients are offered in.
 CLIENT_BINARIES = (("claude", "claude"), ("agy", "agy"), ("copilot", "copilot"))
 
@@ -30,10 +34,8 @@ def fail(message: str) -> NoReturn:
 
 def check_component(name: str) -> str:
     """``name`` when it is one of the components; otherwise fail and list them."""
-    from episteme.core.project_config import COMPONENTS
-
     if name not in COMPONENTS:
-        fail(f'"{name}" is not a component; they are: {", ".join(COMPONENTS)}.')
+        fail(f'"{name}" is not a component; they are: {ALL_COMPONENTS}.')
     return name
 
 

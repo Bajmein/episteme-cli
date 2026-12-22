@@ -36,10 +36,10 @@ def arguments(env: Environment) -> dict[str, str]:
 
 def receipt_arguments(receipt: Receipt) -> dict[str, str]:
     """uv: what it was installed from, which may be a ``--source``."""
-    from episteme.core.project_config import COMPONENTS
+    from episteme.core.project_config import COMPONENTS, PLUGIN_ONLY
     from episteme.install import tags
 
-    found = {tags.module_dist(name): name for name in COMPONENTS if name != "agentic"}
+    found = {tags.module_dist(name): name for name in COMPONENTS if name not in PLUGIN_ONLY}
     modules = {found[dist]: arg for dist, arg in receipt.withs.items() if dist in found}
     return {CLI: receipt.cli, **modules}
 
@@ -47,10 +47,10 @@ def receipt_arguments(receipt: Receipt) -> dict[str, str]:
 def github_arguments() -> dict[str, str]:
     """pipx records no source: GitHub's."""
     from episteme.core.components import installed
-    from episteme.core.project_config import COMPONENTS
+    from episteme.core.project_config import COMPONENTS, PLUGIN_ONLY
     from episteme.install import tags
 
-    packaged = [name for name in COMPONENTS if name != "agentic" and installed(name)]
+    packaged = [name for name in COMPONENTS if name not in PLUGIN_ONLY and installed(name)]
     return {CLI: f"git+{tags.repo_url(CLI)}", **{n: f"git+{tags.repo_url(n)}" for n in packaged}}
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from cli_env import Env
-from test_cli_update import Box, build
+from test_cli_update import Box, build, withs
 
 from episteme.clients import claude
 from episteme.clients.applied import Applied
@@ -20,7 +20,14 @@ from episteme.core import project_config
 
 add_cli = importlib.import_module("episteme.cli.add")
 
-CATALOG = {"episteme-memory": "v0.43.1", "episteme-docs": "v0.43.0", "episteme-agentic": "v0.43.2"}
+CATALOG = {
+    "episteme-memory": "v0.43.1",
+    "episteme-docs": "v0.43.0",
+    "episteme-agentic": "v0.43.2",
+    "episteme-python": "v0.43.2",
+    "episteme-rust": "v0.43.2",
+    "episteme-git": "v0.43.2",
+}
 
 
 @dataclass
@@ -122,6 +129,19 @@ def test_only_the_outdated_ones_go_up_each_in_its_scope(world) -> None:
         "claude plugin update episteme-docs@episteme --scope project",
     ]
     assert fake.events.count("claude plugin marketplace update episteme") == 1
+
+
+@pytest.mark.parametrize("group", ("python", "rust", "git"))
+def test_a_skill_group_plugin_goes_up_and_is_not_a_python_module(world, group: str) -> None:
+    env, box, fake = world
+    scopes(env, **{group: "user"})
+    fake.have(group, "0.43.0", "user")
+    code, out = env.run("update")
+    assert code == 0, out
+    assert fake.updates() == [f"claude plugin update episteme-{group}@episteme --scope user"]
+    assert f"episteme-{group}@episteme: 0.43.0 -> 0.43.2 (--scope user)" in out
+    (command,) = box.ran  # the reinstall ran and carried only memory, never a module for the group
+    assert withs(command) == [f"git+{box.memory}@v0.42.2"]
 
 
 def test_a_failed_plugin_does_not_stop_the_others_or_the_resync(world) -> None:

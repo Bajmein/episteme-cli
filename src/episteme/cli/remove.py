@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from episteme.cli._common import check_component, existing_vault, fail
+from episteme.cli._common import ALL_COMPONENTS, check_component, existing_vault, fail
 
 UninstallOption = Annotated[
     bool,
@@ -64,9 +64,10 @@ def _others_use(vault: Path, component: str) -> list[Path]:
 def uninstall_module(vault: Path, component: str) -> None:
     """Uninstall the module unless a registered project still activates it."""
     from episteme.core.components import installed
+    from episteme.core.project_config import PLUGIN_ONLY
     from episteme.install import manager, tags
 
-    if component == "agentic" or not installed(component):
+    if component in PLUGIN_ONLY or not installed(component):
         return
     if users := _others_use(vault, component):
         listed = ", ".join(map(str, users))
@@ -83,7 +84,7 @@ def uninstall_module(vault: Path, component: str) -> None:
 
 
 def remove(
-    component: Annotated[str, typer.Argument(help="memory, docs, messages or agentic.")],
+    component: Annotated[str, typer.Argument(help=ALL_COMPONENTS)],
     uninstall: UninstallOption = False,
 ) -> None:
     """Switch COMPONENT off in this project: its MCP entries, hooks, permissions and plugin.

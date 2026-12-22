@@ -213,7 +213,7 @@ def _startup_notices(active: tuple[str, ...]) -> list[str]:
     from importlib.metadata import PackageNotFoundError, version
 
     from episteme.core.components import installed
-    from episteme.core.project_config import COMPONENTS
+    from episteme.core.project_config import COMPONENTS, PLUGIN_ONLY
     from episteme.hooks.update import INSTALL_HINT, update_notice
 
     notices = []
@@ -222,8 +222,8 @@ def _startup_notices(active: tuple[str, ...]) -> list[str]:
     notices.extend(
         f"falta el componente {name}: episteme add {name}"
         for name in COMPONENTS  # known names, not the trust file's bytes
-        # agentic is only a plugin: it has no package to miss
-        if name != "agentic" and name in active and not installed(name)
+        # a plugin-only component has no package to miss
+        if name not in PLUGIN_ONLY and name in active and not installed(name)
     )
     try:
         notice = update_notice(version("episteme-cli"))

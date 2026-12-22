@@ -74,7 +74,10 @@ First you install the `episteme` CLI, once per machine. Then, in each project, y
 | `memory` | Memories, session state and plans |
 | `docs` | Third-party documentation inside the vault |
 | `messages` | Messages between agents |
-| `agentic` | Skills for working on code |
+| `agentic` | Skills and agents for working with several agents and shaping the project |
+| `python` | Skills for writing Python |
+| `rust` | Skills for writing Rust |
+| `git` | Skills for commits, PRs and publishing |
 
 **You need** [uv](https://docs.astral.sh/uv/) (it gets Python if it is missing) and Git.
 
@@ -89,7 +92,7 @@ At the root of your project:
 
 ```bash
 episteme init          # creates the vault and links the project
-episteme add memory    # and docs, messages or agentic, if you want them
+episteme add memory    # and docs, messages, agentic, python, rust or git, if you want them
 ```
 
 `add` registers the server, the hooks and the permissions in Claude Code, agy and Copilot CLI, and installs the plugin. Then restart your agent. On Windows it does not install the component: it shows you the command to run.
@@ -130,7 +133,7 @@ For some tasks there are shortcuts:
 | `/episteme-docs:docs [suite]` | Update the third-party documentation |
 | `/episteme-messages:messages` | Write to another session and read what arrived |
 | `/episteme-agentic:scaffold` | Create or review `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `.github/`, the rules and `.gitignore` |
-| `/episteme-agentic:convenciones` | Write commits, PRs and issues in a common format |
+| `/episteme-git:convenciones` | Write commits, PRs and issues in a common format |
 
 Each shortcut comes with its component. agy and Copilot CLI get the welcome and per-message context, without the other automations.
 

@@ -73,6 +73,143 @@ Se instala por HTTPS, sin iniciar sesión en GitHub, con el mismo `.mcp.json` de
 
 El respaldo en `episteme-memory==0.42.0` sigue funcionando sobre un vault que ya usaron los servidores nuevos: `tests/test_compat_042.py` lo comprueba (instala ambos con `uv tool install` aparte; necesita `EPISTEME_MODULE_REPOS`, la carpeta con los clones de `episteme-memory`, `episteme-docs` y `episteme-messages`).
 
+## Pasar de la 0.42 a la 0.43 y volver
+
+La 0.42 (`episteme-memory`) y la 0.43 (`episteme-cli`) instalan el mismo binario, `episteme`: no conviven, se cambia una por otra. Para volver a la 0.42 hacen falta los respaldos hechos **antes** de migrar.
+
+### 1. Respaldos
+
+`<fecha>` es la misma en todos (por ejemplo `2026-12-21`). Haz **todos** los respaldos antes de migrar la primera cuenta.
+
+Por cada cuenta de Claude Code. En una cuenta con `CLAUDE_CONFIG_DIR`, defínela. En la cuenta por defecto, no la definas:
+
+```sh
+F=<fecha>
+if [ -n "$CLAUDE_CONFIG_DIR" ]; then C=$CLAUDE_CONFIG_DIR; J=$C/.claude.json; else C=$HOME/.claude; J=$HOME/.claude.json; fi
+for f in "$J" "$C/settings.json" "$C/plugins/installed_plugins.json" "$C/plugins/known_marketplaces.json"; do
+  [ -e "$f" ] && cp -aL "$f" "$f.bak-episteme-$F"
+done
+```
+
+Por cada proyecto, desde su raíz:
+
+```sh
+F=<fecha>
+for p in .mcp.json .claude/settings.json .claude/settings.local.json .agents .github/mcp.json .github/hooks .github/instructions; do
+  [ -e "$p" ] && cp -a "$p" "$p.bak-episteme-$F"
+done
+```
+
+Tres cosas que importan:
+
+- **El estado de los plugins no vive en `.claude.json`.** Está en `settings.json` y en `plugins/*.json`. Por eso se respaldan los cuatro.
+- **`settings.json` puede ser un enlace simbólico compartido por varias cuentas.** Con `cp -a` el respaldo sería otro enlace al mismo archivo, y al restaurar no volvería nada. `cp -aL` guarda el contenido. Para saber si lo es, `ls -l "$C/settings.json"`.
+- **La cuenta por defecto guarda `.claude.json` en `$HOME/.claude.json`**, no dentro de `~/.claude/`. Una ruta `$C/.claude.json` no existe allí y el `[ -e ]` se la salta sin avisar. El bloque ya elige `$J` según el caso.
+
+### 2. Migrar
+
+Con Claude Code, agy y Copilot CLI cerrados. En cada cuenta de Claude Code (mismas reglas de `CLAUDE_CONFIG_DIR`):
+
+```sh
+claude plugin uninstall episteme-docs@episteme
+claude plugin uninstall episteme@episteme
+claude plugin marketplace remove episteme
+claude plugin marketplace add Bajmein/episteme-marketplace
+```
+
+Una sola vez, la herramienta (por SSH, con una clave dada de alta en GitHub que tenga acceso a los repos de los módulos):
+
+```sh
+uv tool uninstall episteme-memory
+uv tool install 'git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.1'
+```
+
+En cada proyecto, primero quita los registros de la 0.42, porque `episteme add` no los retira: quedarían dos servidores y cada hook correría dos veces.
+
+- La clave `episteme` de `.mcp.json`, `.agents/mcp_config.json` y `.github/mcp.json`.
+- En `.claude/settings.json` y `.claude/settings.local.json`: los permisos que empiezan por `mcp__episteme__`, el valor `episteme` de `enabledMcpjsonServers` y los hooks con `"server": "episteme"`.
+- Las copias `episteme-hook.py` y `episteme-messages.py` de `.agents/hooks/` y `.github/hooks/`.
+
+Después:
+
+```sh
+episteme init
+episteme config set --local project <nombre>   # el que usaba --project, si no es el de la carpeta
+episteme add memory --client claude            # y docs, messages, agy o copilot si los usas
+```
+
+Si hay proyectos dentro de otros, migra primero los de dentro: `episteme` usa el `.episteme/config.toml` más cercano hacia arriba. El plugin se instala por cuenta y proyecto, así que en las demás cuentas corre, desde el proyecto, `claude plugin install episteme-memory@episteme --scope local`.
+
+### 3. Volver a la 0.42
+
+1. Cierra Claude Code, agy y Copilot CLI.
+
+2. Cambia la herramienta (una sola vez):
+
+   ```sh
+   uv tool uninstall episteme-cli
+   uv tool install episteme-memory==0.42.0
+   ```
+
+   No sirve instalar encima: `uv` falla con `Executable already exists: episteme`.
+
+3. Restaura el estado de los plugins, por cada cuenta (mismas reglas de `CLAUDE_CONFIG_DIR` que en los respaldos):
+
+   ```sh
+   F=<fecha>
+   if [ -n "$CLAUDE_CONFIG_DIR" ]; then C=$CLAUDE_CONFIG_DIR; else C=$HOME/.claude; fi
+   for f in "$C/settings.json" "$C/plugins/installed_plugins.json" "$C/plugins/known_marketplaces.json"; do
+     [ -e "$f.bak-episteme-$F" ] && cp "$f.bak-episteme-$F" "$f"
+   done
+   ```
+
+   Es `cp` sin `-a` a propósito: escribe a través del enlace simbólico y no lo rompe. Si `settings.json` es compartido, cada cuenta vuelve a escribir el mismo contenido; no pasa nada. Con eso vuelven el marketplace `episteme` de tipo carpeta y los plugins `episteme@episteme` y `episteme-docs@episteme` 0.42. No hace falta tocar la caché de plugins.
+
+   **No restaures `.claude.json`.** La migración solo le cambia contadores de uso de plugins y marcas de proyecto. Restaurarlo borra lo que Claude Code anotó después del respaldo. Es más grave en la cuenta por defecto, cuyo `$HOME/.claude.json` guarda también los MCP de usuario.
+
+4. Restaura cada proyecto, desde su raíz:
+
+   ```sh
+   F=<fecha>
+   rm -rf .episteme
+   for p in .mcp.json .claude/settings.json .claude/settings.local.json .github/mcp.json; do
+     if [ -e "$p.bak-episteme-$F" ]; then cp -a "$p.bak-episteme-$F" "$p"; elif [ -e "$p" ]; then echo "sin respaldo: $p"; fi
+   done
+   for p in .agents .github/hooks .github/instructions; do
+     if [ -e "$p.bak-episteme-$F" ]; then rm -rf "$p"; cp -a "$p.bak-episteme-$F" "$p"; elif [ -e "$p" ]; then echo "sin respaldo: $p"; fi
+   done
+   ```
+
+   `rm -rf .episteme` quita el `config.toml` que creó `episteme init`. Las carpetas se reemplazan enteras para que desaparezcan los archivos que añadió la 0.43 y vuelvan las copias de hooks de la 0.42.
+
+   `sin respaldo: <ruta>` nombra algo que no existía al respaldar. Si lo creó `episteme add`, bórralo o quita de él lo que nombre `episteme`: si se queda, el cliente seguirá buscando los servidores de la 0.43.
+
+5. Comprueba. La suma de cada archivo debe coincidir con la de antes de migrar:
+
+   ```sh
+   uv tool list                          # episteme-memory v0.42.0
+   episteme --help | head -2             # usage: episteme [-h] [--vault VAULT] [--project PROJECT]
+   claude plugin list                    # episteme@episteme y episteme-docs@episteme, 0.42.0, scope user
+   claude plugin marketplace list        # episteme, origen carpeta
+   sha256sum .mcp.json .claude/settings.local.json .agents/hooks.json .agents/mcp_config.json .github/mcp.json .github/hooks/episteme.json
+   ls -l "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"   # sigue siendo un enlace, si lo era
+   ```
+
+   Abre Claude Code en el proyecto: la bienvenida (`episteme · memoria de <proyecto>`) tiene que llegar. En agy y Copilot, corre su hook a mano (ver más abajo).
+
+El vault no se restaura. La 0.42 lo lee tal cual, también después de que lo usara la 0.43. Quedan en `.index/` los archivos de la 0.43 (`memory.db`, `applied.json`, `trust.json`): no estorban.
+
+### Bienvenida de agy y Copilot con la 0.42
+
+Desde la raíz del proyecto:
+
+```sh
+echo '{"conversationId":"prueba-'$(date +%s)'","workspacePaths":["'"$PWD"'"]}' | uv run --no-config --quiet --script .agents/hooks/episteme-hook.py --client agy --event SessionStart
+echo '{"sessionId":"prueba-'$(date +%s)'","cwd":"'"$PWD"'"}' | COPILOT_PROJECT_DIR="$PWD" uv run --no-config --quiet --script .github/hooks/episteme-hook.py --client copilot --event sessionStart
+```
+
+Cada uno imprime un JSON con `episteme · memoria de <proyecto>`. La bienvenida sale una vez por sesión: con un id repetido, el segundo intento imprime `{}`. Por eso el id lleva la hora.
+
 ## Los plugins
 
 El repo es también un marketplace de Claude Code con dos plugins. `episteme` que trae las skills (en `plugin/skills/`) y el agente `episteme:extractor` (en `plugin/agents/`), que pone al día el estado de la sesión tras `/compact` o `/clear` cuando un hook lo pide, y un hook `SessionStart` (en `plugin/hooks/`) que despierta al modelo para que lo lance sin esperar al siguiente mensaje, otro `SessionStart` que da al modelo el estado del trabajo en git y GitHub (ver [Estado del trabajo](hooks.md#estado-del-trabajo)), y un hook `PreToolUse` que aprueba el comando del script del extractor sin regla de permiso (ver [Estado de la sesión](sesion.md)). El servidor no va en el plugin: se sigue registrando en el `.mcp.json` de cada proyecto, fijado a un tag. `episteme-docs` (en `plugin-docs/`) trae solo la skill `/episteme-docs:docs` y es opcional: sirve si el vault tiene suites de documentación (zonas `mode = "docs"`); depende de `episteme`, que se instala con él.

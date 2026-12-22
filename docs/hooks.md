@@ -148,7 +148,7 @@ Un repo ajeno puede traer su `.episteme/config.toml`, su `.mcp.json` y sus archi
 
 ## Tools quitados
 
-Cinco tools de la 0.42 ya no existen, y el servidor no los reconoce ni avisa de a dónde pasaron: sus funciones son hoy `context(mode="surface"|"constraints")` (`surface` y `constraints`), `read(note, links=…)` (`links`) y `docs(action="status"|"write")` (`docs_status` y `docs_write`, ahora en el servidor `episteme-docs`). Un proyecto con hooks de la 0.42 que aún los llame recibe el error de un tool desconocido; `episteme update` pone al día los hooks y los permisos.
+Cinco tools de la 0.42 ya no existen, y el servidor no los reconoce ni avisa de a dónde pasaron: sus funciones son hoy `context(mode="surface"|"constraints")` (`surface` y `constraints`), `read(note, links=…)` (`links`) y `docs(action="status"|"write")` (`docs_status` y `docs_write`, ahora en el servidor `episteme-docs`). Un proyecto con hooks de la 0.42 que aún los llame recibe el error de un tool desconocido; los hooks y los permisos de la 0.42 (`"server": "episteme"`, `mcp__episteme__*`) no los quita `episteme update`: hay que quitarlos a mano, como dice [Migrar](instalacion.md#2-migrar).
 
 El único tool quitado que el servidor `episteme-memory` todavía reconoce es `recall` (`REMOVED_TOOLS` en `episteme-memory/src/episteme_memory/server.py`): pasó a la CLI (`episteme memory recall list|add|remove`). Una llamada a `recall` no ejecuta nada:
 

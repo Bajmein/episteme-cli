@@ -44,7 +44,7 @@ Detalle: [Qué ejecuta el hook de un proyecto](hooks.md#qué-ejecuta-el-hook-de-
 ## Transcripts y `uv`
 
 - **Raíz de los transcripts.** La orden de extracción (compactar, `/clear`, retomar) y `digest-allow.py` aceptan un transcript solo si, ya resuelto, está bajo `~/.claude*/projects/` o `$CLAUDE_CONFIG_DIR/projects/`, sin `..` y sin componentes que empiecen por `-` bajo la carpeta del proyecto. La regla vive en `valid_transcript` (`episteme_memory.session.capture`) y se repite en `digest-allow.py`, que no importa `episteme`; un test las mantiene iguales. `estado=` solo nombra un estado del proyecto actual.
-- **`uv run --no-config`.** Los hooks del plugin (también los de agy y Copilot CLI) y el extractor lanzan `uv` con `--no-config`, para que no lea el `uv.toml` de la carpeta actual, que puede ser de un repo ajeno. Un test comprueba que `PREFIX` de `digest-allow.py`, el `if` del hook y `extractor.md` coinciden.
+- **`uv run --no-config`.** Los hooks `command` del plugin `episteme-memory` (`extract-wake.py`, `work-state.py` y `digest-allow.py`, en su `hooks/hooks.json`), el extractor y `docs_check.py` de la skill de `episteme-docs` lanzan `uv` con `--no-config`, para que no lea el `uv.toml` de la carpeta actual, que puede ser de un repo ajeno. Un test comprueba que `PREFIX` de `digest-allow.py`, el `if` del hook y `extractor.md` coinciden. Los hooks de agy y Copilot CLI no lanzan `uv`: llaman al binario `episteme hook`.
 
 ## Topes y recorridos lineales
 
@@ -66,7 +66,7 @@ El filtro de `%%` y el de código en línea de las notas, la búsqueda de identi
 
 - `~/.episteme`, la bandeja de docs (`<vault>/.index/docs-inbox/<suite>/`) y las copias nuevas de `[backup]` se crean 0700, y un `episteme.toml` nuevo 0600 (Linux y macOS). Un destino de backup que ya existe conserva su modo.
 - Se rechazan en todas las plataformas los nombres que Windows no admite (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, también con extensión; `:`; punto o espacio final) en rutas, zonas, proyectos, slugs de plan y proyectos de `recall`. Una nota existente con uno de esos nombres deja de leerse: renómbrala a mano ([Configuración](configuracion.md)).
-- Symlinks en el vault: el índice vuelve a resolver cada nota con las reglas del vault al cargarla, así que un enlace cambiado después de indexar no la saca del vault; `episteme docs remove <suite>` (CLI; ya no es una acción del tool `docs`) rechaza una suite que sea un symlink o esté bajo uno (`episteme-docs/src/episteme_docs/docs/removal.py:38`).
+- Symlinks en el vault: el índice vuelve a resolver cada nota con las reglas del vault al cargarla, así que un enlace cambiado después de indexar no la saca del vault; `episteme docs remove <suite>` (CLI; ya no es una acción del tool `docs`) rechaza una suite que sea un symlink o esté bajo uno (`episteme-docs/src/episteme_docs/docs/removal.py`).
 - Mensajes: el `session_id` de Claude se fija con el primer hook y solo cambia con un `SessionStart` con `source="clear"` o `"resume"`; `send` desde un proyecto fuera de `[messages] projects` da `invalid_argument`.
 
 ## `docs_check`

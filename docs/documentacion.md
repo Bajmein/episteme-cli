@@ -14,7 +14,7 @@ mode = "docs"
 ```
 
 - Cada página de la fuente es una nota `.md`: el frontmatter lo pone episteme y el cuerpo es el texto de la página tal cual se descarga (las páginas de `llms.txt` suelen empezar con `> ## Documentation Index …`), salvo el frontmatter YAML con que empiezan algunas (las de mise desde noviembre de 2026): el script y `docs(action="write")` lo quitan, y el hash se calcula sin él. Solo cuenta como frontmatter un bloque `---` … `---` al principio cuyas líneas parecen YAML (`clave:`, sangradas, `- elemento`, comentarios o en blanco); una página que empieza con una línea horizontal la conserva.
-- Solo `docs(action="write")` escribe en una zona `docs` (y `episteme docs remove <suite>`, de la CLI, la quita entera). `revise` y `remember` responden `read_only_zone`; `review` trata la zona como de solo lectura (sus problemas van en `read_only`), y el backup no la incluye, porque las páginas se pueden volver a bajar.
+- Solo `docs(action="write")` escribe en una zona `docs` (y `episteme docs remove <suite>`, de la CLI, la quita entera). `episteme-memory` no sirve estas zonas: `revise` responde `not_found` («… which this server does not serve. Use the server of that zone.»), `review` con `zone="docs/…"`, `invalid_argument: unknown zone`, y `remember` solo crea memorias en la zona `memory`. El backup no las incluye, porque las páginas se pueden volver a bajar.
 - Una zona que no es `docs` (por ejemplo, una `read-only`) no es una suite: `docs(action="status")` y `docs(action="write")` responden `read_only_zone`, y `episteme docs remove` la rechaza.
 
 ## Esquema de las notas

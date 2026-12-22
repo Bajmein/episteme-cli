@@ -140,7 +140,7 @@ missing_safety_doc = "deny"
 
 Reglas del manifiesto:
 
-- Una declaración por dependencia en la raíz. Un miembro puede añadir features a una heredada (`miette = { workspace = true, features = ["fancy"] }`) y, en edición 2024 (Cargo ≥1.99), también sobrescribir `default-features` (`serde = { workspace = true, default-features = false }`); en ediciones anteriores se ignora con aviso. Si la mayoría de los miembros no necesita los defaults, pon `default-features = false` en la raíz.
+- Una declaración por dependencia en la raíz. Un miembro puede añadir features a una heredada (`miette = { workspace = true, features = ["fancy"] }`) y, en edición 2024 (Cargo ≥1.99), también sobrescribir `default-features` (`serde = { workspace = true, default-features = false }`); en ediciones anteriores se ignora con aviso. Con `cargo tree -e features` se ve que el miembro solo las deja fuera si ningún otro miembro las pide: si otro usa `serde.workspace = true` sin más, la unificación del workspace las vuelve a activar al compilar juntos. Si la mayoría de los miembros no necesita los defaults, pon `default-features = false` en la raíz.
 - Perfiles: `panic = "abort"` solo en binarios finales sin `catch_unwind`, nunca en tests. `strip = "symbols"` impide backtraces simbolizados: usa `"none"`/`"debuginfo"` si los necesitas.
 - Versiones de dependencia: `"1"` (caret). Nunca `"*"` (crates.io lo rechaza al subir; `cargo package` no lo detecta, sin verificar aquí). `"=1.2.3"` solo en binarios con motivo.
 - Desde Cargo 1.100, `[lints.cargo]` avisa de `cargo::unused_dependencies` y `cargo::unused_workspace_dependencies`. `build.warnings` (≥1.97) convierte avisos de compilación en error sin tocar `RUSTFLAGS`.

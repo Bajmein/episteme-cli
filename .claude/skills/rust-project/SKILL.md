@@ -76,10 +76,10 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 
 ## Checklist
 
-- **CR-ARQ-01** WARNING · `unreachable_pub` · falla: item `pub` inalcanzable desde fuera del crate, o `pub use mod::*` en la API pública.
+- **CR-ARQ-01** WARNING · `unreachable_pub` (no ve un `pub use mod::*`: búscalos a mano con `grep -rn "pub use .*::\*"`) · falla: item `pub` inalcanzable desde fuera del crate, o `pub use mod::*` en la API pública.
 - **CR-ARQ-02** CRITICAL · `cargo semver-checks` · falla: struct público con campos `pub`, o enum público sin `#[non_exhaustive]`, en un crate publicado ≥1.0.
 - **CR-ARQ-03** CRITICAL · `cargo hack --feature-powerset` · falla: feature no aditiva o excluyente; dependencia opcional sin `dep:`.
-- **CR-ARQ-04** WARNING · `cargo::unused_workspace_dependencies` (solo detecta entradas sin uso) más revisión manual: busca en los `Cargo.toml` de los miembros dependencias con versión en vez de `.workspace = true` · falla: dependencia versionada en un miembro en vez de `[workspace.dependencies]`; edición o `rust-version` ausentes.
+- **CR-ARQ-04** WARNING · `cargo::unused_workspace_dependencies` (≥1.100, estable; avisa de entradas sin uso, también cuando un miembro declara su propia versión) más revisión manual: busca en los `Cargo.toml` de los miembros dependencias con versión que no tengan entrada en la raíz · falla: dependencia versionada en un miembro en vez de `[workspace.dependencies]`; edición o `rust-version` ausentes.
 - **CR-ARQ-05** WARNING · `cargo tree -p <núcleo>` · falla: el crate núcleo depende de crates de I/O, o el caso de uso construye su dependencia concreta.
 - **CR-ARQ-06** CRITICAL · `cargo semver-checks` · falla: cambio de API marcado sin subir la versión mayor.
 - **CR-PUB-01** CRITICAL · `cargo publish --dry-run --locked` · falla: publicar sin `--dry-run`/`--locked`, o con token de larga vida habiendo Trusted Publishing.

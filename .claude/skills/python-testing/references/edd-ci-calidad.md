@@ -1,6 +1,6 @@
 # EDD, calidad canónica y CI
 
-Versiones verificadas en diciembre de 2026: uv 0.14.0, ruff 0.17.8, ty 1.4.0, bandit 1.9.4, pip-audit 2.10.0, coverage 7.18.0, pytest 9.2.0, `actions/checkout` v7 (7.0.1), `astral-sh/setup-uv` v10 (10.4.2). Confirma la versión actual de cada una antes de fijarla.
+Versiones verificadas en diciembre de 2026: uv 0.14.0, ruff 0.17.8, ty 1.5.0, bandit 1.9.4, pip-audit 2.10.0, coverage 7.18.0, pytest 9.2.0, `actions/checkout` v7 (7.0.1), `astral-sh/setup-uv` v10 (10.4.2). Confirma la versión actual de cada una antes de fijarla.
 
 ## Ciclo EDD (Eval-Driven Design)
 
@@ -24,15 +24,15 @@ Las latencias son orientativas de una base de código pequeña.
 
 ## Hooks de agente
 
-- `PostToolUse` tras editar `.py`: `uv run ruff check <archivo>` y `uv run ty check <archivo>`; diagnósticos por `stderr` y salida fail-closed para que el agente corrija antes de acumular deuda.
-- `Stop` antes de cerrar el turno: la suite focalizada o completa, y bloquea el cierre si falla.
+- `PostToolUse` tras editar `.py`: `uv run ruff check <archivo>` y `uv run ty check <archivo>`; diagnósticos por `stderr` y salida con código 2: en Claude Code un `PostToolUse` no puede bloquear (la herramienta ya corrió), pero con exit 2 el agente ve el `stderr` y corrige antes de acumular deuda.
+- `Stop` antes de cerrar el turno: la suite focalizada o completa, y bloquea el cierre si falla. Lee `stop_hook_active` del payload y, si es verdadero, no vuelvas a bloquear: sin esa guarda el hook entra en bucle. El contrato de los hooks (payload, códigos de salida) está en `python-cli` y en https://code.claude.com/docs/en/hooks.
 - Regla anti-evasión: no «poner en verde» con `# noqa`, `# ty: ignore`, `@pytest.mark.skip`, `pragma: no cover` injustificado ni aserciones más débiles. Toda supresión lleva código de regla explícito y justificación revisable por una persona.
 
 ## Calidad en `pyproject.toml`
 
 - **uv**: para Python puro, `uv_build>=0.14.0,<0.15` (acota a la serie menor de uv y cámbialo a mano al subir de serie). Fija `exclude-newer` en `[tool.uv]` con una fecha posterior al lanzamiento de las versiones de tu matriz.
 - **ruff**: activa `T20` si ignoras `T201` en `scripts/`; `ANN` coherente con `ty`; `TC`; `TID253` y `PLC0415` para imports locales pesados; `ASYNC`, `S`, `B`, `SIM`, `PERF`, `FURB`, `RUF`, `PT`. Verifica el formato en CI con `ruff format --check .` además de `ruff check`.
-- **ty** (estable desde diciembre de 2026): `[tool.ty.environment]` y `[tool.ty.rules]`; migración progresiva con `--update-baseline` (`ty-baseline.json`); la regla preview `missing-direct-dependency` requiere `project-manager.project = "uv"` y entorno sincronizado. La configuración de tipos es de `python-typing`.
+- **ty** (la guía de origen lo da por estable desde diciembre de 2026; sin verificar): `[tool.ty.environment]` y `[tool.ty.rules]`; migración progresiva con `--update-baseline` (`ty-baseline.json`); la regla preview `missing-direct-dependency` requiere `project-manager.project = "uv"` y entorno sincronizado. La configuración de tipos es de `python-typing`.
 - **bandit**: complementa las reglas `S` de ruff con dos ejes (severidad y confianza) para políticas de bloqueo. **deptry**: imports reales frente a `[project.dependencies]`. **vulture**: código muerto por AST, útil con alta cadencia de edición asistida. **pip-audit**: entorno o lockfile contra OSV y PyPA Advisory Database.
 - **coverage** con `core = "sysmon"` (PEP 669) sustituye a `sys.settrace()` (200 a 400 % de sobrecarga) por eventos de la VM con menos del 5 %, y hace viable `branch = true` en cada ejecución de CI.
 - **Avisos**: en vez de `python -W error`, `filterwarnings` acotado en `[tool.pytest]` (`"error"` más excepciones `ignore::DeprecationWarning:paquete` con fecha de revisión).

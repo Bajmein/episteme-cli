@@ -49,7 +49,7 @@ Escalera de verificación (R-43): para en el primer peldaño que falle.
 | 4 | `uv run coverage run -m pytest && uv run coverage report` | Sin regresiones; ramas con `fail_under` |
 | 5 | `uv run bandit -c pyproject.toml -r src && uv run deptry . && uv run vulture && uv run pip-audit` | SAST, dependencias, código muerto, CVE |
 
-Con un hook de agente: `PostToolUse` corre los peldaños 1-2 sobre el archivo editado; `Stop` corre `pytest` y bloquea el cierre si falla.
+Con un hook de agente: `PostToolUse` corre los peldaños 1-2 sobre el archivo editado; `Stop` corre `pytest` y bloquea el cierre si falla, salvo que el payload traiga `stop_hook_active` verdadero (si no, entra en bucle). `PostToolUse` no puede bloquear: con exit 2 solo muestra `stderr` al agente. Contrato de hooks: `python-cli`.
 
 ## Gotchas
 
@@ -57,6 +57,7 @@ Con un hook de agente: `PostToolUse` corre los peldaños 1-2 sobre el archivo ed
 - Hypothesis: el parámetro vigente es `st.characters(exclude_categories=("Cs",))`. El alias `blacklist_categories` es antiguo; úsalo solo si lo ves en código heredado y migra.
 - `isinstance(True, int)` es `True`: al validar JSON o contratos numéricos añade `not isinstance(x, bool)`.
 - No uses `python -W error` global en CI: un aviso de una dependencia rompe la build sin culpa tuya. Usa `filterwarnings = ["error", "ignore::…:paquete"]` en `[tool.pytest]` con cada excepción documentada y fechada.
+- Con `filterwarnings = ["error"]`, `starlette.testclient` emite `StarletteDeprecationWarning` si hay `httpx` y no `httpx2`, y rompe la colección (comprobado con starlette 1.10 y httpx 0.29). Salidas: instala `httpx2`, prueba con `httpx.ASGITransport` (no emite el aviso) o añade `"ignore::starlette.exceptions.StarletteDeprecationWarning"` con fecha de revisión.
 - `ruff check` no verifica el formato: el job de CI lleva también `ruff format --check .`.
 - `"scripts/**/*.py" = ["T201"]` sin `"T20"` en `select` no hace nada: la regla nunca corre en `src/`. `known-first-party` debe coincidir con el paquete real bajo `src/`.
 - `exclude-newer` en `[tool.uv]` anterior al lanzamiento de una versión de tu matriz impide resolver sus wheels (`cp315`, `cp315t`).

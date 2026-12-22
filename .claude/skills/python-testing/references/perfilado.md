@@ -19,7 +19,7 @@ Lee la pila del proceso objetivo a 1 kHz por defecto (<1 % de sobrecarga). Subco
 | `--subprocesses` | Incluye procesos hijos |
 | `--flamegraph -o report.html` | HTML interactivo (`--flamegraph` no recibe nombre de archivo) |
 | `--diff-flamegraph base.bin -o diff.html` | Regresión frente a una línea base `--binary` |
-| `--heatmap`, `--gecko`, `--jsonl` | Mapa de calor por línea (solo en `run`), Firefox Profiler, JSONL |
+| `--heatmap`, `--gecko`, `--jsonl` | Mapa de calor por línea (en `run`, `attach` y `replay`), Firefox Profiler, JSONL |
 
 ```text
 python -m profiling.sampling attach <PID> -d 30 -a --flamegraph -o report.html

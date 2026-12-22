@@ -1,6 +1,6 @@
 # Wheels multiplataforma, publicación y contenedores de producción
 
-Verificado en diciembre de 2026: maturin-action v1.51.0, actions/checkout v7.0.1, actions/upload-artifact v7.0.2, actions/download-artifact v8.0.2, astral-sh/setup-uv v10.4.2, uv 0.14.0, granian 2.8.10. Confirma las versiones actuales antes de fijarlas. La imagen `ghcr.io/astral-sh/uv:<versión>` no se pudo descargar aquí; una revisión construyó el Dockerfile cambiando solo la línea `COPY --from` de uv por `pip install uv==0.14.0`: arranca con `--read-only` y se apaga limpio. El workflow de CI solo se comprobó como YAML.
+Verificado en diciembre de 2026: maturin-action v1.51.0, actions/checkout v7.0.1, actions/upload-artifact v7.0.2, actions/download-artifact v8.0.2, astral-sh/setup-uv v10.4.2, uv 0.14.0, granian 2.8.10. Confirma las versiones actuales antes de fijarlas. El Dockerfile se verificó cambiando solo la línea `COPY --from` de uv por `pip install uv==0.14.0` (la imagen `ghcr.io/astral-sh/uv:<versión>` no estaba accesible): arranca con `--read-only` y se apaga limpio. El workflow de CI solo se comprobó como YAML.
 
 ## Wheels
 
@@ -11,7 +11,7 @@ Verificado en diciembre de 2026: maturin-action v1.51.0, actions/checkout v7.0.1
 - Construye siempre con `--locked`: `Cargo.lock` y `uv.lock` versionados.
 - Prueba el wheel resultante en `python3.15t` con `PYTHON_GIL=0` y comprueba `sys._is_gil_enabled() is False` antes de publicar.
 - Publica solo desde GitHub Actions con Trusted Publishing: `permissions: id-token: write` en un `environment: pypi` protegido con aprobación. Genera atestaciones PEP 740. Si el entorno es regulado, incrusta SBOM en `.dist-info/sboms/` (PEP 770). Nunca un token estático tipo `PYPI_API_TOKEN`.
-- Workflow completo al final de este archivo. Corrección respecto a la guía de origen: `actions/download-artifact` va en `@v8`, no `@v7`.
+- Workflow completo al final de este archivo. `actions/download-artifact` va en `@v8`.
 
 ## Contenedor de producción con uv
 

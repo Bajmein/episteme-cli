@@ -1,6 +1,6 @@
 # Snippets verificados y contrastes
 
-Verificado en diciembre de 2026 (PyO3 0.30.1, maturin 1.17.0, Python 3.15.3 y 3.15.3t, uv 0.14.0). Confirma las versiones actuales antes de fijarlas. El Dockerfile no se pudo construir tal cual aquí (no se pudo bajar la imagen de uv); una revisión lo construyó cambiando solo la línea `COPY --from` de uv por `pip install uv==0.14.0`: arranca con `--read-only` y se apaga limpio. El workflow de CI está en `wheels-y-contenedores.md`.
+Verificado en diciembre de 2026 (PyO3 0.30.1, maturin 1.17.0, Python 3.15.3 y 3.15.3t, uv 0.14.0). Confirma las versiones actuales antes de fijarlas. El Dockerfile se verificó cambiando solo la línea `COPY --from` de uv por `pip install uv==0.14.0` (la imagen de uv no estaba accesible): arranca con `--read-only` y se apaga limpio. El workflow de CI está en `wheels-y-contenedores.md`.
 
 ## Buffer protocol y zero-copy
 
@@ -103,9 +103,8 @@ fn rolling_checksum_core(data: &[u8]) -> Result<u32, CodecError> {
 #[pyfunction]
 #[pyo3(signature = (data, *, salt = 0))]
 fn rolling_checksum(py: Python<'_>, data: &[u8], salt: u32) -> PyResult<u32> {
-    // Copiamos la vista a propiedad de Rust para poder cruzar `py.detach` con seguridad Send.
-    let owned = data.to_vec();
-    let base = py.detach(move || rolling_checksum_core(&owned))?;
+    // `&[u8]` (tomado de `bytes`) es Send: se captura sin copiar. `Bound<'py, T>` no entra.
+    let base = py.detach(|| rolling_checksum_core(data))?;
     Ok(base ^ salt)
 }
 
@@ -208,7 +207,7 @@ class FrameHasher:
     def digest(self, data: bytes) -> int: ...
 ```
 
-El `&[u8]` de PyO3 0.30.1 solo acepta `bytes`: con `bytearray` o `memoryview` lanza `TypeError`. Para aceptar buffers sin copiar hace falta `PyBuffer<u8>`; el snippet de `lib.rs` copia el dato (`to_vec`) para cruzar `py.detach`, así que no es zero-copy.
+El `&[u8]` de PyO3 0.30.1 solo acepta `bytes`: con `bytearray` o `memoryview` lanza `TypeError`. Para aceptar `bytearray` o `memoryview` hace falta `PyBuffer<u8>`. Dentro de `py.detach` no entra un `Bound<'py, T>` (no es `Send`); un `Py<T>` sí, y el `&[u8]` de un `bytes` se captura sin copiar. El detalle del crate es de `rust-interop`.
 
 ## Contrastes
 

@@ -42,10 +42,9 @@ Formato: disparador → acción → motivo [versión mínima].
 ## Gotchas
 
 - Sin `cache-keys` (`src/**/*.rs`, `Cargo.toml`, `Cargo.lock`) uv reutiliza el wheel cacheado tras editar Rust y los tests prueban el binario viejo.
-- La feature `extension-module` sobra desde maturin 1.9.4 (maturin define `PYO3_BUILD_EXTENSION_MODULE`). La guía de origen dice que rompe `cargo test`; en Linux no se reprodujo, pero quítala igual.
-- Un `#[pyfunction]` sin `py.detach` bloquea el resto de hilos con GIL y paraliza `asyncio` si se llama vía `to_thread()`. Dentro de `detach` solo entra lo `Send`: copia o extrae antes los préstamos de objetos Python.
-- `unwrap()` en la frontera: el `panic` llega como `pyo3_runtime.PanicException`. Mapea errores de dominio con `From<DomainError> for PyErr`.
-- Con `gil_used = false` cada `#[pyclass]` debe ser seguro entre hilos (`frozen`, o estado tras `Mutex`/`RwLock`/atómicos).
+- La feature `extension-module` sobra desde maturin 1.9.4 (maturin define `PYO3_BUILD_EXTENSION_MODULE`): quítala. El detalle del crate es de `rust-interop`.
+- Un `#[pyfunction]` sin `py.detach` bloquea el resto de hilos con GIL y paraliza `asyncio` si se llama vía `to_thread()`. Dentro del cierre no entra un `Bound<'py, T>`; un `Py<T>` sí, y el `&[u8]` de un `bytes` se captura sin copiar. `bytearray` y `memoryview` no se aceptan como `&[u8]`: para ellos, `PyBuffer<u8>` (ver `rust-interop`).
+- `unwrap()` en la frontera: el `panic` llega como `pyo3_runtime.PanicException`, que hereda de `BaseException` y escapa de `except Exception`.
 - `memoryview` vivo sobre un `bytearray`: `append`/`extend`/`clear` lanza `BufferError`. Usa `with memoryview(buf) as view:`.
 - Slicing de `bytes` en bucle (`rest = rest[n:]`) copia todo el resto cada vuelta: O(n²). Usa vistas.
 - Un módulo C sin `Py_MOD_GIL_NOT_USED` reactiva el GIL al importarse en `3.14t`/`3.15t`. Para subintérpretes: `Py_mod_multiple_interpreters = Py_MOD_PER_INTERPRETER_GIL_SUPPORTED`, estado solo en `PyModule_GetState()`, y secciones críticas o `PyMutex` en lugar de fiarse del GIL.
@@ -60,16 +59,16 @@ Formato: disparador → acción → motivo [versión mínima].
 
 | ID | Nivel | Comando | Falla si |
 |---|---|---|---|
-| CR-NAT-01 | CRITICAL | `cargo clippy --all-targets -- -D warnings` | `unwrap()`/`expect()` sobre entradas externas en un `#[pyfunction]`, o cómputo largo en Rust sin `py.detach()` |
-| CR-NAT-02 | CRITICAL | revisar `Cargo.toml` y `lib.rs` | aparece la feature `pyo3/extension-module`, o hay estado mutable sin sincronizar sin `#[pymodule(gil_used = true)]` |
-| CR-NAT-03 | WARNING | revisar `pyproject.toml` y CI | híbrido PyO3 sin `[tool.uv] cache-keys`, sin `.pyi`/`py.typed`, o sin probar el wheel bajo `python3.15t` con `PYTHON_GIL=0` |
-| CR-NAT-04 | WARNING | revisar el C-API | extensión C nueva para [≥3.15] con `PyGILState_Ensure`, acceso directo a campos de `PyObject` o inicialización legacy en vez de `PyModExport_*`/`PySlot`/`abi3t` |
-| CR-DEP-01 | CRITICAL | revisar el `Dockerfile`; `docker run --rm --read-only --entrypoint id <imagen> -u` | corre como `root`, `CMD`/`ENTRYPOINT` en shell form, o `uv sync` sin `--frozen --no-dev --no-editable` |
-| CR-DEP-02 | WARNING | revisar el `Dockerfile` | falta `PYTHONFAULTHANDLER=1`, `--compile-bytecode` o el build multi-etapa (compiladores o caché de uv en la imagen final) |
+| CR-NAT-01 | CRITICAL | `cargo clippy --lib -- -D warnings -D clippy::unwrap_used -D clippy::expect_used`; revisión manual de `py.detach` | `unwrap()`/`expect()` sobre entradas externas en un `#[pyfunction]`, o cómputo largo en Rust sin `py.detach()` |
+| CR-NAT-02 | CRITICAL | `rg -n 'extension-module' Cargo.toml pyproject.toml`; revisión manual del estado mutable y `gil_used` en `lib.rs` | aparece la feature `pyo3/extension-module`, o hay estado mutable sin sincronizar sin `#[pymodule(gil_used = true)]` |
+| CR-NAT-03 | WARNING | `rg --files-without-match 'cache-keys' pyproject.toml`; `rg --files -g '*.pyi' -g py.typed`; revisión manual del CI | híbrido PyO3 sin `[tool.uv] cache-keys`, sin `.pyi`/`py.typed`, o sin probar el wheel bajo `python3.15t` con `PYTHON_GIL=0` |
+| CR-NAT-04 | WARNING | `rg -n 'PyGILState_Ensure\|ob_refcnt\|Py_REFCNT' --glob '*.c'`; revisión manual de la inicialización | extensión C nueva para [≥3.15] con `PyGILState_Ensure`, acceso directo a campos de `PyObject` o inicialización legacy en vez de `PyModExport_*`/`PySlot`/`abi3t` |
+| CR-DEP-01 | CRITICAL | `rg --files-without-match '^USER\s+[^0\s]' Dockerfile*`; `rg -n '^(CMD\|ENTRYPOINT)\s+[^\[\s]' Dockerfile*`; `docker run --rm --read-only --entrypoint id <imagen> -u` | corre como `root`, `CMD`/`ENTRYPOINT` en shell form, o `uv sync` sin `--frozen --no-dev --no-editable` |
+| CR-DEP-02 | WARNING | `rg --files-without-match 'PYTHONFAULTHANDLER=1' Dockerfile*`; `rg -c '^FROM ' Dockerfile*` (al menos 2); `rg -l 'compile-bytecode\|UV_COMPILE_BYTECODE' Dockerfile*` | falta `PYTHONFAULTHANDLER=1`, `--compile-bytecode` o el build multi-etapa (compiladores o caché de uv en la imagen final) |
 
 Verificación recomendada, de barata a cara:
 
-1. Núcleo Rust: `cargo clippy --all-targets -- -D warnings && cargo test`.
+1. Núcleo Rust: `cargo clippy --lib -- -D warnings -D clippy::unwrap_used -D clippy::expect_used && cargo test`.
 2. Frontera Python: `uv run maturin develop --uv && uv run pytest && uv run ty check`.
 3. Free-threading: importa el módulo con `python3.15t` y `PYTHON_GIL=0`; `sys._is_gil_enabled()` debe dar `False`.
 4. Imagen: `docker run --rm --read-only --entrypoint id <imagen> -u` no debe devolver `0`.

@@ -8,14 +8,14 @@ Tres niveles: `core` (sin allocator ni SO: `Option`, `Result`, iteradores, `fmt`
 
 - Dependencias con `default-features = false`; `alloc`/`std` se propagan por feature propia (`serde/std`, `serde/alloc`).
 - Sin `std` no hay `HashMap` ni `println!`: usa `hashbrown`, `heapless::FnvIndexMap` o `BTreeMap`; `defmt` o `core::fmt::Write` sobre un UART.
-- Prueba: `cargo check --no-default-features --target wasm32-unknown-unknown` (o `thumbv7em-none-eabihf`) y `cargo hack check --feature-powerset`. Comprobado en wasm32; el target Cortex-M no estaba instalado.
+- Prueba: `cargo check --no-default-features --target wasm32v1-none` (o `thumbv7em-none-eabihf`) y `cargo hack check --feature-powerset`. Comprobado: con una dependencia `memchr` con defaults, `wasm32v1-none` falla con `can't find crate for `std`` y `wasm32-unknown-unknown` compila sin avisar, porque ese target trae `std`; sin defaults pasan los dos. El target Cortex-M no estaba instalado.
 - Errores: un `enum` simple, `Copy` si se puede; `thiserror` v2 con `std` desactivado; `anyhow` no va en firmware.
 
 ## heapless y embedded-hal
 
 `heapless` ofrece `Vec<T, N>`, `String<N>`, colas y mapas de capacidad fija en pila o `static`; `push` devuelve `Err` al llenarse. `alloc` en embebido (`embedded-alloc`) solo con presupuesto de heap explícito. `embedded-hal` 1.0 define los traits (`I2c`, `SpiDevice`, `OutputPin`, `DelayNs`): escribe los drivers genéricos sobre el trait y pruébalos en el host con `embedded-hal-mock`. `embedded-hal-async` y `embedded-io` cubren async y flujos. Los PAC/HAL (`stm32`, `rp`, `nrf`, `esp-hal`) implementan esos traits.
 
-Driver `#![no_std]` verificado (clippy `--all-targets -D warnings`, `cargo test`, y `cargo check --lib --target wasm32-unknown-unknown`). Cargo.toml: `embedded-hal = "1"`, `heapless = "0.9.4"`, `[features] alloc = []`, dev `embedded-hal-mock = { version = "0.11.1", features = ["eh1"] }`.
+Driver `#![no_std]` verificado (clippy `--all-targets -D warnings`, `cargo test`, y `cargo check --lib [--features alloc] --target wasm32v1-none`). Cargo.toml: `embedded-hal = "1"`, `heapless = "0.9.4"`, `[features] alloc = []`, dev `embedded-hal-mock = { version = "0.11.1", features = ["eh1"] }`.
 
 ```rust
 #![no_std]
@@ -117,7 +117,7 @@ mod tests {
 
 `embassy-executor` es un executor async cooperativo sin heap ni RTOS: las tareas son máquinas de estado `Future` estáticas. Features típicas: `platform-cortex-m`, `executor-thread`. Frente a un RTOS: menor consumo y concurrencia sin hilos ni mutex bloqueantes. RTIC es la alternativa por prioridades de interrupción; para bare-metal sin concurrencia, `cortex-m-rt` más `critical-section`. Carga y depuración: `probe-rs run --chip <chip>` como `runner`; logging con `defmt` y `defmt-rtt` (el firmware envía un índice y los argumentos; el host reconstruye el texto desde el ELF).
 
-Targets habituales (Tier 2 sin `std`, `rustup target add`): `thumbv6m-none-eabi` (M0/M0+, RP2040), `thumbv7em-none-eabihf` (M4F/M7), `thumbv8m.main-none-eabihf` (M33, RP2350), `riscv32imac-unknown-none-elf` (ESP32-C, con `esp-hal`), `xtensa` (ESP32/S3, toolchain de `espup`). `-Zbuild-std` **[nightly]** solo para Tier 3.
+Targets habituales (Tier 2 sin `std`, `rustup target add`): `thumbv6m-none-eabi` (M0/M0+, RP2040), `thumbv7em-none-eabihf` (M4F/M7), `thumbv8m.main-none-eabihf` (M33, RP2350), `riscv32imc-unknown-none-elf` (ESP32-C3, con `esp-hal`), `riscv32imac-unknown-none-elf` (ESP32-C6/H2), `xtensa` (ESP32/S3, toolchain de `espup`). `-Zbuild-std` **[nightly]** solo para Tier 3.
 
 `unsafe` es inevitable (registros, interrupciones): `// SAFETY:` en cada bloque. En 2024, `static mut` referenciado es error: `critical_section::Mutex<RefCell<…>>`, atómicos o `StaticCell`.
 
@@ -182,10 +182,10 @@ runner = "qemu-aarch64 -L /usr/aarch64-linux-gnu"
 ```
 
 ```sh
-rustup target add aarch64-unknown-linux-musl wasm32-unknown-unknown wasm32-wasip2 thumbv7em-none-eabihf
+rustup target add aarch64-unknown-linux-musl wasm32v1-none wasm32-wasip2 thumbv7em-none-eabihf
 cargo zigbuild --release --locked --target aarch64-unknown-linux-gnu.2.17   # glibc mínimo 2.17
 cargo zigbuild --release --locked --target x86_64-unknown-linux-musl        # estático
-cargo check --no-default-features --target wasm32-unknown-unknown           # ¿filtra std? (verificado)
+cargo check --no-default-features --target wasm32v1-none                    # ¿filtra std? (verificado)
 ```
 
 Variables: `CARGO_BUILD_TARGET`, `CARGO_TARGET_<TRIPLE>_LINKER`, `CC_<triple>` y `AR_<triple>` (los respeta `cc`), `PKG_CONFIG_SYSROOT_DIR` y `PKG_CONFIG_ALLOW_CROSS=1` para `-sys` crates. Usa `rustls` en vez de `openssl` cuando puedas. En `build.rs`, `CARGO_CFG_TARGET_*` describe el destino; `cfg!(target_os)` describe el host (comprobado con `--target wasm32-unknown-unknown`: `cfg!(target_os = "linux")` daba `true`, `CARGO_CFG_TARGET_OS` daba `unknown`). Si los build scripts o proc-macros ralentizan, `[profile.release.build-override]` separa host y target.

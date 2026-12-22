@@ -127,15 +127,14 @@ fn procesar(data: Vec<u8>) -> u32 {
 ```
 
 ```rust
-// ✅ `&[u8]` (copia cero), error de dominio -> PyErr por `From`, GIL liberado con detach.
-// Comprobado: capturar `data` (&[u8], de un `bytes` inmutable) dentro de detach también compila;
-// la copia es obligatoria solo si el origen puede mutar o si se capturan Bound/Py.
+// ✅ `&[u8]` (copia cero; solo acepta `bytes`), error de dominio -> PyErr por `From`, GIL liberado con detach.
+// Comprobado: el préstamo se captura en detach sin copiar. Con `Cow<'_, [u8]>` (o PyBackedBytes)
+// también se acepta `bytearray` (comprobado: `&[u8]` lo rechaza con TypeError).
 use pyo3::prelude::*;
 
 #[pyfunction]
 fn procesar(py: Python<'_>, data: &[u8]) -> PyResult<u32> {
-    let owned = data.to_vec();
-    Ok(py.detach(move || pesado(&owned))?)
+    Ok(py.detach(|| pesado(data))?)
 }
 ```
 
@@ -158,7 +157,7 @@ std = ["alloc", "serde/std"]
 alloc = ["serde/alloc"]
 ```
 
-Comprobado: `getrandom = "0.4"` sin `wasm_js` falla con `compile_error!` en `wasm32-unknown-unknown`; con la feature compila. El ✅ pasa `cargo check --no-default-features --target wasm32-unknown-unknown`.
+Comprobado: `getrandom = "0.4"` sin `wasm_js` falla con `compile_error!` en `wasm32-unknown-unknown`; con la feature compila. Con una dependencia con defaults, `cargo check --no-default-features --target wasm32v1-none` falla (`can't find crate for `std``); sin defaults pasa.
 
 ## ❌ `static mut` en edición 2024
 
@@ -171,7 +170,7 @@ pub fn f() -> u32 { unsafe { N += 1; let r = &N; *r } }
 
 ## Biblioteca portable `std`/`alloc`/`no_std`
 
-Cargo.toml: `[features] default = ["std"]`, `std = ["alloc"]`, `alloc = []`. Pasan clippy y test en host, y `cargo clippy --no-default-features [--features alloc] --target wasm32-unknown-unknown`.
+Cargo.toml: `[features] default = ["std"]`, `std = ["alloc"]`, `alloc = []`. Pasan clippy y test en host, y `cargo check --no-default-features [--features alloc] --target wasm32v1-none` (target sin `std`: detecta fugas; `wasm32-unknown-unknown` no).
 
 ```rust
 #![cfg_attr(not(feature = "std"), no_std)]

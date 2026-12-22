@@ -119,7 +119,8 @@ La config de episteme de cada proyecto (hooks, permisos, servidores MCP y plugin
 
 - Qué proyectos: los que están en el registro de confianza (`<vault>/.index/trust.json`). Un proyecto cuyo `.episteme/config.toml` ya no existe se olvida (`forgot <ruta>`).
 - Qué se reescribe: los mismos archivos que `add` (`.mcp.json`, `.agents/mcp_config.json`, `.agents/hooks.json`, `.github/mcp.json`, `.github/hooks/episteme.json`, `.claude/settings.local.json`), con la plantilla del plugin que Claude Code tiene instalado de cada componente. `<vault>/.index/applied.json` anota cómo estaba cada archivo. Lo que la plantilla nueva ya no trae (permisos, hooks y contenedores que creó la CLI) se quita; lo demás del archivo no se toca, y si nada cambió no se cambia un byte.
-- Qué no hace: no sube los plugins de Claude Code ya instalados (ver [Actualizar episteme](#actualizar-episteme)) ni cambia el scope de un componente ya activo (para eso, `episteme remove <c>` y `episteme add <c> --scope …`).
+- Antes de resincronizar, `update` sube los plugins de Claude Code de la cuenta actual a la versión del catálogo (ver [Actualizar y limpiar](instalacion.md#actualizar-y-limpiar)): la plantilla que se fusiona es la del plugin ya subido.
+- Qué no hace: no cambia el scope de un componente ya activo (para eso, `episteme remove <c>` y `episteme add <c> --scope …`).
 - Si falla un proyecto, `update` nombra cuál (`episteme: could not resync <ruta>`) y sale con 1; los demás se sincronizan igual.
 
 ## Actualizar episteme

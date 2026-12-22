@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -127,14 +128,66 @@ def reinstall(env: Environment, wanted: dict[str, str], new: dict[str, str]) -> 
         fail(str(exc))
 
 
-def resync(vault: Path) -> None:
-    """``episteme _activate`` of the rebuilt environment on every project in the trust registry."""
-    from episteme.cli.add import relaunch
+def registered(vault: Path) -> list[Path]:
+    """The projects in the trust registry, after forgetting the ones whose config is gone."""
     from episteme.core.project_config import prune_trust, trusted_projects
 
     for gone in prune_trust(vault):
         typer.echo(f"forgot {gone}: its .episteme/config.toml is gone")
-    failed = [p for p in trusted_projects(vault) if not relaunch(["_activate", "--root", str(p)])]
+    return trusted_projects(vault)
+
+
+def plugin_uses(vault: Path, projects: list[Path]) -> list[tuple[Path, str, str]]:
+    """``(project, component, scope)`` of every episteme plugin Claude Code has for these
+    projects; none without ``claude`` in the PATH. Read before ``reinstall``, which replaces the
+    modules this process would import later: ``update_plugins`` needs ``clients.claude`` loaded
+    by then."""
+    from episteme.clients import claude  # noqa: F401
+    from episteme.clients.applied import Applied
+
+    if not shutil.which("claude"):
+        return []
+    return [
+        (project, component, scope)
+        for project in projects
+        for component, scope in Applied(vault, project).scopes.items()
+    ]
+
+
+def update_plugins(uses: list[tuple[Path, str, str]]) -> bool:
+    """Bring the plugins of ``uses`` to the catalog's version (``activate`` only installs, which
+    leaves the version there is). Runs before ``resync``, which merges the settings template of
+    the installed plugin. False when something failed."""
+    from episteme.clients import claude
+
+    if not uses:
+        return True
+    root = uses[0][0]
+    try:
+        claude.update_marketplace(root)
+        stale = claude.outdated(uses, root)
+    except (claude.ClaudeError, ValueError) as exc:
+        typer.echo(f"episteme: plugins not updated: {exc}", err=True)
+        return False
+    failed = 0
+    for item in stale:
+        try:
+            claude.update_plugin(item)
+        except claude.ClaudeError as exc:
+            failed += 1
+            typer.echo(f"episteme: could not update {item.id} in {item.root}: {exc}", err=True)
+        else:
+            typer.echo(f"{item.id}: {item.have} -> {item.want} (--scope {item.scope})")
+    if len(stale) > failed:
+        typer.echo("restart Claude Code to load the new plugin versions (or /reload-plugins).")
+    return not failed
+
+
+def resync(projects: list[Path]) -> None:
+    """``episteme _activate`` of the rebuilt environment on every registered project."""
+    from episteme.cli.add import relaunch
+
+    failed = [p for p in projects if not relaunch(["_activate", "--root", str(p)])]
     for project in failed:
         typer.echo(f"episteme: could not resync {project}", err=True)
     if failed:
@@ -149,9 +202,10 @@ def updatable(env: Environment) -> bool:
 def update() -> None:
     """Bring the CLI and its modules to the highest tag of the newest minor all of them have.
 
-    Then resync every project registered on this machine. A module that has not published the
-    CLI's newest minor holds the others back and is named. A source set by `add --source` (a
-    local file:// repo) is kept, with a warning.
+    Then the Claude Code plugins of this account to the catalog's version and a resync of every
+    project registered on this machine. A module that has not published the CLI's newest minor
+    holds the others back and is named. A source set by `add --source` (a local file:// repo) is
+    kept, with a warning.
     """
     from episteme.install import manager
 
@@ -160,6 +214,8 @@ def update() -> None:
     if not updatable(env):
         manager.run_all(env, [], manager.fallback(env, "update", "", ""))
         raise typer.Exit(1)
+    projects = registered(vault)
+    uses = plugin_uses(vault, projects)
     wanted = arguments(env)
     found = pieces(wanted)
     new = changes(found, target_minor(found))
@@ -167,4 +223,7 @@ def update() -> None:
         reinstall(env, wanted, new)
     else:
         typer.echo("already at the highest tags.")
-    resync(vault)
+    plugins_ok = update_plugins(uses)
+    resync(projects)
+    if not plugins_ok:
+        raise typer.Exit(1)

@@ -57,7 +57,7 @@ En Windows `episteme` **no reinstala nada por su cuenta**: `add` y `update` solo
 
 Los servidores se llaman `episteme-<componente>` y sus tools, en Claude Code, `mcp__episteme-<componente>__<tool>`. agy y Copilot CLI reciben el MCP y los hooks (`episteme hook`), no los plugins ni las skills. El detalle de `scaffold` (crear y auditar `README.md`, `CLAUDE.md`, `.github/` y los módulos locales) y de las demás skills está en el repo de `episteme-agentic`.
 
-Cada plugin trae sus hooks `command` y la plantilla de `settings.json` que `add` fusiona en el proyecto (los hooks `mcp_tool` y los permisos de `memory`, `docs` y `messages`; ver [Hooks](hooks.md)). El plugin sigue a la versión del módulo. `episteme update` todavía no sube los plugins de Claude Code ya instalados: hazlo a mano con `claude plugin marketplace update` y `claude plugin update episteme-<componente>@episteme`, y reinicia Claude Code (o `/reload-plugins`). Para desarrollar las skills desde un clone, `claude --plugin-dir <clone>/plugin` (en `episteme-agentic`, `--plugin-dir <clone>`: su plugin está en la raíz del repo) carga los archivos en su sitio para una sesión.
+Cada plugin trae sus hooks `command` y la plantilla de `settings.json` que `add` fusiona en el proyecto (los hooks `mcp_tool` y los permisos de `memory`, `docs` y `messages`; ver [Hooks](hooks.md)). El plugin sigue a la versión del módulo. `episteme update` también sube los plugins ya instalados (ver [Actualizar](#actualizar-y-limpiar)); tras subirlos, reinicia Claude Code (o `/reload-plugins`). Para desarrollar las skills desde un clone, `claude --plugin-dir <clone>/plugin` (en `episteme-agentic`, `--plugin-dir <clone>`: su plugin está en la raíz del repo) carga los archivos en su sitio para una sesión.
 
 ## Avisos de agy y Copilot CLI
 
@@ -82,12 +82,12 @@ Son comportamientos de esos clientes tal como los anotó la 0.42; no se vuelven 
 
 ## Actualizar y limpiar
 
-`episteme update` sube la CLI y cada módulo instalado y vuelve a sincronizar los proyectos registrados en esta máquina (`episteme _activate`, el mismo paso que `add`).
+`episteme update` sube la CLI y cada módulo instalado, sube los plugins de Claude Code y vuelve a sincronizar los proyectos registrados en esta máquina (`episteme _activate`, el mismo paso que `add`).
 
 - **Versión.** Solo cuentan los tags finales `vX.Y.Z`. El minor objetivo es el más alto que tengan la CLI y todos los módulos instalados: si un módulo todavía no publicó el minor nuevo, `update` se queda en el minor común y dice qué módulo lo frena. Dentro del minor, cada pieza sube a su patch más alto. Con todo al día, solo resincroniza.
 - **Cómo.** Igual que `add`: `uv tool install --no-sources` con la fuente de la CLI y todos los `--with` del receipt (sin las fuentes de desarrollo de `[tool.uv.sources]` de cada módulo), o `pipx upgrade` y `pipx inject --force`; con pip, un `.venv` o Windows solo imprime el comando. No reinstala si hay servidores vivos del mismo entorno, ni ante un receipt con claves desconocidas.
 - **Fuentes `file://`.** Solo se aceptan si ya estaban así en el receipt (puestas por `add --source`); `update` no tiene opción para cambiar de fuente y avisa de cada una que no sea GitHub.
-- **Plugins de Claude Code.** `episteme update` todavía no sube los plugins ya instalados (ver [Los componentes](#los-componentes)).
+- **Plugins de Claude Code.** Si `claude` está en el PATH, `update` corre una vez `claude plugin marketplace update episteme` y, en cada proyecto registrado, `claude plugin update episteme-<componente>@episteme --scope <el del plugin>` de los que no estén en la versión del catálogo (`agentic` también es un plugin). Lo hace con todo al día y antes de resincronizar, porque la resincronización fusiona la plantilla de `settings.json` del plugin ya instalado. Dice qué plugins subió (versión vieja -> nueva), cuáles fallaron y, si subió alguno, que hay que reiniciar Claude Code. Un fallo no frena a los demás plugins ni la resincronización, y al final `update` sale con código 1. Solo toca la cuenta actual (`CLAUDE_CONFIG_DIR`); para varias cuentas, repite el comando en cada una. Sin `claude` en el PATH, no lo intenta.
 - **Aviso.** Al abrir una sesión en agy o Copilot CLI (en Claude Code, por ahora no sale), el hook avisa si hay un tag nuevo de `episteme-cli` en GitHub y sugiere `episteme update` (ver [Aviso de versión nueva](hooks.md#aviso-de-versión-nueva)).
 - **Código de salida.** 0 si todo salió bien; 1 si no reinstaló (servidores vivos, repo inalcanzable o comando solo impreso) o si falló la resincronización de algún proyecto, que se nombra.
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess  # nosec B404
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +64,70 @@ def ensure_marketplace(root: Path) -> None:
     listed = json.loads(run(["plugin", "marketplace", "list", "--json"], root) or "[]")
     if not any(item.get("name") == MARKETPLACE for item in listed):
         run(["plugin", "marketplace", "add", MARKETPLACE_SOURCE], root)
+
+
+def _catalog_refs(path: Path) -> dict[str, str]:
+    """``{plugin name: source.ref}`` of a ``marketplace.json``."""
+    try:
+        plugins = json.loads(path.read_text(encoding="utf-8"))["plugins"]
+        return {p["name"]: p["source"]["ref"] for p in plugins if "ref" in p.get("source", {})}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ClaudeError(f"cannot read the catalog {path}: {exc}") from exc
+
+
+def catalog_versions(root: Path) -> dict[str, str]:
+    """``{plugin id: version}`` the ``episteme`` catalog pins (the ``v`` off its ``source.ref``),
+    read where Claude Code says the marketplace lives (a local one may not be under the config)."""
+    listed = json.loads(run(["plugin", "marketplace", "list", "--json"], root) or "[]")
+    place = next((i.get("installLocation") for i in listed if i.get("name") == MARKETPLACE), None)
+    if not place:
+        raise ClaudeError(f"the {MARKETPLACE} marketplace is not added.")
+    refs = _catalog_refs(Path(place) / ".claude-plugin" / "marketplace.json")
+    return {f"{name}@{MARKETPLACE}": ref.removeprefix("v") for name, ref in refs.items()}
+
+
+@dataclass(frozen=True)
+class Outdated:
+    """An installed plugin whose version is not the catalog's."""
+
+    id: str
+    scope: str
+    root: Path  # the project it was installed for: ``plugin update`` runs from there
+    have: str
+    want: str
+
+
+def _is_install(entry: dict[str, Any], pid: str, scope: str, project: Path) -> bool:
+    """``entry`` of ``plugin list`` is ``pid`` at ``scope`` (for ``project``, but a user-scope one
+    belongs to none)."""
+    if entry.get("id") != pid or entry.get("scope") != scope:
+        return False
+    return scope == "user" or Path(entry.get("projectPath", "")) == project
+
+
+def outdated(uses: list[tuple[Path, str, str]], root: Path) -> list[Outdated]:
+    """Of ``(project, component, scope)``, the plugins not at the catalog's version. A user-scope
+    plugin is one install for every project, so it is listed once."""
+    want = catalog_versions(root)
+    installed = json.loads(run(["plugin", "list", "--json"], root) or "[]")
+    found: dict[tuple[str, str, str], Outdated] = {}
+    for project, component, scope in uses:
+        pid = plugin_id(component)
+        entry = next((e for e in installed if _is_install(e, pid, scope, project)), None)
+        # not installed, at the catalog's version, or not in the catalog: nothing to do
+        if entry is None or entry.get("version") == want.get(pid, entry.get("version")):
+            continue
+        key = (pid, scope, "" if scope == "user" else str(project))
+        found.setdefault(key, Outdated(pid, scope, project, str(entry.get("version")), want[pid]))
+    return list(found.values())
+
+
+def update_marketplace(root: Path) -> None:
+    run(["plugin", "marketplace", "update", MARKETPLACE], root)
+
+
+def update_plugin(item: Outdated) -> None:
+    run(["plugin", "update", item.id, "--scope", item.scope], item.root)
 
 
 def settings_file(scope: str) -> str:

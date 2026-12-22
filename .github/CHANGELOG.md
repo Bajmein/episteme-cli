@@ -4,6 +4,10 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Añadido
+
+- `episteme update` sube también los plugins de Claude Code de la cuenta actual: con `claude` en el PATH, refresca el marketplace `episteme` y actualiza, en cada proyecto registrado y con el scope de cada uno, los plugins que no están en la versión del catálogo. Dice cuáles subió y cuáles fallaron y, si subió alguno, que hay que reiniciar Claude Code. Corre antes de resincronizar los proyectos, que fusiona la plantilla del plugin ya actualizado.
+
 ### Cambiado
 
 - La documentación de `docs/` y los diagramas de `static/diagrams/` describen la 0.43 (instalación, hooks, tools por componente, `episteme update`); vuelven las secciones de medición que se habían ido con los módulos.

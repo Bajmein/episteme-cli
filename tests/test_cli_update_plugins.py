@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,7 +44,7 @@ class FakeClaude:
         self.cwds.append(root)
         for entry in self.installed:
             if entry["id"] == pid and entry["scope"] == scope:
-                if scope == "user" or entry["projectPath"] == str(root):
+                if scope == "user" or Path(entry["projectPath"]) == root:
                     entry["version"] = self.lands.get(pid, CATALOG[pid.split("@")[0]][1:])
 
     def run(self, args: list[str], root: Path) -> str:
@@ -80,6 +81,11 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Env, Box, Fa
     return env, box, fake
 
 
+def shown(project: Path) -> str:
+    """``project`` as the trust registry keeps it (lower case on Windows, unlike Claude Code)."""
+    return os.path.normcase(str(project))
+
+
 def scopes(env: Env, project: Path | None = None, **by_component: str) -> None:
     applied = Applied(env.vault, (project or env.project).resolve())
     applied.scopes.update(by_component)
@@ -92,7 +98,7 @@ def test_plugins_are_updated_before_the_projects_are_resynced(world) -> None:
     fake.have("memory", "0.43.0", "local")
     code, out = env.run("update")
     assert code == 0, out
-    assert f"episteme-memory@episteme in {fake.project}: 0.43.0 -> 0.43.1 (--scope local)" in out
+    assert f"episteme-memory@episteme in {shown(fake.project)}: 0.43.0 -> 0.43.1 (--scope local)" in out
     assert "restart Claude Code" in out
     assert fake.events.index("resync") > fake.events.index(
         "claude plugin update episteme-memory@episteme --scope local"
@@ -126,7 +132,7 @@ def test_a_failed_plugin_does_not_stop_the_others_or_the_resync(world) -> None:
     code, out = env.run("update")
     assert code == 1
     assert "could not update episteme-memory@episteme" in out
-    assert f"episteme-docs@episteme in {fake.project}: 0.42.0 -> 0.43.0" in out
+    assert f"episteme-docs@episteme in {shown(fake.project)}: 0.42.0 -> 0.43.0" in out
     assert "restart Claude Code" in out  # one did go up
     assert "resync" in fake.events
 
@@ -197,8 +203,8 @@ def test_two_projects_each_outdated_plugin_goes_up_from_its_own_folder(world, tm
     code, out = env.run("update")
     assert code == 0, out
     assert sorted(fake.cwds) == sorted([fake.project, other])
-    assert f"episteme-memory@episteme in {fake.project}: 0.43.0 -> 0.43.1" in out
-    assert f"episteme-memory@episteme in {other}: 0.43.0 -> 0.43.1" in out
+    assert f"episteme-memory@episteme in {shown(fake.project)}: 0.43.0 -> 0.43.1" in out
+    assert f"episteme-memory@episteme in {shown(other)}: 0.43.0 -> 0.43.1" in out
 
 
 def test_two_projects_only_the_outdated_one_goes_up(world, tmp_path) -> None:

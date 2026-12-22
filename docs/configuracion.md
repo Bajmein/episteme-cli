@@ -33,7 +33,7 @@ Cada componente con búsqueda tiene su índice en `<vault>/.index/`: `memory.db`
 episteme init [--vault <ruta>] [--global] [--yes]   # crea el vault, enlaza el proyecto y detecta los clientes
 episteme add [memory|docs|messages|agentic] [--scope local|project] [--client claude|agy|copilot]   # instala el módulo y lo activa en el proyecto
 episteme remove <componente> [--uninstall]   # lo desactiva en el proyecto
-episteme update                           # sube la CLI y los módulos y resincroniza los proyectos
+episteme update                           # sube la CLI, los módulos y los plugins de Claude Code, y resincroniza los proyectos
 episteme status [--vault <ruta>]          # vault, clientes y config del proyecto
 episteme status --component <c> [--quiet]  # ¿está instalado? sale con 0 o con 1
 episteme index clean --legacy [--yes]     # borra el .index/index.db de la 0.42

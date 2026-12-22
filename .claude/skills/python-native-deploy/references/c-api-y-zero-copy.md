@@ -34,13 +34,13 @@ El C-API clásico accede a campos internos de `PyObject` (`ob_refcnt`), lo que i
 
 ## ctypes y cffi
 
-- ctypes: fija siempre `fn.argtypes` y `fn.restype`. Sin ellos asume `int` de 32 bits y trunca punteros y floats (corrupción de pila o de ABI silenciosa). Ejemplo ❌/✅ en `ejemplos.md`.
+- ctypes: fija siempre `fn.argtypes` y `fn.restype`. Sin `argtypes` rechaza los floats (`ArgumentError`) y trunca enteros y punteros de 64 bits a 32; sin `restype` lee el retorno como `int` (corrupción de ABI silenciosa). Ejemplo ❌/✅ en `ejemplos.md`.
 - cffi en modo API compila contra las cabeceras reales: es el paso intermedio cuando hay una `.h` y no quieres escribir Rust.
 - Para una frontera compleja (estructuras, callbacks, ciclos de vida), PyO3 antes que ctypes.
 
 ## Zero-copy
 
-- **Buffer protocol (PEP 688) [≥3.12].** `__buffer__(self, flags) -> memoryview` y `__release_buffer__` permiten que cualquier clase exponga memoria; se tipa con `collections.abc.Buffer`. `view[a:b]` es una vista O(1), no una copia. `memoryview` cubre `bytes`, `bytearray`, `array.array`, `mmap`, NumPy y `&[u8]` de Rust. Cierra la vista con `with memoryview(buf) as view:` antes de redimensionar el `bytearray`.
+- **Buffer protocol (PEP 688) [≥3.12].** `__buffer__(self, flags) -> memoryview` y `__release_buffer__` permiten que cualquier clase exponga memoria; se tipa con `collections.abc.Buffer`. `view[a:b]` es una vista O(1), no una copia. `memoryview` cubre `bytes`, `bytearray`, `array.array`, `mmap` y NumPy; en Rust, `&[u8]` de PyO3 solo acepta `bytes`, y para el resto de buffers hace falta `PyBuffer<u8>`. Cierra la vista con `with memoryview(buf) as view:` antes de redimensionar el `bytearray`.
 - **Arrow PyCapsule Interface** (`__arrow_c_schema__`, `__arrow_c_array__`, `__arrow_c_stream__`): intercambio tabular zero-copy entre Polars, PyArrow, DuckDB, nanoarrow, pandas y extensiones Rust (`arro3`, `arrow-rs`) sin enlazar `libarrow` ni exigir `pyarrow`.
 - **DLPack** (`__dlpack__`, `__dlpack_device__`): tensores en CPU o GPU entre NumPy, PyTorch, JAX y CuPy, sin pasar por la RAM del host.
 - Con Polars mantén los datos en el motor (`LazyFrame`: predicate y projection pushdown, ejecución paralela). Para pasarlos a DuckDB o a una extensión propia, entrega el objeto por PyCapsule (`pl.from_arrow(obj)`, `df.__arrow_c_stream__()`), no con `to_dicts()`.

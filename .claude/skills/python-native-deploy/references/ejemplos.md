@@ -1,6 +1,6 @@
 # Snippets verificados y contrastes
 
-Verificado en diciembre de 2026 (PyO3 0.30.1, maturin 1.17.0, Python 3.15.3 y 3.15.3t, uv 0.14.0). Confirma las versiones actuales antes de fijarlas. Sin verificar: el Dockerfile (no se pudo bajar la imagen de uv) y el workflow de CI (solo se comprobó el YAML y las versiones de las acciones).
+Verificado en diciembre de 2026 (PyO3 0.30.1, maturin 1.17.0, Python 3.15.3 y 3.15.3t, uv 0.14.0). Confirma las versiones actuales antes de fijarlas. El Dockerfile no se pudo construir tal cual aquí (no se pudo bajar la imagen de uv); una revisión lo construyó cambiando solo la línea `COPY --from` de uv por `pip install uv==0.14.0`: arranca con `--read-only` y se apaga limpio. El workflow de CI está en `wheels-y-contenedores.md`.
 
 ## Buffer protocol y zero-copy
 
@@ -49,9 +49,10 @@ name = "_core"                       # debe coincidir con el último segmento de
 crate-type = ["cdylib", "rlib"]      # rlib permite `cargo test` sin Python
 
 [dependencies]
-# Para ABI estable en builds GIL (>=3.14): features = ["abi3t-py315"]
+# Para ABI estable en builds GIL (>=3.14): features = ["abi3-py314"]
 # Para ABI estable en builds free-threaded (>=3.15t, PEP 803): features = ["abi3t-py315"]
-pyo3 = { version = "0.30.1", features = ["abi3t-py315"] }
+#   (exige requires-python = ">=3.15" y un wheel aparte del abi3)
+pyo3 = { version = "0.30.1", features = ["abi3-py314"] }
 ```
 
 `src/lib.rs`
@@ -157,7 +158,7 @@ mod tests {
 }
 ```
 
-`pyproject.toml`: con `abi3t-py315` en lugar de `abi3-py314` el wheel (`cp315-abi3.abi3t`) se instala y pasa pytest en 3.15.3t con el GIL desactivado.
+`pyproject.toml`: coherente con `abi3-py314`. Con `abi3t-py315` en lugar de `abi3-py314` (y `requires-python = ">=3.15"`) el wheel (`cp315-abi3.abi3t`) se instala y pasa pytest en 3.15.3t con el GIL desactivado.
 
 ```toml
 [build-system]
@@ -199,15 +200,15 @@ cache-keys = [
 `python/fastcodec/_core.pyi` (y `__init__.py` con `from fastcodec._core import FrameHasher, reverse_bytes, rolling_checksum` y su `__all__`)
 
 ```python
-from collections.abc import Buffer
-
-def rolling_checksum(data: Buffer, *, salt: int = 0) -> int: ...
-def reverse_bytes(data: Buffer) -> bytes: ...
+def rolling_checksum(data: bytes, *, salt: int = 0) -> int: ...
+def reverse_bytes(data: bytes) -> bytes: ...
 
 class FrameHasher:
     def __init__(self, seed: int) -> None: ...
-    def digest(self, data: Buffer) -> int: ...
+    def digest(self, data: bytes) -> int: ...
 ```
+
+El `&[u8]` de PyO3 0.30.1 solo acepta `bytes`: con `bytearray` o `memoryview` lanza `TypeError`. Para aceptar buffers sin copiar hace falta `PyBuffer<u8>`; el snippet de `lib.rs` copia el dato (`to_vec`) para cruzar `py.detach`, así que no es zero-copy.
 
 ## Contrastes
 
@@ -247,7 +248,7 @@ import ctypes
 
 def unsafe_c_call(lib_path: str, value: float) -> float:
     lib = ctypes.CDLL(lib_path)
-    # Sin argtypes ctypes rechaza el float (o trunca punteros de 64 bits a int); sin restype lee el retorno como int
+    # Sin argtypes ctypes rechaza el float y trunca enteros y punteros de 64 bits a 32; sin restype lee el retorno como int
     return lib.compute_metric(value)
 ```
 
@@ -275,7 +276,7 @@ RUN pip install .
 CMD granian --interface asgi billing_platform.api:app
 ```
 
-## Dockerfile completo (sin verificar)
+## Dockerfile completo (verificado con `pip install uv==0.14.0` en lugar de `COPY --from` de uv)
 
 ```dockerfile
 FROM python:3.14-slim AS builder
@@ -294,7 +295,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --frozen --no-install-project --no-dev
 
-# Capa 2: copiar código e instalar proyecto como paquete no-editable
+# Capa 2: copiar código e instalar proyecto como paquete no-editable (la capa 1 usa --no-install-project; UV_COMPILE_BYTECODE=1 equivale a --compile-bytecode)
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -323,77 +324,4 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
 
 # Exec form directo (sin sh -c) para entregar SIGTERM al proceso PID 1
 ENTRYPOINT ["granian", "--interface", "asgi", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "billing_platform.api:app"]
-```
-
-## Workflow de wheels y publicación (YAML comprobado, no ejecutado)
-
-```yaml
-# referencia (estructura GitHub Actions; acciones verificadas al 2026-12-21)
-name: Build and Publish Native Wheels
-
-on:
-  push:
-    tags: ["v*"]
-
-permissions:
-  contents: read
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-jobs:
-  build-wheels:
-    name: Wheel (${{ matrix.os }} / ${{ matrix.target }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, target: x86_64, manylinux: auto }
-          - { os: ubuntu-24.04-arm, target: aarch64, manylinux: auto }
-          - { os: macos-latest, target: aarch64, manylinux: "" }
-          - { os: windows-latest, target: x64, manylinux: "" }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: PyO3/maturin-action@v1
-        with:
-          command: build
-          target: ${{ matrix.target }}
-          manylinux: ${{ matrix.manylinux }}
-          args: --release --locked --out dist
-      - uses: actions/upload-artifact@v7
-        with:
-          name: wheels-${{ matrix.os }}-${{ matrix.target }}
-          path: dist
-
-  sdist:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: PyO3/maturin-action@v1
-        with:
-          command: sdist
-          args: --out dist
-      - uses: actions/upload-artifact@v7
-        with:
-          name: sdist
-          path: dist
-
-  publish:
-    needs: [build-wheels, sdist]
-    runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      id-token: write   # OIDC Trusted Publishing + atestaciones PEP 740
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-      - uses: astral-sh/setup-uv@v10
-        with:
-          version: "0.14.0"
-      - name: Publish to PyPI via OIDC
-        run: uv publish dist/*
 ```

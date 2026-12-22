@@ -49,9 +49,10 @@ Formato: disparador → acción → motivo [versión mínima].
 - `memoryview` vivo sobre un `bytearray`: `append`/`extend`/`clear` lanza `BufferError`. Usa `with memoryview(buf) as view:`.
 - Slicing de `bytes` en bucle (`rest = rest[n:]`) copia todo el resto cada vuelta: O(n²). Usa vistas.
 - Un módulo C sin `Py_MOD_GIL_NOT_USED` reactiva el GIL al importarse en `3.14t`/`3.15t`. Para subintérpretes: `Py_mod_multiple_interpreters = Py_MOD_PER_INTERPRETER_GIL_SUPPORTED`, estado solo en `PyModule_GetState()`, y secciones críticas o `PyMutex` en lugar de fiarse del GIL.
-- ctypes sin `restype` lee el retorno como `int` de C (un `double` 2.0 sale como `1`); sin `argtypes` rechaza floats o trunca punteros de 64 bits. Fija ambos siempre.
+- ctypes sin `restype` lee el retorno como `int` de C (un `double` 2.0 sale como `1`); sin `argtypes` rechaza floats (`ArgumentError`) y trunca enteros y punteros de 64 bits a 32. Fija ambos siempre.
 - `CMD granian ...` en shell form arranca `/bin/sh -c` como PID 1: no propaga `SIGTERM`, Kubernetes mata con `SIGKILL` y corta peticiones en vuelo.
 - Los hilos C externos que llaman a Python deben tomar un `PyInterpreterGuard` [≥3.15]; un guard ausente da use-after-free al cerrar el intérprete.
+- En el Dockerfile, la capa de dependencias usa `--no-install-project`, y `--compile-bytecode` puede ir como flag o como `UV_COMPILE_BYTECODE=1`: ambos cumplen CR-DEP-01 y CR-DEP-02.
 - No uses `PYTHONOPTIMIZE=1` (`-O`) sin auditar que nada dependa de `assert`.
 - Para `3.14t` no hay `abi3t`: compila `cp314t` por separado; el wheel `abi3` no sirve en builds free-threaded.
 
@@ -63,7 +64,7 @@ Formato: disparador → acción → motivo [versión mínima].
 | CR-NAT-02 | CRITICAL | revisar `Cargo.toml` y `lib.rs` | aparece la feature `pyo3/extension-module`, o hay estado mutable sin sincronizar sin `#[pymodule(gil_used = true)]` |
 | CR-NAT-03 | WARNING | revisar `pyproject.toml` y CI | híbrido PyO3 sin `[tool.uv] cache-keys`, sin `.pyi`/`py.typed`, o sin probar el wheel bajo `python3.15t` con `PYTHON_GIL=0` |
 | CR-NAT-04 | WARNING | revisar el C-API | extensión C nueva para [≥3.15] con `PyGILState_Ensure`, acceso directo a campos de `PyObject` o inicialización legacy en vez de `PyModExport_*`/`PySlot`/`abi3t` |
-| CR-DEP-01 | CRITICAL | revisar el `Dockerfile`; `docker run --rm --read-only` | corre como `root`, `CMD`/`ENTRYPOINT` en shell form, o `uv sync` sin `--frozen --no-dev --no-editable` |
+| CR-DEP-01 | CRITICAL | revisar el `Dockerfile`; `docker run --rm --read-only --entrypoint id <imagen> -u` | corre como `root`, `CMD`/`ENTRYPOINT` en shell form, o `uv sync` sin `--frozen --no-dev --no-editable` |
 | CR-DEP-02 | WARNING | revisar el `Dockerfile` | falta `PYTHONFAULTHANDLER=1`, `--compile-bytecode` o el build multi-etapa (compiladores o caché de uv en la imagen final) |
 
 Verificación recomendada, de barata a cara:
@@ -71,7 +72,7 @@ Verificación recomendada, de barata a cara:
 1. Núcleo Rust: `cargo clippy --all-targets -- -D warnings && cargo test`.
 2. Frontera Python: `uv run maturin develop --uv && uv run pytest && uv run ty check`.
 3. Free-threading: importa el módulo con `python3.15t` y `PYTHON_GIL=0`; `sys._is_gil_enabled()` debe dar `False`.
-4. Imagen: `docker run --rm --read-only <imagen> id -u` no debe devolver `0`.
+4. Imagen: `docker run --rm --read-only --entrypoint id <imagen> -u` no debe devolver `0`.
 
 Un CRITICAL bloquea el merge; un WARNING exige corrección o justificación escrita.
 
@@ -80,7 +81,7 @@ Un CRITICAL bloquea el merge; un WARNING exige corrección o justificación escr
 - [references/c-api-y-zero-copy.md](references/c-api-y-zero-copy.md): abrir al escribir una extensión C para 3.14/3.15, elegir entre ctypes/cffi/Cython, o pasar buffers y tablas sin copiar.
 - [references/pyo3-maturin.md](references/pyo3-maturin.md): abrir al montar o revisar un proyecto híbrido Python + Rust (layout, `Cargo.toml`, `pyproject.toml`, stubs, ABI, verificación en `3.15t`).
 - [references/wheels-y-contenedores.md](references/wheels-y-contenedores.md): abrir al armar el workflow de wheels, la publicación OIDC o el Dockerfile de producción.
-- [references/ejemplos.md](references/ejemplos.md): snippets verificados y contrastes ❌/✅ (buffer, ctypes, Dockerfile).
+- [references/ejemplos.md](references/ejemplos.md): snippets verificados y contrastes ❌/✅ (buffer, ctypes, Dockerfile). El workflow de wheels está en `wheels-y-contenedores.md`.
 
 ## Skills hermanas
 

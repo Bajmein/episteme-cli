@@ -298,7 +298,7 @@ pub enum Tls {
 
 ```rust
 // ❌ Campo público, constructor posicional y getter con `get_`.
-// `clippy::pedantic` avisa: `must_use_candidate` (x2) y `missing_errors_doc`.
+// `clippy::pedantic` avisa: `must_use_candidate` (x2).
 pub struct Client {
     pub timeout_ms: u64,
 }

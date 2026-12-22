@@ -60,7 +60,7 @@ cargo semver-checks --package acme-core                  # un miembro
 cargo semver-checks check-release --release-type minor   # exige cambio <= minor
 ```
 
-- Instalación: `cargo install cargo-semver-checks` o el binario. Desde Cargo 1.100 usa por defecto el `Cargo.lock` del `.crate`; `--locked` es no-op (déjalo por compatibilidad con toolchains antiguas).
+- Instalación: `cargo install cargo-semver-checks` o el binario. Para instalar, `cargo install` desde Cargo 1.100 usa por defecto el `Cargo.lock` del `.crate` (`--locked` es no-op; déjalo por compatibilidad con toolchains antiguas).
 - Atrapa: campo público nuevo, variante nueva, bound, `Sized`, cambios de firma. No ve comportamiento ni MSRV.
 - Cambios solo de features o `cfg`: `--all-features` o `--features`. La rustdoc JSON es inestable: mantén la herramienta al día.
 - Acción de CI: `obi1kenobi/cargo-semver-checks-action@v2`.

@@ -62,7 +62,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 - Auto-traits (`Send`) de un `impl Trait` de retorno son API: quitarlos rompe. `impl Trait` en retorno captura todos los lifetimes en edición 2024; `use<..>` lo acota.
 - Añadir una feature a `default`, o quitar algo de `default`, es posible rotura. Hacer pública la feature implícita de una dependencia opcional (sin `dep:`) también.
 - Las features se unifican entre todos los miembros compilados juntos: `-p a` y `--workspace` compilan `a` con features distintas. Verifica el crate publicado aislado con `cargo publish --dry-run`.
-- `cfg(feature = "typo")` compila sin error: declara los `cfg` propios con `check-cfg` (`unexpected_cfgs`, ≥1.80).
+- `cfg(feature = "typo")` avisa (`unexpected_cfgs`, ≥1.80), pero un `cfg` propio (`cfg(mi_cfg)`) necesita declararse con `check-cfg`.
 - Los `[profile.*]` solo se leen de la raíz; los de miembros se ignoran con aviso. `[patch.crates-io]` también solo vale en la raíz: anota cuándo quitarlo.
 - `[lints] workspace = true` no se mezcla con claves `[lints.rust]` propias en el mismo miembro. Agrupa `all`/`pedantic` con `priority = -1`, o el orden alfabético pisa las excepciones.
 - Un miembro sin `edition` cae en 2015: `edition.workspace = true`.
@@ -79,7 +79,7 @@ Si el `CLAUDE.md` o la configuración del proyecto dicen otra cosa, mandan ellos
 - **CR-ARQ-01** WARNING · `unreachable_pub` · falla: item `pub` inalcanzable desde fuera del crate, o `pub use mod::*` en la API pública.
 - **CR-ARQ-02** CRITICAL · `cargo semver-checks` · falla: struct público con campos `pub`, o enum público sin `#[non_exhaustive]`, en un crate publicado ≥1.0.
 - **CR-ARQ-03** CRITICAL · `cargo hack --feature-powerset` · falla: feature no aditiva o excluyente; dependencia opcional sin `dep:`.
-- **CR-ARQ-04** WARNING · `cargo::unused_workspace_dependencies` · falla: dependencia versionada en un miembro en vez de `[workspace.dependencies]`; edición o `rust-version` ausentes.
+- **CR-ARQ-04** WARNING · `cargo::unused_workspace_dependencies` (solo detecta entradas sin uso) más revisión manual: busca en los `Cargo.toml` de los miembros dependencias con versión en vez de `.workspace = true` · falla: dependencia versionada en un miembro en vez de `[workspace.dependencies]`; edición o `rust-version` ausentes.
 - **CR-ARQ-05** WARNING · `cargo tree -p <núcleo>` · falla: el crate núcleo depende de crates de I/O, o el caso de uso construye su dependencia concreta.
 - **CR-ARQ-06** CRITICAL · `cargo semver-checks` · falla: cambio de API marcado sin subir la versión mayor.
 - **CR-PUB-01** CRITICAL · `cargo publish --dry-run --locked` · falla: publicar sin `--dry-run`/`--locked`, o con token de larga vida habiendo Trusted Publishing.

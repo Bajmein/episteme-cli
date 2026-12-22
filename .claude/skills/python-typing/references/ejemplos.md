@@ -1,6 +1,6 @@
 # Ejemplos verificados de python-typing
 
-Cada bloque `python` con primera línea `# file: <nombre>.py` se ejecutó en Python 3.15.0 y se pasó por `ty` (verificado en diciembre de 2026; confirma la versión actual de `ty` antes de fiarte de un mensaje exacto). Los bloques marcados ❌ deben fallar por el motivo que dice el texto. En `3.14`, importa `TypedDict`, `TypeForm` y `disjoint_base` desde `typing_extensions>=4.16.0`.
+Cada bloque `python` con primera línea `# file: <nombre>.py` se ejecutó solo en Python 3.15.0 (no se probó en 3.14) y se pasó por `ty` (verificado en diciembre de 2026; confirma la versión actual de `ty` antes de fiarte de un mensaje exacto). Los bloques marcados ❌ deben fallar por el motivo que dice el texto. En `3.14`, `typing` no tiene `TypeForm` ni `disjoint_base` (comprobado): impórtalos desde `typing_extensions>=4.16.0`, igual que `TypedDict` con `closed=`/`extra_items=`.
 
 ## 1. Genéricos, alias perezosos y varianza inferida (R-16)
 
@@ -241,14 +241,14 @@ if __name__ == "__main__":
 ## 6. Contrastes ❌ / ✅ (R-16, R-17, R-20)
 
 ```python
-# file: contrast_bad.py  (❌ ty acepta esto o lo oculta; ruff UP lo marca)
+# file: contrast_bad.py  (❌ el `# ty: ignore` desnudo oculta un error real de la última línea; ruff UP marca lo obsoleto)
 from typing import Any, Dict, List, Optional, TypeGuard, TypeVar
 
 T = TypeVar("T")
 
 
 def process(items: List[int | str], meta: Dict[str, Any]) -> Optional[Any]:
-    return items[0] if items else meta.get("default")  # ty: ignore
+    return items[0] if items else meta.get("default")
 
 
 def is_str(val: int | str) -> TypeGuard[str]:
@@ -258,7 +258,7 @@ def is_str(val: int | str) -> TypeGuard[str]:
 def use(val: int | str) -> int:
     if is_str(val):
         return 0
-    return val  # ty: error, val sigue siendo int | str
+    return val  # error real (val sigue siendo int | str) silenciado por el ignore  # ty: ignore
 ```
 
 ```python

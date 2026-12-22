@@ -1,6 +1,6 @@
 ---
 name: python-typing
-description: "Tipado estático moderno en Python 3.14/3.15: genéricos PEP 695, TypeIs, assert_never, TypedDict cerrado, NewType, annotationlib, supresiones y ty en CI. Úsala al anotar, narrowing, Any u object, type ignore. No cubre Protocol vs ABC (python-functions-classes) ni migración de versión (python-versions)."
+description: "Tipado estático moderno en Python 3.14/3.15: genéricos PEP 695, TypeIs, assert_never, TypedDict cerrado, NewType, annotationlib, supresiones y ty en CI. Úsala al anotar, narrowing, Any u object, type ignore. No cubre Protocol vs ABC, ParamSpec ni decoradores tipados (python-functions-classes), ni migración de versión (python-versions)."
 paths:
   - "**/*.py"
   - "**/pyproject.toml"
@@ -35,7 +35,7 @@ Invariantes: el tipado no cuesta nada en runtime; `object` + narrowing en lugar 
 | Recibir `int \| str` o `Annotated[...]` como argumento | `TypeForm[T]` (`≥3.15`; `≥3.14` con `typing_extensions>=4.16.0`) | `type[T]` solo acepta clases |
 | Parámetro de solo lectura | `Sequence`, `Mapping`, `Iterable` | `list`/`dict` son invariantes y rechazan `list[int]` donde pides `list[int \| float]` |
 | Función que lee cualquier `TypedDict` | `Mapping[str, object]` | Un `TypedDict` no es asignable a `dict[str, object]` |
-| Atributo de `Protocol` solo de lectura | `@property` o `ReadOnly[...]` | Un atributo mutable es invariante |
+| Atributo de `Protocol` solo de lectura | `@property` (`ReadOnly[...]` es solo para campos de `TypedDict`: `ty` da `invalid-type-form`) | Un atributo mutable es invariante |
 | Anotaciones en runtime, tipos ya cargados | `Format.VALUE` | Lanza `NameError` si falta algo |
 | Decoradores, metaclases, dataclass, Pydantic al definir clases | `Format.FORWARDREF` | Devuelve `ForwardRef` en vez de fallar |
 | Docs o serialización de esquemas | `Format.STRING` | No evalúa nada |

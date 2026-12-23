@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
+import threading
 import time
+from concurrent.futures import Future, wait
 from importlib.metadata import version
 
-from episteme.hooks.update import GitError, read_tags
+from episteme.hooks.update import GitError, GitTimeoutError, read_tags
 
 OWNER = "Bajmein"
 _FINAL = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)", re.ASCII)
@@ -64,6 +66,14 @@ def _first_answer(
     return None
 
 
+def _hint(errors: dict[str, GitError]) -> str:
+    """What to check: the connection when the last URL asked (for a private repo of ours, the
+    ssh one: https never answers) took too long; the access otherwise."""
+    if isinstance(list(errors.values())[-1], GitTimeoutError):
+        return "it did not answer in time. Check your connection and try again."
+    return "is it reachable and, if it is private, do you have an SSH key with access?"
+
+
 def published(url: str, protected: bool = True) -> tuple[str, list[str]]:
     """The URL that answered and its ``v*`` tags; ``TagError`` when git fails.
 
@@ -81,9 +91,39 @@ def published(url: str, protected: bool = True) -> tuple[str, list[str]]:
         return answer
     said = "".join(f"\n  {place}: {error}" for place, error in errors.items())
     raise TagError(
-        f"could not list the tags of {url} (asked twice): is it reachable and, if it is private, "
-        f"do you have an SSH key with access? git said:{said}"
+        f"could not list the tags of {url} (asked twice): {_hint(errors)} git said:{said}"
     )
+
+
+def _publish(url: str, answer: Future[tuple[str, list[str]]]) -> None:
+    try:
+        answer.set_result(published(url, protected=not url.startswith("file://")))
+    except BaseException as exc:  # raised again by result(), in the thread that waits
+        answer.set_exception(exc)
+
+
+def published_all(urls: list[str]) -> list[tuple[str, list[str]]]:
+    """``published`` of every URL at once, in the order of ``urls``; one ``TagError`` with all
+    the repos that failed. Only a ``file://`` URL, which comes from ``--source``, may use a
+    protocol other than https and ssh.
+
+    Daemon threads, not an executor: Python waits for an executor's threads before it exits, so
+    Ctrl-C would last until git gives up.
+    """
+    answers: list[Future[tuple[str, list[str]]]] = [Future() for _ in urls]
+    for url, answer in zip(urls, answers, strict=True):
+        threading.Thread(target=_publish, args=(url, answer), daemon=True).start()
+    while wait(answers, timeout=0.2).not_done:
+        pass  # in short waits: on Windows, Ctrl-C does not interrupt one without a timeout
+    found, failed = [], []
+    for answer in answers:
+        try:
+            found.append(answer.result())
+        except TagError as exc:
+            failed.append(str(exc))
+    if failed:
+        raise TagError("\n".join(failed))
+    return found
 
 
 def minors(tags: list[str]) -> set[tuple[int, int]]:

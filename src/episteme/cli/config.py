@@ -26,7 +26,7 @@ config_app = typer.Typer(help="Read and change episteme's settings.", no_args_is
 # Tables a global key can live in. Zones, paths, private, isolated and the backup target are
 # global-only; memory, docs and the plugin-only ones are validated by their own component.
 GLOBAL_TABLES = (
-    "zones", "session", "maintenance", "backup", "plans", "recall", "messages",
+    "zones", "session", "maintenance", "backup", "plans", "recall", "messages", "claude",
     "memory", "docs", *PLUGIN_ONLY,
 )  # fmt: skip
 

@@ -54,7 +54,7 @@ class FakeClaude:
                 if scope == "user" or Path(entry["projectPath"]) == root:
                     entry["version"] = self.lands.get(pid, CATALOG[pid.split("@")[0]][1:])
 
-    def run(self, args: list[str], root: Path) -> str:
+    def run(self, args: list[str], root: Path, env: dict[str, str] | None = None) -> str:
         self.events.append("claude " + " ".join(args))
         if args[:3] == ["plugin", "marketplace", "list"]:
             found = [{"name": "episteme", "installLocation": str(self.place)}]

@@ -55,6 +55,7 @@ SESSION_KEYS = (
 )
 PLAN_KEYS = ("archive_days",)
 RECALL_KEYS = ("groups", "ignore", "private")
+CLAUDE_KEYS = ("config_dirs",)
 MESSAGES_KEYS = ("enabled", "projects", "isolated", "expire_hours", "agy_wait_seconds")
 DEFAULT_EXPIRE_HOURS = 24
 DEFAULT_AGY_WAIT_SECONDS = 0  # opt-in: while agy's Stop waits, the person's prompts queue
@@ -120,6 +121,13 @@ class Messages:
     agy_wait_seconds: int = DEFAULT_AGY_WAIT_SECONDS
 
 
+@dataclass(frozen=True)
+class Claude:
+    """``[claude]``: the Claude Code account folders ``episteme update`` also brings up."""
+
+    config_dirs: tuple[Path, ...] = ()
+
+
 @dataclass
 class Config:
     zones: list[Zone] = field(default_factory=list)
@@ -129,6 +137,7 @@ class Config:
     plans: Plans = field(default_factory=Plans)
     recall: Recall = field(default_factory=Recall)
     messages: Messages = field(default_factory=Messages)
+    claude: Claude = field(default_factory=Claude)
 
 
 def _table(data: dict, name: str, allowed: tuple[str, ...]) -> dict:
@@ -291,6 +300,27 @@ def _load_messages(data: dict) -> Messages:
     )
 
 
+def _config_dir(raw: object) -> Path:
+    """One ``[claude] config_dirs`` entry, ``~`` expanded; it must end up absolute."""
+    if not _is_name(raw):
+        raise StartupError("[claude] config_dirs must be a list of non-empty texts.")
+    try:
+        path = Path(str(raw)).expanduser()
+    except RuntimeError as exc:
+        raise StartupError(f'[claude] config_dirs "{raw}" cannot be expanded: {exc}.') from exc
+    if not path.is_absolute():
+        raise StartupError(f'[claude] config_dirs "{raw}" must be an absolute path.')
+    return path
+
+
+def _load_claude(data: dict) -> Claude:
+    table = _table(data, "claude", CLAUDE_KEYS)
+    raw = table.get("config_dirs", [])
+    if not isinstance(raw, list):
+        raise StartupError("[claude] config_dirs must be a list of non-empty texts.")
+    return Claude(config_dirs=tuple(_config_dir(item) for item in raw))
+
+
 def _with_recall_groups(text: str, groups: list[list[str]]) -> str:
     """``text`` (episteme.toml) with ``[recall] groups`` set; no groups drops the key."""
     doc = tomlkit.parse(text)
@@ -415,6 +445,7 @@ def load_config(root: Path) -> Config:
         _load_plans(data),
         _load_recall(data),
         _load_messages(data),
+        _load_claude(data),
     )
 
 

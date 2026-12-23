@@ -55,25 +55,41 @@ def deactivate(vault: Path, root: Path, component: str) -> None:
     applied.save()
 
 
-def _others_use(vault: Path, component: str) -> list[Path]:
-    from episteme.core.project_config import prune_trust, trusted_components, trusted_projects
+def _why_keep(vault: Path, project: Path, component: str) -> str | None:
+    """Why ``component`` has to stay installed for ``project``; None when it does not. A config
+    that cannot be read may list it."""
+    from episteme.core.project_config import (
+        ProjectConfigError,
+        read_project_bytes,
+        trusted_components,
+    )
+
+    try:
+        read_project_bytes(project)
+    except ProjectConfigError as exc:
+        return str(exc).rstrip(".")
+    return f"still active in {project}" if component in trusted_components(vault, project) else None
+
+
+def _reasons_to_keep(vault: Path, component: str) -> list[str]:
+    from episteme.core.project_config import prune_trust, trusted_projects
 
     for gone in prune_trust(vault):
         output.info(f"forgot {gone}: its .episteme/config.toml is gone")
-    return [p for p in trusted_projects(vault) if component in trusted_components(vault, p)]
+    reasons = [_why_keep(vault, project, component) for project in trusted_projects(vault)]
+    return [reason for reason in reasons if reason]
 
 
 def uninstall_module(vault: Path, component: str) -> None:
-    """Uninstall the module unless a registered project still activates it."""
+    """Uninstall the module unless a registered project still activates it, or may do so."""
     from episteme.core.components import installed
     from episteme.core.project_config import PLUGIN_ONLY
     from episteme.install import manager, tags
 
     if component in PLUGIN_ONLY or not installed(component):
         return
-    if users := _others_use(vault, component):
-        listed = ", ".join(map(str, users))
-        output.warning(f"{component} stays installed: still active in {listed}")
+    if reasons := _reasons_to_keep(vault, component):
+        output.warning(f"{component} stays installed: {'; '.join(reasons)}")
         return
     env, dist = manager.environment(), tags.module_dist(component)
     command = manager.drop_command(env, dist)

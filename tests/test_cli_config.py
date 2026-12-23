@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import stat
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -158,6 +158,82 @@ def test_local_set_refuses_a_file_named_as_the_project_folder(env: Env) -> None:
     code, out = env.run("config", "set", "--local", "project", "demo")
     assert code == 1
     assert "must be a folder, not a file" in out
+
+
+@pytest.fixture
+def locked() -> Iterator[Callable[[Path, int], None]]:
+    """``chmod`` for a test, undone at the end so that ``tmp_path`` can be removed."""
+    changed: list[tuple[Path, int]] = []
+
+    def lock(path: Path, mode: int) -> None:
+        changed.append((path, path.stat().st_mode))
+        path.chmod(mode)
+
+    yield lock
+    for path, mode in reversed(changed):
+        path.chmod(mode)
+
+
+PERMISSIONS = pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="POSIX permissions, not as root"
+)
+
+
+@PERMISSIONS
+@pytest.mark.parametrize("command", [("init",), ("config", "set", "--local", "project", "x")])
+@pytest.mark.parametrize("mode", [0o555, 0o000])
+def test_a_project_folder_that_cannot_be_written_is_an_error(
+    env: Env, locked: Callable[[Path, int], None], command: tuple[str, ...], mode: int
+) -> None:
+    folder = _local(env).parent
+    folder.mkdir()
+    locked(folder, mode)
+    code, out = env.run(*command)
+    assert code == 1 and f"cannot write {_local(env)}: Permission denied." in out
+
+
+@PERMISSIONS
+def test_a_project_that_cannot_hold_the_folder_is_an_error(
+    env: Env, locked: Callable[[Path, int], None]
+) -> None:
+    locked(env.project, 0o555)
+    code, out = env.run("init")
+    assert code == 1 and f"cannot write {_local(env)}: Permission denied." in out
+
+
+@PERMISSIONS
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("init",),
+        ("add", "python"),
+        ("config", "set", "--local", "project", "x"),
+        ("config", "get", "--local", "project"),
+    ],
+)
+def test_a_project_config_that_cannot_be_read_is_an_error(
+    env: Env, locked: Callable[[Path, int], None], command: tuple[str, ...]
+) -> None:
+    env.run("config", "set", "--local", "project", "mine")
+    locked(_local(env), 0o000)
+    code, out = env.run(*command)
+    assert code == 1 and f"cannot read {_local(env)}: Permission denied." in out
+
+
+@PERMISSIONS
+def test_status_goes_on_with_a_project_config_that_cannot_be_read(
+    env: Env, locked: Callable[[Path, int], None]
+) -> None:
+    env.run("config", "set", "--local", "project", "mine")
+    locked(_local(env), 0o000)
+    code, out = env.run("status")
+    assert code == 0 and f"cannot read {_local(env)}: Permission denied." in out
+
+
+def test_a_folder_named_as_the_project_config_is_called_a_folder(env: Env) -> None:
+    _local(env).mkdir(parents=True)
+    code, out = env.run("init")
+    assert code == 1 and f"{_local(env)} must be a regular file, not a folder." in out
 
 
 def test_local_set_leaves_the_config_of_the_containing_folder_alone(env: Env) -> None:

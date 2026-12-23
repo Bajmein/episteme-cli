@@ -2,7 +2,7 @@
 
 ![episteme: Agentic Memory & Knowledge Vault. Persistent Knowledge Engine for AI Workflows.](https://raw.githubusercontent.com/Bajmein/episteme-cli/main/static/banner-episteme.jpg)
 
-<a href="https://github.com/Bajmein/episteme-cli/tags"><img alt="Version" src="https://img.shields.io/badge/version-v0.43.10-8B5CF6?style=for-the-badge"></a>
+<a href="https://github.com/Bajmein/episteme-cli/tags"><img alt="Version" src="https://img.shields.io/badge/version-v0.43.11-8B5CF6?style=for-the-badge"></a>
 <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/python-3.14+-3670A0?style=for-the-badge&logo=python&logoColor=ffdd54"></a>
 <a href="https://github.com/Bajmein/episteme-cli/blob/main/LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-yellow?style=for-the-badge"></a>
 <a href="https://github.com/Bajmein/episteme-cli/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Bajmein/episteme-cli/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI"></a>
@@ -37,7 +37,7 @@ An AI agent is like a brilliant colleague who arrives every morning remembering 
 **Your notes are your own Markdown files and never leave your machine** (open them with [Obsidian](https://obsidian.md/) or any editor). It only uses the network to install, to check for a new version and with `/episteme-docs:docs`, if you use it.
 
 > [!NOTE]
-> **Current version: v0.43.10.** Works on Linux, macOS and Windows. What is new, in the [CHANGELOG](https://github.com/Bajmein/episteme-cli/blob/main/.github/CHANGELOG.md) (in Spanish).
+> **Current version: v0.43.11.** Works on Linux, macOS and Windows. What is new, in the [CHANGELOG](https://github.com/Bajmein/episteme-cli/blob/main/.github/CHANGELOG.md) (in Spanish).
 
 ### How it works
 
@@ -82,10 +82,10 @@ First you install the `episteme` CLI, once per machine. Then, in each project, y
 **You need** [uv](https://docs.astral.sh/uv/) (it gets Python if it is missing) and Git.
 
 > [!IMPORTANT]
-> The component repos are still private: you need access. `episteme add` downloads them over SSH, with a key registered on GitHub; a credential helper for HTTPS is not enough. You can also install the CLI over SSH, with `git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.10`.
+> The component repos are still private: you need access. `episteme add` downloads them over SSH, with a key registered on GitHub; a credential helper for HTTPS is not enough. You can also install the CLI over SSH, with `git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.11`.
 
 ```bash
-uv tool install 'git+https://github.com/Bajmein/episteme-cli@v0.43.10'
+uv tool install 'git+https://github.com/Bajmein/episteme-cli@v0.43.11'
 ```
 
 At the root of your project:

@@ -112,6 +112,23 @@ def test_a_spinner_leaves_a_redirected_stdout_alone(
     assert log.getvalue() == "kept\n"
 
 
+def test_a_long_value_keeps_its_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    tty = terminal(monkeypatch)
+    monkeypatch.setenv("COLUMNS", "40")
+    path = "/home/someone/projects/" + "long-name/" * 10
+    output.fields("title", [("vault", path), ("a", "[b] c")])
+    lines = tty[0].getvalue().splitlines()
+    assert len(lines) == 3 and path in lines[1]  # broken in lines, it could not be copied
+    assert "  a      " in lines[2] and lines[2].endswith("[b] c")
+
+
+def test_no_message_means_no_spinner(monkeypatch: pytest.MonkeyPatch) -> None:
+    tty = terminal(monkeypatch)
+    with output.working(""):
+        pass
+    assert tty[1].getvalue() == ""
+
+
 def test_the_spinner_goes_away_when_the_block_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     tty = terminal(monkeypatch)
     with pytest.raises(ValueError, match="boom"), output.working("waiting"):
@@ -243,4 +260,4 @@ def test_only_the_common_output_the_hooks_and_version_write() -> None:
     own = {name: lines for name, lines in found.items() if not name.startswith("hooks/")}
     assert set(own) == ALLOWED
     version = importlib.import_module("episteme.__main__")._print_version.__code__
-    assert len(own["__main__.py"]) == 1 and own["__main__.py"][0] > version.co_firstlineno
+    assert set(own["__main__.py"]) <= {line for *_, line in version.co_lines()}

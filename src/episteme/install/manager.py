@@ -147,6 +147,7 @@ def execute(command: list[str]) -> None:
     # uv or pipx (resolved from PATH), without a shell, with the arguments built above
     done = subprocess.run(  # nosec B603
         [exe, *command[1:]],
+        stdin=subprocess.DEVNULL,  # its output is captured: a question would hang unseen
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         encoding="utf-8",

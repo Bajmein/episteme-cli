@@ -76,28 +76,25 @@ def data(text: str) -> None:
 
 
 def fields(title: str, rows: list[tuple[str, str]]) -> None:
-    """A title and its ``label: value`` rows, aligned as a table in a terminal."""
+    """A title and its ``label: value`` rows, in aligned columns in a terminal."""
     if not styled(sys.stdout):
         typer.echo("\n".join([title, *(f"  {label}: {value}" for label, value in rows)]))
         return
-    from rich.table import Table
     from rich.text import Text
 
     _say(title, "bold")
-    table = Table.grid(padding=(0, 2))
-    table.add_column(style="cyan", no_wrap=True)
-    table.add_column(overflow="fold")
+    width = max((len(label) for label, _ in rows), default=0)
+    # Not a rich Table: it breaks a long path in lines, and then it cannot be copied whole.
     for label, value in rows:
-        table.add_row(Text(f"  {label}"), Text(value))
-    if rows:
-        _console(err=False).print(table)
+        text = Text.assemble((f"  {label:<{width}}  ", "cyan"), value)
+        _console(err=False).print(text, soft_wrap=True)
 
 
 @contextlib.contextmanager
 def working(message: str) -> Generator[None]:
-    """A spinner on stderr while the block waits; nothing outside a terminal. The block must
-    not write nor ask anything: the spinner owns the line."""
-    if not styled(sys.stderr):
+    """A spinner on stderr while the block waits; nothing outside a terminal or without a
+    ``message``. The block must not write nor ask anything: the spinner owns the line."""
+    if not message or not styled(sys.stderr):
         yield
         return
     from rich.progress import Progress, SpinnerColumn, TextColumn

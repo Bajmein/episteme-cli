@@ -413,6 +413,19 @@ def test_execute_reports_a_missing_binary_and_a_failure(monkeypatch: pytest.Monk
         manager.execute(["python", "-c", "raise SystemExit(3)"])
 
 
+def test_execute_never_waits_for_an_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    given: dict[str, object] = {}
+    monkeypatch.setattr(shutil, "which", lambda name: "/bin/uv")
+
+    def run(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
+        given.update(options)
+        return subprocess.CompletedProcess(command, 0, "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    manager.execute(["uv"])
+    assert given["stdin"] == subprocess.DEVNULL  # its output is captured: nobody sees a question
+
+
 def test_execute_shows_the_output_only_when_it_fails(
     monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:

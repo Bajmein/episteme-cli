@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.10] - 2026-12-23
+
 ### Cambiado
 
 - `episteme update` lee los tags de todos los repos a la vez y, si fallan varios, los nombra todos.
@@ -846,7 +848,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.9...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.10...HEAD
+[0.43.10]: https://github.com/Bajmein/episteme-cli/compare/v0.43.9...v0.43.10
 [0.43.9]: https://github.com/Bajmein/episteme-cli/compare/v0.43.8...v0.43.9
 [0.43.8]: https://github.com/Bajmein/episteme-cli/compare/v0.43.7...v0.43.8
 [0.43.7]: https://github.com/Bajmein/episteme-cli/compare/v0.43.6...v0.43.7

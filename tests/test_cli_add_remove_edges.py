@@ -176,6 +176,21 @@ def test_a_clone_with_a_foreign_config_is_not_applied_without_confirmation(
     assert snapshot(env) == before and not fake.calls
 
 
+def test_add_in_a_repo_inside_a_configured_folder_leaves_that_folder_alone(
+    env: Env, fake: FakeClaude
+) -> None:
+    above = env.project.parent / ".episteme" / "config.toml"
+    above.parent.mkdir()
+    above.write_text("components = []\n", encoding="utf-8")
+    project_config.record_trust(env.vault, env.project.parent)
+    (env.project / ".episteme" / "config.toml").unlink()
+    code, out = env.run("add", "memory")
+    assert code == 0, out
+    assert "memory" in config_text(env)
+    assert above.read_text(encoding="utf-8") == "components = []\n"
+    assert not (env.project.parent / ".mcp.json").exists()
+
+
 # tags -------------------------------------------------------------------------------------
 
 

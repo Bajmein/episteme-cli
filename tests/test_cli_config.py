@@ -153,6 +153,17 @@ def test_local_set_creates_the_file_in_the_git_root_and_trusts_it(env: Env) -> N
     assert pc.trust_state(env.vault, env.project) is pc.Trust.TRUSTED
 
 
+def test_local_set_leaves_the_config_of_the_containing_folder_alone(env: Env) -> None:
+    above = env.project.parent / ".episteme" / "config.toml"
+    above.parent.mkdir()
+    above.write_text('project = "container"\n', encoding="utf-8")
+    pc.record_trust(env.vault, env.project.parent)
+    assert env.run("config", "get", "--local", "project") == (0, '"container"\n')
+    assert env.run("config", "set", "--local", "project", "demo")[0] == 0
+    assert _local(env).read_text(encoding="utf-8") == 'project = "demo"\n'
+    assert above.read_text(encoding="utf-8") == 'project = "container"\n'
+
+
 def test_local_values_round_trip(env: Env) -> None:
     env.run("config", "add", "--local", "clients", "claude")
     env.run("config", "add", "--local", "clients", "agy")

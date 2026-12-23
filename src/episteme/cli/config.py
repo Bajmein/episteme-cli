@@ -15,7 +15,14 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from episteme.cli._common import VaultOption, YesOption, confirm_trust, existing_vault, fail
+from episteme.cli._common import (
+    VaultOption,
+    YesOption,
+    confirm_trust,
+    existing_vault,
+    fail,
+    write_root,
+)
 from episteme.core.project_config import PLUGIN_ONLY
 
 if TYPE_CHECKING:
@@ -102,13 +109,10 @@ def _project_root(vault: Path, create: bool) -> Path:
     from episteme.core.project_config import (
         ProjectConfigError,
         check_outside_vault,
-        default_project_root,
         find_project_root,
     )
 
-    root = find_project_root(Path.cwd(), vault)
-    if root is None and create:
-        root = default_project_root(Path.cwd())
+    root = write_root(vault) if create else find_project_root(Path.cwd(), vault)
     if root is None:
         fail("no .episteme/config.toml here or above. Set a key with --local to create it.")
     try:

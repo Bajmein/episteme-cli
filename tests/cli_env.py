@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,6 +14,9 @@ from typer.testing import CliRunner
 
 from episteme.cli import app
 
+PERMISSIONS = pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="POSIX permissions, not as root"
+)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 

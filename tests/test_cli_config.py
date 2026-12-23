@@ -5,11 +5,12 @@ from __future__ import annotations
 import os
 import stat
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from cli_env import Env, make_env
+import typer
+from cli_env import PERMISSIONS, Env, make_env
 
 from episteme.cli import _common, app
 from episteme.core import project_config as pc
@@ -160,44 +161,32 @@ def test_local_set_refuses_a_file_named_as_the_project_folder(env: Env) -> None:
     assert "must be a folder, not a file" in out
 
 
-@pytest.fixture
-def locked() -> Iterator[Callable[[Path, int], None]]:
-    """``chmod`` for a test, undone at the end so that ``tmp_path`` can be removed."""
-    changed: list[tuple[Path, int]] = []
-
-    def lock(path: Path, mode: int) -> None:
-        changed.append((path, path.stat().st_mode))
-        path.chmod(mode)
-
-    yield lock
-    for path, mode in reversed(changed):
-        path.chmod(mode)
-
-
-PERMISSIONS = pytest.mark.skipif(
-    sys.platform == "win32" or os.geteuid() == 0, reason="POSIX permissions, not as root"
-)
-
-
 @PERMISSIONS
 @pytest.mark.parametrize("command", [("init",), ("config", "set", "--local", "project", "x")])
-@pytest.mark.parametrize("mode", [0o555, 0o000])
-def test_a_project_folder_that_cannot_be_written_is_an_error(
-    env: Env, locked: Callable[[Path, int], None], command: tuple[str, ...], mode: int
+@pytest.mark.parametrize("denied", [(0o555, "write"), (0o000, "read")])
+def test_a_project_folder_without_access_is_an_error(
+    env: Env,
+    locked: Callable[[Path, int], None],
+    command: tuple[str, ...],
+    denied: tuple[int, str],
 ) -> None:
+    mode, verb = denied
     folder = _local(env).parent
     folder.mkdir()
     locked(folder, mode)
     code, out = env.run(*command)
-    assert code == 1 and f"cannot write {_local(env)}: Permission denied." in out
+    assert code == 1 and f"cannot {verb} {_local(env)}: Permission denied." in out
 
 
 @PERMISSIONS
+@pytest.mark.parametrize(
+    "command", [("init",), ("add", "python"), ("config", "set", "--local", "project", "x")]
+)
 def test_a_project_that_cannot_hold_the_folder_is_an_error(
-    env: Env, locked: Callable[[Path, int], None]
+    env: Env, locked: Callable[[Path, int], None], command: tuple[str, ...]
 ) -> None:
     locked(env.project, 0o555)
-    code, out = env.run("init")
+    code, out = env.run(*command)
     assert code == 1 and f"cannot write {_local(env)}: Permission denied." in out
 
 
@@ -228,6 +217,80 @@ def test_status_goes_on_with_a_project_config_that_cannot_be_read(
     locked(_local(env), 0o000)
     code, out = env.run("status")
     assert code == 0 and f"cannot read {_local(env)}: Permission denied." in out
+
+
+@PERMISSIONS
+@pytest.mark.parametrize(
+    "case", [(0, ("status",)), (1, ("config", "get", "--local", "project"))]
+)
+def test_a_locked_project_folder_is_not_taken_for_a_missing_one(
+    env: Env, locked: Callable[[Path, int], None], case: tuple[int, tuple[str, ...]]
+) -> None:
+    expected, command = case
+    env.run("config", "set", "--local", "project", "mine")
+    (env.project / "sub").mkdir()
+    os.chdir(env.project / "sub")
+    locked(_local(env).parent, 0o000)
+    code, out = env.run(*command)
+    assert code == expected and f"cannot read {_local(env)}: Permission denied." in out
+
+
+@PERMISSIONS
+def test_a_locked_folder_above_the_repo_is_not_its_project(
+    env: Env, locked: Callable[[Path, int], None]
+) -> None:
+    """Someone else's vault, say: ``~/.episteme`` is owner-only."""
+    above = env.project.parent / ".episteme"
+    above.mkdir()
+    locked(above, 0o000)
+    assert pc.find_project_root(env.project) is None
+    code, out = env.run("init")
+    assert code == 0 and "belongs to another project" not in out
+
+
+@PERMISSIONS
+def test_a_project_without_access_is_not_forgotten(
+    env: Env, locked: Callable[[Path, int], None]
+) -> None:
+    env.run("init")
+    locked(_local(env).parent, 0o000)
+    assert pc.prune_trust(env.vault) == []
+    assert len(pc.trusted_projects(env.vault)) == 1
+
+
+@pytest.mark.parametrize("command", [("init",), ("config", "set", "--local", "project", "x")])
+def test_without_a_writable_registry_no_project_config_is_written(
+    env: Env, command: tuple[str, ...]
+) -> None:
+    (env.vault / ".index").write_text("in the way", encoding="utf-8")
+    code, out = env.run(*command)
+    assert code == 1 and f"cannot write {env.vault / '.index' / 'trust.json'}: " in out
+    assert not _local(env).exists()
+
+
+def test_a_registry_that_cannot_be_pruned_is_an_error(
+    env: Env, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    env.run("init")
+    _local(env).unlink()
+
+    def denied(path: Path, text: str) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(pc, "atomic_write", denied)
+    with pytest.raises(typer.Exit):
+        _common.registered(env.vault)
+    assert "trust.json: Permission denied." in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("broken", [b"x = = 1\n", b"a = 1\na = 2\n", b"\xff\n"])
+def test_a_trusted_config_that_is_not_toml_is_an_error(env: Env, broken: bytes) -> None:
+    _local(env).parent.mkdir()
+    _local(env).write_bytes(broken)
+    pc.record_trust(env.vault, env.project)
+    code, out = env.run("config", "set", "--local", "project", "x")
+    assert code == 1 and f"cannot read {_local(env)}: " in out
+    assert _local(env).read_bytes() == broken
 
 
 def test_a_folder_named_as_the_project_config_is_called_a_folder(env: Env) -> None:

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import typer
 
 from episteme.cli import output
-from episteme.cli._common import existing_vault, fail, install
+from episteme.cli._common import existing_vault, fail, install, registered
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -137,15 +137,6 @@ def reinstall(env: Environment, wanted: dict[str, str], new: dict[str, str]) -> 
     commands = manager.update_commands(env, new.get(CLI, wanted[CLI]), withs)
     install(env, commands, manager.fallback(env, "update", "", ""), "installing the new versions")
     output.success("installed the new versions.")
-
-
-def registered(vault: Path) -> list[Path]:
-    """The projects in the trust registry, after forgetting the ones whose config is gone."""
-    from episteme.core.project_config import prune_trust, trusted_projects
-
-    for gone in prune_trust(vault):
-        output.info(f"forgot {gone}: its .episteme/config.toml is gone")
-    return trusted_projects(vault)
 
 
 def plugin_uses(vault: Path, projects: list[Path]) -> list[tuple[Path, str, str]]:

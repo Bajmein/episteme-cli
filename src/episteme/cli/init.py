@@ -59,15 +59,13 @@ def link_project(vault: Path, assume_yes: bool) -> tuple[Path, list[str]]:
         create_project_config,
         parse_project_config,
         read_trusted,
-        record_trust,
     )
 
     root = _project_root(vault)
     try:
         state, data = read_trusted(vault, root)
         if data is None:
-            data = create_project_config(root)
-            record_trust(vault, root, data)
+            data = create_project_config(vault, root)
             output.success(f"Project config created: {config_path(root)}")
         elif state in (Trust.UNKNOWN, Trust.CHANGED):
             confirm_trust(vault, root, (state, data), assume_yes)

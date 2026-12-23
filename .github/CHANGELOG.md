@@ -4,6 +4,16 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Cambiado
+
+- `episteme add` y `remove` comprueban que `.episteme/config.toml` y el registro de confianza se pueden escribir antes de tocar los archivos de los clientes.
+
+### Corregido
+
+- Sin permiso para entrar en `.episteme/`, `episteme status` y `config get --local` lo dicen en vez de tratar el proyecto como inexistente, y `episteme update` y `remove --uninstall` ya no lo olvidan del registro.
+- `episteme remove` y la resincronización de `update` dan el motivo si `config.toml` no se puede leer o no es TOML válido, en vez de «not trusted» o un traceback; `config set --local`, también.
+- Si el registro de confianza del vault no se puede escribir, los comandos lo dicen sin traceback y antes de crear o cambiar `config.toml`, que ya no queda sin confianza.
+
 ## [0.43.10] - 2026-12-23
 
 ### Cambiado

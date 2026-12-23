@@ -16,11 +16,17 @@ from typing import TYPE_CHECKING, Annotated, Literal
 import typer
 
 from episteme.cli import output
-from episteme.cli._common import check_component, detect_clients, existing_vault, fail
+from episteme.cli._common import (
+    check_component,
+    detect_clients,
+    editable_config,
+    existing_vault,
+    fail,
+)
 
 if TYPE_CHECKING:
     from episteme.clients.applied import Applied
-    from episteme.core.project_config import Change, ProjectConfig
+    from episteme.core.project_config import Change
 
 ScopeOption = Annotated[
     Literal["local", "project"] | None,
@@ -93,7 +99,7 @@ def activate(target: Target) -> None:
     from episteme.clients.jsonfile import JsonFileError
     from episteme.core.project_config import ProjectConfigError, write_project_setting
 
-    config = _trusted_config(target.vault, target.root)
+    config = editable_config(target.vault, target.root)
     clients = choose_clients(config.clients, target.client)
     applied = Applied(target.vault, target.root)
     try:
@@ -114,15 +120,6 @@ def _changes(component: str, requested: str | None) -> list[Change]:
     if requested is not None:
         changes.append(Change(("clients",), requested, add=True))
     return changes
-
-
-def _trusted_config(vault: Path, root: Path) -> ProjectConfig:
-    from episteme.core.project_config import trusted_config
-
-    config = trusted_config(vault, root)
-    if config is None:
-        fail(f"{root}/.episteme/config.toml is missing or not trusted: run `episteme init`.")
-    return config
 
 
 def _project_root(vault: Path, root: Path | None) -> Path:
@@ -153,7 +150,7 @@ def activate_command(
     """Switch COMPONENT on in the project, or resync all it lists (``add`` relaunches this)."""
     vault_dir = existing_vault(None)  # the environment (EPISTEME_VAULT) is the one `add` had
     project = _project_root(vault_dir, root)
-    listed = _trusted_config(vault_dir, project).components
+    listed = editable_config(vault_dir, project).components
     names = [check_component(component)] if component else list(listed)
     for name in filter(_installed, names):
         activate(Target(vault_dir, project, name, client, scope))

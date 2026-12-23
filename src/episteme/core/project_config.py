@@ -236,6 +236,15 @@ def _is_link(path: Path) -> bool:
     return _is_redirect(path) or _is_redirect(path.parent)
 
 
+def _read_capped(path: Path) -> bytes:
+    """Up to one byte over ``MAX_BYTES`` of ``path``, enough to tell that it is too big."""
+    try:
+        with path.open("rb") as fh:
+            return fh.read(MAX_BYTES + 1)
+    except OSError as exc:
+        raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.") from exc
+
+
 def read_project_bytes(root: Path) -> bytes | None:
     """The bytes of the project's ``config.toml`` (``None`` when absent).
 
@@ -250,11 +259,7 @@ def read_project_bytes(root: Path) -> bytes | None:
     if not path.is_file():
         kind = ", not a folder" if path.is_dir() else ""
         raise ProjectConfigError(f"{path} must be a regular file{kind}.")
-    try:
-        with path.open("rb") as fh:
-            data = fh.read(MAX_BYTES + 1)
-    except OSError as exc:
-        raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.") from exc
+    data = _read_capped(path)
     if len(data) > MAX_BYTES:
         raise ProjectConfigError(f"{path} is larger than {MAX_BYTES} bytes.")
     return data

@@ -184,11 +184,11 @@ def test_bad_messages_config_stops_startup(vault: Path, extra: str, needle: str)
         "not toml at all [",
     ],
 )
-def test_bad_config_refuses_to_start(tmp_path: Path, toml: str) -> None:
+def test_bad_config_refuses_to_start(fake_component: Path, tmp_path: Path, toml: str) -> None:
     (tmp_path / "episteme.toml").write_text(toml)
     with pytest.raises(StartupError):
         load_config(tmp_path)
-    proc = _start("--vault", str(tmp_path))
+    proc = _start("serve", "fake", "--vault", str(tmp_path))
     assert proc.returncode != 0
     assert proc.stderr
     assert not (tmp_path / ".index").exists()
@@ -233,14 +233,16 @@ def test_maintenance_backup_valid(tmp_path: Path) -> None:
         "[backup]\ndir = '{vault}/sub/backups'\n",
     ],
 )
-def test_bad_maintenance_backup_refuses_to_start(tmp_path: Path, toml: str) -> None:
+def test_bad_maintenance_backup_refuses_to_start(
+    fake_component: Path, tmp_path: Path, toml: str
+) -> None:
     vault_dir = tmp_path / "vault"
     vault_dir.mkdir()
     toml = toml.replace("{abs}", str(tmp_path / "out")).replace("{vault}", str(vault_dir))
     (vault_dir / "episteme.toml").write_text(toml, encoding="utf-8")
     with pytest.raises(StartupError):
         load_config(vault_dir)
-    proc = _start("--vault", str(vault_dir))
+    proc = _start("serve", "fake", "--vault", str(vault_dir))
     assert proc.returncode != 0
     assert proc.stderr
     assert not (vault_dir / ".index").exists()

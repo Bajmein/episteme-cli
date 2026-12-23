@@ -4,7 +4,7 @@
 
 ## Argumentos del servidor
 
-Cada componente tiene su servidor: `episteme serve <componente> [--vault <ruta>] [--project <nombre>]` (`memory`, `docs` o `messages`; `agentic`, `python`, `rust` y `git` no tienen). `episteme add` lo registra en `.mcp.json`, `.agents/mcp_config.json` y `.github/mcp.json` con la clave `episteme-<componente>` y `--project` = el `project` del `.episteme/config.toml`. Llamar a `episteme` sin subcomando (con o sin `--vault` y `--project`) sigue arrancando `episteme serve memory` y avisa por stderr; es un alias temporal.
+Cada componente tiene su servidor: `episteme serve <componente> [--vault <ruta>] [--project <nombre>]` (`memory`, `docs` o `messages`; `agentic`, `python`, `rust` y `git` no tienen). `episteme add` lo registra en `.mcp.json`, `.agents/mcp_config.json` y `.github/mcp.json` con la clave `episteme-<componente>` y `--project` = el `project` del `.episteme/config.toml`.
 
 | Argumento | Qué hace |
 | --- | --- |

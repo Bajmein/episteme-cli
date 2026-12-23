@@ -409,6 +409,8 @@ def create_project_config(root: Path) -> bytes:
     folder = config_path(root).parent
     if _is_redirect(folder):
         raise ProjectConfigError(f"{folder} must be a folder, not a link.")
+    if folder.exists() and not folder.is_dir():
+        raise ProjectConfigError(f"{folder} must be a folder, not a file.")
     folder.mkdir(exist_ok=True)
     text = new_project_text(root)
     atomic_write(config_path(root), text)

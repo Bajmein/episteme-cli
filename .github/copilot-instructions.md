@@ -24,7 +24,7 @@ Dependencias solo con `uv` (`uv add`), nunca `pip install`.
 - `install/`: instalar y quitar módulos en el entorno de la CLI (uv o pipx) y elegir el tag.
 - `clients/`: lo que `add` escribe en los archivos de Claude Code, agy y Copilot CLI de un proyecto, y el registro (`applied.py`) con el que `remove` lo deshace.
 - `hooks/`: despachador de `episteme hook`, solo biblioteca estándar.
-- `__main__.py` (punto de entrada: `--version`, `hook`, el alias legacy `--vault`/`--project` de `serve memory` o la CLI) y `startup.py` (resolver el vault y arrancar por stdio el servidor de un componente de `episteme.servers`).
+- `__main__.py` (punto de entrada: `--version`, `hook` o la CLI) y `startup.py` (resolver el vault y arrancar por stdio el servidor de un componente de `episteme.servers`).
 
 Los módulos (`memory`, `docs`, `messages`) no están en este repo: viven en `episteme-memory`, `episteme-docs` y `episteme-messages`, y se registran por entry points (`episteme.servers`, `episteme.cli`, `episteme.hooks`). Los plugins de skills (`agentic`, `python`, `rust`, `git`) viven en `episteme-agentic`, sin paquete Python. Los tests usan el componente falso de `tests/fake_component.py`.
 

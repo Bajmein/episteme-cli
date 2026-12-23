@@ -4,6 +4,14 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Eliminado
+
+- `episteme [--vault X] [--project P]`, sin subcomando, ya no arranca el servidor de memory: usa `episteme serve memory`. Sin argumentos, `episteme` muestra la ayuda. Un registro MCP hecho a mano con la forma anterior hay que cambiarlo; los de `episteme add` ya usan `serve`.
+
+### Corregido
+
+- `episteme init` ya no muestra un traceback si `.episteme` del proyecto es un archivo o si el vault es un enlace roto: sale con código 1 y dice qué ruta estorba.
+
 ## [0.43.8] - 2026-12-23
 
 ### Añadido

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Annotated
 
@@ -28,7 +29,7 @@ def _ensure_vault(vault: str | None) -> Path:
     from episteme.startup import ensure_vault
 
     root = vault_path(vault)
-    if root.exists() and not root.is_dir():
+    if os.path.lexists(root) and not root.is_dir():  # a broken link too
         fail(f'"{root}" exists and is not a directory.')
     if ensure_vault(root):
         output.success(f"Vault created: {root}")

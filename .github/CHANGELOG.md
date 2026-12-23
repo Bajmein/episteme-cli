@@ -10,7 +10,7 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ### Corregido
 
-- `episteme init` ya no muestra un traceback si `.episteme` del proyecto es un archivo o si el vault es un enlace roto: sale con código 1 y dice qué ruta estorba.
+- `episteme init` y `episteme config set --local` ya no muestran un traceback si `.episteme` del proyecto es un archivo, ni `init` si el vault es un enlace roto: salen con código 1 y dicen qué ruta estorba.
 
 ## [0.43.8] - 2026-12-23
 

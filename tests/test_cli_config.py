@@ -153,6 +153,13 @@ def test_local_set_creates_the_file_in_the_git_root_and_trusts_it(env: Env) -> N
     assert pc.trust_state(env.vault, env.project) is pc.Trust.TRUSTED
 
 
+def test_local_set_refuses_a_file_named_as_the_project_folder(env: Env) -> None:
+    (env.project / ".episteme").write_text("mine", encoding="utf-8")
+    code, out = env.run("config", "set", "--local", "project", "demo")
+    assert code == 1
+    assert "must be a folder, not a file" in out
+
+
 def test_local_set_leaves_the_config_of_the_containing_folder_alone(env: Env) -> None:
     above = env.project.parent / ".episteme" / "config.toml"
     above.parent.mkdir()

@@ -17,6 +17,7 @@ import typer
 
 from episteme.cli import output
 from episteme.cli._common import (
+    approved_config,
     check_component,
     detect_clients,
     editable_config,
@@ -150,7 +151,7 @@ def activate_command(
     """Switch COMPONENT on in the project, or resync all it lists (``add`` relaunches this)."""
     vault_dir = existing_vault(None)  # the environment (EPISTEME_VAULT) is the one `add` had
     project = _project_root(vault_dir, root)
-    listed = editable_config(vault_dir, project).components
+    listed = approved_config(vault_dir, project).components
     names = [check_component(component)] if component else list(listed)
     for name in filter(_installed, names):
         activate(Target(vault_dir, project, name, client, scope))

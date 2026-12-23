@@ -107,13 +107,11 @@ def existing_vault(arg: str | None) -> Path:
     return path
 
 
-def editable_config(vault: Path, root: Path) -> ProjectConfig:
-    """``root``'s trusted config, once it is known that it can be changed; otherwise fail with the
-    reason, before the command touches anything."""
+def approved_config(vault: Path, root: Path) -> ProjectConfig:
+    """``root``'s trusted config; otherwise fail with the reason."""
     from episteme.core.project_config import (
         ProjectConfigError,
         Trust,
-        check_writable,
         config_path,
         parse_project_config,
         read_trusted,
@@ -122,12 +120,23 @@ def editable_config(vault: Path, root: Path) -> ProjectConfig:
     try:
         state, data = read_trusted(vault, root)
         if state is Trust.TRUSTED and data is not None:
-            config = parse_project_config(root, data)
-            check_writable(vault, root)
-            return config
+            return parse_project_config(root, data)
     except ProjectConfigError as exc:
         fail(str(exc))
     fail(f"{config_path(root)} is missing or not trusted: run `episteme init`.")
+
+
+def editable_config(vault: Path, root: Path) -> ProjectConfig:
+    """``approved_config``, once it is known that it can be changed; otherwise fail with the
+    reason, before the command touches anything."""
+    from episteme.core.project_config import ProjectConfigError, check_writable
+
+    config = approved_config(vault, root)
+    try:
+        check_writable(vault, root)
+    except ProjectConfigError as exc:
+        fail(str(exc))
+    return config
 
 
 def registered(vault: Path) -> list[Path]:

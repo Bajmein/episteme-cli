@@ -268,6 +268,69 @@ def test_without_a_writable_registry_no_project_config_is_written(
     assert not _local(env).exists()
 
 
+@pytest.mark.parametrize("command", [("init",), ("config", "set", "--local", "project", "x")])
+def test_a_registry_that_is_a_folder_stops_before_the_project_config(
+    env: Env, command: tuple[str, ...]
+) -> None:
+    registry = env.vault / ".index" / "trust.json"
+    registry.mkdir(parents=True)
+    code, out = env.run(*command)
+    assert code == 1 and str(registry) in out
+    assert not _local(env).exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses to replace these")
+@pytest.mark.parametrize("name", ["config", "registry"])
+def test_a_read_only_file_is_not_writable_on_windows(
+    env: Env, locked: Callable[[Path, int], None], name: str
+) -> None:
+    env.run("init")
+    path = {"config": _local(env), "registry": env.vault / ".index" / "trust.json"}[name]
+    locked(path, 0o444)
+    with pytest.raises(pc.ProjectConfigError, match="cannot write"):
+        pc.check_writable(env.vault, env.project)
+
+
+@PERMISSIONS
+def test_a_registry_that_cannot_be_read_is_not_overwritten(
+    env: Env, locked: Callable[[Path, int], None], tmp_path: Path
+) -> None:
+    env.run("init")
+    registry = env.vault / ".index" / "trust.json"
+    before = registry.read_bytes()
+    locked(registry, 0o000)
+    other = tmp_path / "other"
+    (other / ".git").mkdir(parents=True)
+    os.chdir(other)
+    code, out = env.run("init")
+    assert code == 1 and f"cannot read {registry}: Permission denied." in out
+    assert not (other / ".episteme" / "config.toml").exists()
+    os.chdir(env.project)
+    assert f"cannot read {registry}: Permission denied." in env.run("status")[1]
+    registry.chmod(0o600)
+    assert registry.read_bytes() == before
+
+
+@PERMISSIONS
+@pytest.mark.parametrize(
+    "case",
+    [(0, ("status",)), (1, ("config", "get", "--local", "project")), (1, ("init",))],
+)
+def test_a_worktree_sees_the_locked_folder_of_its_repo(
+    env: Env, locked: Callable[[Path, int], None], case: tuple[int, tuple[str, ...]]
+) -> None:
+    expected, command = case
+    env.run("init")
+    tree = env.project / "trees" / "one"
+    tree.mkdir(parents=True)
+    (tree / ".git").write_text("gitdir: ../../.git/worktrees/one\n", encoding="utf-8")
+    os.chdir(tree)
+    locked(_local(env).parent, 0o000)
+    code, out = env.run(*command)
+    assert code == expected and f"cannot read {_local(env)}: Permission denied." in out
+    assert not (tree / ".episteme").exists()
+
+
 def test_a_registry_that_cannot_be_pruned_is_an_error(
     env: Env, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -20,6 +20,7 @@ from test_cli_add_remove import (  # noqa: F401
     env,
     fake,
     machine,
+    module_repo,
     read,
     snapshot,
 )
@@ -351,6 +352,28 @@ def test_a_config_that_cannot_be_written_stops_before_the_clients(
     code, out = env.run(command, "docs" if command == "add" else "memory")
     assert code == 1 and f"cannot write {folder / 'config.toml'}: Permission denied." in out
     assert snapshot(env) == before and len(fake.calls) == calls
+
+
+@PERMISSIONS
+def test_add_checks_the_config_before_installing_the_module(
+    env: Env, machine: Machine, locked: Callable[[Path, int], None], module_repo: str
+) -> None:
+    env.run("init")
+    folder = env.project / ".episteme"
+    locked(folder, 0o555)
+    code, out = env.run("add", "docs", "--source", module_repo)
+    assert code == 1 and f"cannot write {folder / 'config.toml'}: Permission denied." in out
+    assert machine.ran == [] and machine.relaunched == []
+
+
+@PERMISSIONS
+def test_a_resync_without_components_needs_no_write_access(
+    env: Env, machine: Machine, locked: Callable[[Path, int], None]
+) -> None:
+    env.run("init")
+    locked(env.project / ".episteme", 0o555)
+    code, out = env.run("_activate")
+    assert code == 0, out
 
 
 @pytest.mark.parametrize("command", [("remove", "memory"), ("_activate", "memory")])

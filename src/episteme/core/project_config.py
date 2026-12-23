@@ -147,11 +147,12 @@ def _has_config(root: Path) -> bool | None:
 
 def _is_project(folder: Path, start: Path) -> bool:
     """Whether ``folder`` is ``start``'s project. One whose config cannot be told is when it has
-    a ``.episteme/`` and is not above the git root (that one may be someone else's vault)."""
+    a ``.episteme/`` and is not above the git repo (that one may be someone else's vault)."""
     has = _has_config(folder)
     if has is None:
         locked = os.path.lexists(folder / PROJECT_DIR)
-        return locked and folder not in default_project_root(start).parents
+        top = _repo_folder(start) or default_project_root(start)
+        return locked and folder not in top.parents
     return has
 
 
@@ -176,6 +177,11 @@ def default_project_root(start: Path) -> Path:
     return start
 
 
+def _repo_folder(start: Path) -> Path | None:
+    """The nearest folder with a ``.git`` folder: a worktree or a submodule has a ``.git`` file."""
+    return next((f for f in (start, *start.parents) if (f / ".git").is_dir()), None)
+
+
 def write_project_root(start: Path, exclude_vault: Path) -> tuple[Path, Path | None]:
     """The project a command run in ``start`` writes to, and the folder above its git repo whose
     config was passed over (reading does fall back to that one). Only a ``.git`` folder marks the
@@ -184,7 +190,7 @@ def write_project_root(start: Path, exclude_vault: Path) -> tuple[Path, Path | N
     found = find_project_root(start, exclude_vault)
     if found is None:
         return default_project_root(start), None
-    repo = next((f for f in (start, *start.parents) if (f / ".git").is_dir()), None)
+    repo = _repo_folder(start)
     if repo is not None and found in repo.parents:
         return repo, found
     return found, None
@@ -351,23 +357,27 @@ def _trust_key(root: Path) -> str:
 
 
 def _read_trust(vault: Path) -> dict[str, str]:
-    """The registry's ``projects``; a missing or damaged file is an empty registry."""
+    """The registry's ``projects``; a missing or damaged file is an empty registry. One that
+    cannot be read raises: taken for empty, the next write would forget every project."""
+    path = _trust_path(vault)
     try:
-        data = json.loads(_trust_path(vault).read_text(encoding="utf-8"))
-        projects = data["projects"]
-    except (OSError, ValueError, KeyError, TypeError):
+        projects = json.loads(path.read_text(encoding="utf-8"))["projects"]
+    except (FileNotFoundError, NotADirectoryError, ValueError, KeyError, TypeError):
         return {}
+    except OSError as exc:
+        raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.") from exc
     return projects if isinstance(projects, dict) else {}
 
 
 def _prepare_registry(vault: Path) -> None:
-    """Raise unless the registry can be written; its folder is created when missing."""
+    """Raise unless the registry can be read and written; its folder is created when missing."""
     from episteme.core.perms import make_private_dir
 
     path = _trust_path(vault)
     with _writing(path):
         make_private_dir(path.parent)
-        _probe(path.parent)
+        _probe(path)
+    _read_trust(vault)
 
 
 def _write_trust(vault: Path, projects: dict[str, str]) -> None:
@@ -506,10 +516,14 @@ def _writing(path: Path) -> Generator[None]:
         raise ProjectConfigError(f"cannot write {path}: {exc.strerror or exc}.") from exc
 
 
-def _probe(folder: Path) -> None:
-    """Raise ``OSError`` unless a file can be created in ``folder`` (mode bits do not tell)."""
-    with tempfile.TemporaryFile(dir=folder):
+def _probe(path: Path) -> None:
+    """Raise ``OSError`` unless ``atomic_write`` can replace ``path`` (mode bits do not tell): its
+    folder takes a new file and ``path`` is not a folder or, on Windows, a read-only file."""
+    with tempfile.TemporaryFile(dir=path.parent):
         pass
+    replaceable = os.name != "nt" or not path.exists()
+    if path.is_dir() or not replaceable:
+        path.open("r+b").close()
 
 
 def check_writable(vault: Path, root: Path) -> None:
@@ -517,7 +531,7 @@ def check_writable(vault: Path, root: Path) -> None:
     that changes other files first."""
     path = config_path(root)
     with _writing(path):
-        _probe(path.parent)
+        _probe(path)
     _prepare_registry(vault)
 
 

@@ -4,13 +4,15 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.9] - 2026-12-23
+
 ### Eliminado
 
 - `episteme [--vault X] [--project P]`, sin subcomando, ya no arranca el servidor de memory: usa `episteme serve memory`. Sin argumentos, `episteme` muestra la ayuda. Un registro MCP hecho a mano con la forma anterior hay que cambiarlo; los de `episteme add` ya usan `serve`.
 
 ### Corregido
 
-- `episteme init` y `episteme config set --local` ya no muestran un traceback si `.episteme` del proyecto es un archivo, ni `init` si el vault es un enlace roto: salen con código 1 y dicen qué ruta estorba.
+- `episteme init`, `episteme add` y `episteme config set --local` ya no muestran un traceback si `.episteme` del proyecto es un archivo, ni `init` si el vault es un enlace roto: salen con código 1 y dicen qué ruta estorba.
 
 ## [0.43.8] - 2026-12-23
 
@@ -834,7 +836,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.8...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.9...HEAD
+[0.43.9]: https://github.com/Bajmein/episteme-cli/compare/v0.43.8...v0.43.9
 [0.43.8]: https://github.com/Bajmein/episteme-cli/compare/v0.43.7...v0.43.8
 [0.43.7]: https://github.com/Bajmein/episteme-cli/compare/v0.43.6...v0.43.7
 [0.43.6]: https://github.com/Bajmein/episteme-cli/compare/v0.43.5...v0.43.6

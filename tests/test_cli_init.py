@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import stat
 import sys
@@ -124,6 +125,50 @@ def test_init_twice_keeps_the_project_config(env: Env) -> None:
     assert code == 0
     assert "already trusted" in out
     assert "project = \"mine\"" in config.read_text(encoding="utf-8")
+
+
+def _container(env: Env) -> Path:
+    """A trusted config in the folder that holds the project; its path."""
+    config = env.project.parent / ".episteme" / "config.toml"
+    config.parent.mkdir()
+    config.write_text('project = "container"\ncomponents = []\n', encoding="utf-8")
+    env.run("init", "--global")
+    record_trust(env.vault, env.project.parent)
+    return config
+
+
+def test_init_in_a_repo_inside_a_configured_folder_makes_its_own_config(env: Env) -> None:
+    container = _container(env)
+    before = container.read_bytes()
+    sub = env.project / "src"
+    sub.mkdir()
+    os.chdir(sub)
+    code, out = env.run("init")
+    assert code == 0, out
+    config = env.project / ".episteme" / "config.toml"
+    assert 'project = "project"' in config.read_text(encoding="utf-8")
+    assert str(container) in out and "belongs to another project" in out
+    assert container.read_bytes() == before
+    assert "belongs to another project" not in env.run("init")[1]
+
+
+def test_init_in_a_worktree_keeps_the_config_of_its_repo(env: Env) -> None:
+    env.run("init")
+    tree = env.project / "trees" / "one"
+    tree.mkdir(parents=True)
+    (tree / ".git").write_text("gitdir: ../../.git/worktrees/one\n", encoding="utf-8")
+    os.chdir(tree)
+    code, out = env.run("init")
+    assert code == 0 and "already trusted" in out
+    assert not (tree / ".episteme").exists()
+
+
+def test_init_outside_a_repo_uses_the_config_above(env: Env) -> None:
+    _container(env)
+    (env.project / ".git").rmdir()
+    code, out = env.run("init")
+    assert code == 0 and "already trusted" in out
+    assert not (env.project / ".episteme").exists()
 
 
 def test_init_completes_an_existing_vault_without_episteme_toml(env: Env) -> None:

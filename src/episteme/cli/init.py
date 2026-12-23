@@ -14,6 +14,7 @@ from episteme.cli._common import (
     detect_clients,
     fail,
     vault_path,
+    write_root,
 )
 
 GlobalOption = Annotated[
@@ -36,14 +37,9 @@ def _ensure_vault(vault: str | None) -> Path:
 
 
 def _project_root(vault: Path) -> Path:
-    from episteme.core.project_config import (
-        ProjectConfigError,
-        check_outside_vault,
-        default_project_root,
-        find_project_root,
-    )
+    from episteme.core.project_config import ProjectConfigError, check_outside_vault
 
-    root = find_project_root(Path.cwd(), vault) or default_project_root(Path.cwd())
+    root = write_root(vault)
     try:
         check_outside_vault(vault, root)
     except ProjectConfigError as exc:

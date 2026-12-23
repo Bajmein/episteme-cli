@@ -60,6 +60,16 @@ def vault_path(arg: str | None) -> Path:
     return path
 
 
+def write_root(vault: Path) -> Path:
+    """The project folder to write to; says when the config of a containing folder is left alone."""
+    from episteme.core.project_config import config_path, write_project_root
+
+    root, above = write_project_root(Path.cwd(), vault)
+    if above is not None:
+        typer.echo(f"note: {config_path(above)} belongs to another project; using {root}", err=True)
+    return root
+
+
 def existing_vault(arg: str | None) -> Path:
     """``vault_path`` once it is a vault; otherwise fail and point to ``episteme init``."""
     from episteme.core.vault import CONFIG_FILE

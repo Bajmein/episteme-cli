@@ -140,6 +140,20 @@ def default_project_root(start: Path) -> Path:
     return start
 
 
+def write_project_root(start: Path, exclude_vault: Path) -> tuple[Path, Path | None]:
+    """The project a command run in ``start`` writes to, and the folder above its git repo whose
+    config was passed over (reading does fall back to that one). Only a ``.git`` folder marks the
+    repo: a worktree or a submodule, with a ``.git`` file, follows the repo that contains it."""
+    start = start.resolve()
+    found = find_project_root(start, exclude_vault)
+    if found is None:
+        return default_project_root(start), None
+    repo = next((f for f in (start, *start.parents) if (f / ".git").is_dir()), None)
+    if repo is not None and found in repo.parents:
+        return repo, found
+    return found, None
+
+
 def parse_key(key: str) -> tuple[str, ...]:
     """``"memory.hooks"`` (TOML key syntax, quotes allowed) as ``("memory", "hooks")``."""
     try:

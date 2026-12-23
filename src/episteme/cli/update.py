@@ -78,6 +78,8 @@ def pieces(wanted: dict[str, str]) -> list[Piece]:
 
     named = {name: source(name, argument) for name, argument in wanted.items()}
     sources = {name: found for name, found in named.items() if found is not None}
+    if not sources:
+        return []
     try:
         with output.working(f"reading the tags of {', '.join(sources)}"):
             answers = tags.published_all([url for url, _ in sources.values()])

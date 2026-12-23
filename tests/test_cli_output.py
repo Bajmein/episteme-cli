@@ -228,6 +228,11 @@ def test_add_and_remove_spin_at_every_wait(
     assert waits == ["docs: removing the Claude Code plugin", "docs: uninstalling"]
 
 
+def test_update_does_not_spin_without_a_git_source(waits: list[str]) -> None:
+    update = importlib.import_module("episteme.cli.update")
+    assert update.pieces({"cli": "episteme-cli>=0.42"}) == [] and waits == []
+
+
 def test_update_spins_at_every_wait(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, waits: list[str]
 ) -> None:

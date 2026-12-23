@@ -14,13 +14,13 @@ episteme se instala en dos pasos: la CLI `episteme` (una vez por máquina) y, en
 ## Linux y macOS
 
 ```sh
-uv tool install git+https://github.com/Bajmein/episteme-cli@v0.43.8   # la CLI, una vez por máquina
+uv tool install git+https://github.com/Bajmein/episteme-cli@v0.43.9   # la CLI, una vez por máquina
 cd <tu proyecto>
 episteme init          # crea el vault (~/.episteme) y enlaza el proyecto: .episteme/config.toml
 episteme add memory    # instala el módulo, registra su MCP y sus hooks y, para Claude Code, instala el plugin
 ```
 
-Con SSH, usa `git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.8` en la primera línea. `episteme add docs`, `episteme add messages`, `episteme add agentic`, `episteme add python`, `episteme add rust` y `episteme add git` suman los demás; sin argumento, `add` instala los que el proyecto ya declara en su `.episteme/config.toml` (pide confirmación en una terminal).
+Con SSH, usa `git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.9` en la primera línea. `episteme add docs`, `episteme add messages`, `episteme add agentic`, `episteme add python`, `episteme add rust` y `episteme add git` suman los demás; sin argumento, `add` instala los que el proyecto ya declara en su `.episteme/config.toml` (pide confirmación en una terminal).
 
 `add` escribe, para cada cliente que encuentra en la máquina (o solo el de `--client claude|agy|copilot`), el servidor `episteme-<componente>` (`.mcp.json`, `.agents/mcp_config.json`, `.github/mcp.json`), los hooks y los permisos; el detalle y cómo se deshace está en [Añadir y quitar componentes](#añadir-y-quitar-componentes). Para Claude Code, además, añade el marketplace `episteme` (`Bajmein/episteme-marketplace`) e instala el plugin `episteme-<componente>@episteme` con scope `local` (o `project`, con `--scope project`). Los archivos de Claude Code quedan en `.claude/settings.local.json` y el `.mcp.json` en la raíz: no los versiones si el proyecto es compartido.
 
@@ -32,7 +32,7 @@ Requiere [uv](https://docs.astral.sh/uv/) y [Git for Windows](https://git-scm.co
 
 ```powershell
 winget install --id=astral-sh.uv -e
-uv tool install git+https://github.com/Bajmein/episteme-cli@v0.43.8
+uv tool install git+https://github.com/Bajmein/episteme-cli@v0.43.9
 cd <tu proyecto>
 episteme init
 episteme add memory

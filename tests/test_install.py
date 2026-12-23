@@ -167,11 +167,13 @@ def test_a_private_repo_of_ours_is_asked_over_ssh_when_https_fails(
 ) -> None:
     asked = []
 
-    def ls_tags(repo: str, protected: bool = True, timeout: int = 5) -> list[str] | None:
+    def read_tags(repo: str, protected: bool = True, timeout: int = 5) -> list[str]:
         asked.append((repo, protected))
-        return ["v0.42.0"] if repo.startswith("ssh://") else None
+        if not repo.startswith("ssh://"):
+            raise tags.GitError("no username")
+        return ["v0.42.0"]
 
-    monkeypatch.setattr(tags, "ls_tags", ls_tags)
+    monkeypatch.setattr(tags, "read_tags", read_tags)
     https, ssh = tags.repo_url("docs"), tags.repo_url("docs", ssh=True)
     assert tags.module_tag(https, (0, 42)) == (ssh, "v0.42.0")
     assert asked == [(https, True), (ssh, True)]
@@ -182,16 +184,57 @@ def test_a_private_repo_of_ours_is_asked_over_ssh_when_https_fails(
     ["https://github.com/evil/r", "https://evil.example/Bajmein/r", "https://github.com/BajmeinX/r"],
 )
 def test_another_url_has_no_ssh_fallback(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
-    asked = []
-    monkeypatch.setattr(tags, "ls_tags", lambda repo, *_args: asked.append(repo))
+    asked = failing_reads(monkeypatch, 2)
     with pytest.raises(tags.TagError, match="could not list"):
         tags.published(url)
-    assert asked == [url]
+    assert asked == [url, url]
+
+
+def failing_reads(monkeypatch: pytest.MonkeyPatch, failures: int) -> list[str]:
+    """The first ``failures`` reads of the tags fail ("failure 1", ...); returns the URLs asked."""
+    asked: list[str] = []
+
+    def read_tags(repo: str, *_args: object) -> list[str]:
+        asked.append(repo)
+        if len(asked) <= failures:
+            raise tags.GitError(f"failure {len(asked)}")
+        return ["v0.42.0"]
+
+    monkeypatch.setattr(tags, "read_tags", read_tags)
+    return asked
+
+
+def test_a_dropped_connection_is_asked_once_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = failing_reads(monkeypatch, 1)
+    url = tags.repo_url("memory", ssh=True)
+    assert tags.published(url) == (url, ["v0.42.0"]) and asked == [url, url]
+
+
+def test_the_error_has_what_git_said_of_each_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = failing_reads(monkeypatch, 4)
+    https, ssh = tags.repo_url("memory"), tags.repo_url("memory", ssh=True)
+    with pytest.raises(tags.TagError) as error:
+        tags.published(https)
+    assert asked == [https, ssh, https, ssh]
+    assert str(error.value).endswith(f"git said:\n  {https}: failure 3\n  {ssh}: failure 4")
+
+
+def test_a_failed_read_says_why(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    with pytest.raises(update.GitError, match="nope"):
+        update.read_tags((tmp_path / "nope").as_uri(), protected=False)
+
+    def run(command: list[str], **options: Any) -> None:
+        raise subprocess.TimeoutExpired(command, options["timeout"])
+
+    monkeypatch.setattr(update.subprocess, "run", run)
+    with pytest.raises(update.GitError, match="no answer in 60 s"):
+        update.read_tags("ssh://git@github.com/o/r", timeout=60)
+    assert update.ls_tags("ssh://git@github.com/o/r") is None
 
 
 def test_https_that_answers_is_not_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
     asked = []
-    monkeypatch.setattr(tags, "ls_tags", lambda repo, *_args: asked.append(repo) or [])
+    monkeypatch.setattr(tags, "read_tags", lambda repo, *_args: asked.append(repo) or [])
     url = tags.repo_url("cli")
     assert tags.published(url) == (url, []) and asked == [url]
 

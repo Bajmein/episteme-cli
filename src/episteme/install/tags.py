@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import re
+import time
 from importlib.metadata import version
 
-from episteme.hooks.update import ls_tags
+from episteme.hooks.update import GitError, read_tags
 
 OWNER = "Bajmein"
 _FINAL = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)", re.ASCII)
 SCHEMES = ("https://", "ssh://", "file://")
 TIMEOUT = 60  # seconds: the person is waiting, and an SSH handshake alone can take 5
+RETRY_PAUSE = 2  # seconds before asking again: a dropped connection is often back by then
 
 
 class TagError(Exception):
@@ -50,19 +52,37 @@ def ssh_twin(url: str) -> str | None:
     return f"ssh://git@github.com/{OWNER}/{url.removeprefix(prefix)}"
 
 
+def _first_answer(
+    places: list[str], protected: bool, errors: dict[str, GitError]
+) -> tuple[str, list[str]] | None:
+    """The first URL that answers and its tags; None, with each failure in ``errors``, if none."""
+    for place in places:
+        try:
+            return place, read_tags(place, protected, TIMEOUT)
+        except GitError as exc:
+            errors[place] = exc
+    return None
+
+
 def published(url: str, protected: bool = True) -> tuple[str, list[str]]:
     """The URL that answered and its ``v*`` tags; ``TagError`` when git fails.
 
     A private repo of ours never answers over https, because ``git_env`` leaves out the person's
     credential helper: then its ssh URL is asked, and that is the one to install from.
+    When no URL answers, all are asked once more; the error has what git said of each.
     """
-    for place in (url, ssh_twin(url)):
-        tags = ls_tags(place, protected, TIMEOUT) if place else None
-        if place and tags is not None:
-            return place, tags
+    places = [place for place in (url, ssh_twin(url)) if place]
+    errors: dict[str, GitError] = {}
+    answer = _first_answer(places, protected, errors)
+    if answer is None:
+        time.sleep(RETRY_PAUSE)
+        answer = _first_answer(places, protected, errors)
+    if answer is not None:
+        return answer
+    said = "".join(f"\n  {place}: {error}" for place, error in errors.items())
     raise TagError(
-        f"could not list the tags of {url}: is it reachable and, if it is private, do you have "
-        "an SSH key with access?"
+        f"could not list the tags of {url} (asked twice): is it reachable and, if it is private, "
+        f"do you have an SSH key with access? git said:{said}"
     )
 
 

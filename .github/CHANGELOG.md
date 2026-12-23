@@ -4,6 +4,10 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Corregido
+
+- `episteme add` y `episteme update` ya no se detienen por un corte puntual de red: si un repo no responde al leer sus tags, lo intentan una vez más. Si vuelve a fallar, el error muestra lo que dijo git (clave rechazada, sin conexión, sin respuesta en 60 s…) en vez de un mensaje igual para todo.
+
 ## [0.43.5] - 2026-12-22
 
 ### Cambiado

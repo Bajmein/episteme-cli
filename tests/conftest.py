@@ -83,6 +83,13 @@ async def mcp_client(
 
 
 @pytest.fixture(autouse=True)
+def _no_retry_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    from episteme.install import tags
+
+    monkeypatch.setattr(tags, "RETRY_PAUSE", 0)
+
+
+@pytest.fixture(autouse=True)
 def _forget_fake_component() -> Iterator[None]:
     """Drop ``episteme_fake*`` from ``sys.modules`` after each test (see ``fake_component.py``)."""
     yield

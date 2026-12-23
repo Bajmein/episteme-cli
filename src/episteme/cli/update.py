@@ -228,18 +228,19 @@ def update_plugins(
     if not uses:
         return True, False
     root = uses[0][0]
+    unusable = (claude.ClaudeError, ValueError, AttributeError, TypeError, KeyError)
     try:
         if claude.marketplace_place(root, env) is None:
             return True, False
         claude.update_marketplace(root, env)
         stale = claude.outdated(uses, root, env)
-    except (claude.ClaudeError, ValueError) as exc:
+    except unusable as exc:
         typer.echo(f"episteme: {tag}plugins not updated: {exc}", err=True)
         return False, False
     ran = [item for item in stale if _try_update(item, env, tag)]
     try:
         now = claude.versions(ran, root, env) if ran else {}
-    except (claude.ClaudeError, ValueError) as exc:
+    except unusable as exc:
         typer.echo(f"episteme: {tag}could not check the plugin versions: {exc}", err=True)
         return False, False
     ok, changed = _report(now, tag)

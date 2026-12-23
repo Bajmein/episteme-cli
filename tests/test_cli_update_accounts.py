@@ -57,6 +57,13 @@ class Accounts:
             for e in entries_
         ]
 
+    def update_plugin(self, who: Path, plugin: str, scope: str) -> None:
+        if who in self.failing:
+            raise claude.ClaudeError("`claude plugin update` failed: boom")
+        for entry in self.installed[who]:
+            if entry["id"] == plugin and entry["scope"] == scope:
+                entry["version"] = CATALOG[plugin.split("@")[0]][1:]
+
     def run(self, args: list[str], root: Path, env: dict | None = None) -> str:
         who = self.whose(env)
         self.calls.append((who, env, args))
@@ -66,11 +73,7 @@ class Accounts:
         if args[:2] == ["plugin", "list"]:
             return json.dumps(self.installed.get(who, []))
         if args[1] == "update" and args[2] != "episteme":
-            if who in self.failing:
-                raise claude.ClaudeError("`claude plugin update` failed: boom")
-            for entry in self.installed[who]:
-                if entry["id"] == args[2] and entry["scope"] == args[4]:
-                    entry["version"] = CATALOG[args[2].split("@")[0]][1:]
+            self.update_plugin(who, args[2], args[4])
         return ""
 
     place: Path = Path()
@@ -274,3 +277,26 @@ def test_ordered_compares_resolved_paths(tmp_path: Path, monkeypatch) -> None:
     link.symlink_to(real)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(real))
     assert accounts.ordered((link,)) == [real]
+
+
+@pytest.mark.parametrize("listing", ('{"a": 1}', '["x"]', "[1]"))
+def test_an_unexpected_claude_answer_fails_one_account_not_the_rest(
+    world: World, monkeypatch: pytest.MonkeyPatch, listing: str
+) -> None:
+    w = world
+    w.acc.install(w.acc.current, [("memory", "0.43.0", "local", project(w))])
+    w.acc.install(w.other, [("memory", "0.43.0", "local", project(w))])
+    w.configure(w.other)
+    run = w.acc.run
+
+    def odd(args: list[str], root: Path, env: dict | None = None) -> str:
+        if env is None and args[:3] == ["plugin", "marketplace", "list"]:
+            return listing
+        return run(args, root, env)
+
+    monkeypatch.setattr(claude, "run", odd)
+    code, out = w.env.run("update")
+    assert code == 1
+    assert f"[{w.acc.current}] plugins not updated" in out
+    assert w.acc.installed[w.other][0]["version"] == "0.43.1"
+    assert "resync" in w.acc.events

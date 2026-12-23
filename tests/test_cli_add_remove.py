@@ -311,7 +311,7 @@ def vault_messages(env: Env) -> object:
 
 def test_messages_stay_off_without_a_terminal(env: Env, fake: FakeClaude) -> None:
     code, out = env.run("add", "messages")
-    assert code == 0 and "left as it is" in out
+    assert code == 0 and "left as it is" in out and "restart the agent sessions" in out
     assert vault_messages(env) is False
 
 

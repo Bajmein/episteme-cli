@@ -80,6 +80,7 @@ def _messages(vault: Path) -> None:
         typer.echo("messages: enabled = true in the vault's episteme.toml")
     else:
         typer.echo("messages: [messages] enabled left as it is (default false)")
+    typer.echo("messages: restart the agent sessions already open here; until then they get none")
 
 
 def _names(component: str | None, declared: list[str], root: Path) -> list[str]:

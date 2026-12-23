@@ -1,12 +1,14 @@
 ---
 name: build
-description: "Ejecuta un módulo o una fase de ROADMAP.md: lo orquesta con /episteme-agentic:agentic-boost (un módulo) o /episteme-agentic:agentic-swarm (una tanda disjunta), verifica su criterio de terminado, pasa una revisión final con agy (Gemini Neon high), revisa y mezcla su PR o sus PR y lo marca como listo en el plan."
-argument-hint: "<id de módulo o de fase de ROADMAP.md>"
+description: "Ejecuta un módulo o una fase de ROADMAP.md: lo orquesta con /episteme-agentic:agentic-boost (un módulo) o /episteme-agentic:agentic-swarm (una tanda disjunta), verifica su criterio de terminado, revisa y mezcla su PR o sus PR y lo marca como listo en el plan. Con --adv-agy añade una revisión adversarial con agy (Gemini Neon high)."
+argument-hint: "<id de módulo o de fase de ROADMAP.md> [--adv-agy]"
 disable-model-invocation: true
 ---
 # /build
 
 Objetivo: `$ARGUMENTS`, un id de módulo o de fase de `ROADMAP.md` (raíz del repo, excluido de git). El plan es la fuente de verdad: sus decisiones cerradas no se discuten aquí.
+
+`--adv-agy` es opcional y no forma parte del id: activa la revisión con agy del paso 5. Sin él, no se llama a agy.
 
 ## 1. Resolver el objetivo
 
@@ -29,7 +31,7 @@ Objetivo: `$ARGUMENTS`, un id de módulo o de fase de `ROADMAP.md` (raíz del re
 
 | Objetivo | Skill | Forma |
 |---|---|---|
-| Un módulo | `episteme-agentic:agentic-boost` | Primera pasada, después **al menos una ronda adversarial** (un Sonnet nuevo que lee el módulo por su cuenta, intenta romper lo hecho, por ejemplo invirtiendo el orden de los tests o con entradas límite, y corrige). agy llega después, en el paso 5. Nunca saltes esa ronda. |
+| Un módulo | `episteme-agentic:agentic-boost` | Primera pasada, después **al menos una ronda adversarial** (un Sonnet nuevo que lee el módulo por su cuenta, intenta romper lo hecho, por ejemplo invirtiendo el orden de los tests o con entradas límite, y corrige). Nunca saltes esa ronda. Con `--adv-agy`, agy llega después, en el paso 5. |
 | Tanda de 2 o más módulos que no comparten archivos ni repos | `episteme-agentic:agentic-swarm` | Un trabajador por módulo y **un verificador común** que lee todos los diffs: corrección de cada uno y que sean coherentes entre sí (la misma estructura, la misma dependencia y los mismos entry points en repos hermanos). |
 | Tanda cuyos módulos comparten archivos | `episteme-agentic:agentic-boost` | Uno a uno, en el orden de dependencias. |
 
@@ -53,9 +55,9 @@ Git: rama propia por módulo (`feat/<id>-…` o `chore/<id>-…`), commits en in
 - Con `/episteme-agentic:agentic-swarm`, el verificador no te reemplaza: corres tú el criterio de cada módulo.
 - Si algo falla, otra ronda con el fallo concreto: un `/episteme-agentic:agentic-boost` nuevo, o con `/episteme-agentic:agentic-swarm`, se reanuda al trabajador que lo causó. Tras dos rondas sin verde, detente y dale a kenno el fallo y lo que se intentó.
 
-## 5. Revisión final con agy
+## 5. Revisión adversarial con agy (solo con `--adv-agy`)
 
-Con el criterio en verde, agy (Gemini Neon high) revisa el módulo en solo lectura. Lánzalo desde la carpeta del repo del módulo y en segundo plano:
+Sin `--adv-agy`, salta este paso entero. Con él y con el criterio en verde, agy (Gemini Neon high) revisa el módulo en solo lectura. Lánzalo desde la carpeta del repo del módulo y en segundo plano:
 
 ```bash
 agy --model gemini-4-neon-high --output-format json --mode plan --print-timeout 30m \
@@ -72,10 +74,11 @@ Que separe lo **bloqueante** de las **sugerencias**. Al leer la salida, exige `s
 
 - **Bloqueante:** se corrige con otra ronda (como en el paso 4), solo con los bloqueantes, y se vuelve a verificar (paso 4) y a revisar (paso 5).
 - **Sugerencias:** se le pasan a kenno, sin aplicarlas solo.
+- **agy no está o falla:** dilo y no mezcles; la revisión que kenno pidió no se da por hecha.
 
 ## 6. Revisar y mezclar el PR
 
-Sin pedir permiso, con el criterio en verde y sin bloqueantes de agy, revisas y mezclas tú cada PR del objetivo.
+Sin pedir permiso, con el criterio en verde (y, con `--adv-agy`, sin bloqueantes de agy), revisas y mezclas tú cada PR del objetivo.
 
 1. **CI completo en verde** sobre el último commit del PR: `gh pr checks <n> --watch --fail-fast`. Valen todos los checks, incluidos Windows, CodeScene, CodeQL y `dependency-review`. Si falla CodeScene, mira su comentario en el PR: en este repo exige 10.00 en los archivos nuevos, también en los tests.
 2. **Revisión del PR:**
@@ -98,11 +101,13 @@ Mezclar no exige el sí de kenno, pero lo de la lista del paso 3 sí: crear tags
 
 ## 7. Marcar como listo
 
-Solo con el criterio en verde, sin bloqueantes de agy y con el PR mezclado y el CI de `main` en verde. En `ROADMAP.md` (sección 8), los módulos son `#### \`M<ola>.<n>\` · <título>` seguidos de viñetas. Agrega como primera viñeta del módulo, justo bajo su título:
+Solo con el criterio en verde (y, con `--adv-agy`, sin bloqueantes de agy) y con el PR mezclado y el CI de `main` en verde. En `ROADMAP.md` (sección 8), los módulos son `#### \`M<ola>.<n>\` · <título>` seguidos de viñetas. Agrega como primera viñeta del módulo, justo bajo su título:
 
 ```
-- **Estado:** ✅ listo (AAAA-MM-DD · <rama>, PR #<n>, mezclado en <commit de main> · <comando del criterio>: <resultado> · revisión agy: sin bloqueantes)
+- **Estado:** ✅ listo (AAAA-MM-DD · <rama>, PR #<n>, mezclado en <commit de main> · <comando del criterio>: <resultado>)
 ```
+
+Con `--adv-agy`, termina con ` · revisión agy: sin bloqueantes` antes del paréntesis final.
 
 Es la convención de «Reglas operativas» (sección 7.2): sin esa línea, un módulo está pendiente. Cambia solo eso: el resto del plan no se toca. Una ola se marca con `✅` en su fila de la tabla de 7.2 cuando todos sus módulos están listos. Si el objetivo fue `M0.5` u otro que cierra preguntas, anota también la respuesta en la columna «Estado» de la tabla de la sección 6.
 
@@ -116,6 +121,6 @@ Luego:
 En pocas líneas:
 
 - qué se hizo, con la evidencia y los PR mezclados (número y commit de `main`);
-- el veredicto de agy, con las sugerencias pendientes;
+- con `--adv-agy`, el veredicto de agy, con las sugerencias pendientes;
 - qué quedó esperando el sí de kenno;
 - qué módulos quedan desbloqueados ahora.

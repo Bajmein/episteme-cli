@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.7] - 2026-12-23
+
 ### Añadido
 
 - `episteme update` sube los plugins `*@episteme` de Claude Code en varias cuentas: con `[claude] config_dirs = ["~/.claude", "~/.claude-work"]` en el `episteme.toml` del vault (también con `episteme config add claude.config_dirs <ruta>`), recorre la cuenta actual y las de la lista. Una cuenta que falla se nombra y no frena a las demás; sin la lista, nada cambia.
@@ -814,7 +816,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.6...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.7...HEAD
+[0.43.7]: https://github.com/Bajmein/episteme-cli/compare/v0.43.6...v0.43.7
 [0.43.6]: https://github.com/Bajmein/episteme-cli/compare/v0.43.5...v0.43.6
 [0.43.5]: https://github.com/Bajmein/episteme-cli/compare/v0.43.4...v0.43.5
 [0.43.4]: https://github.com/Bajmein/episteme-cli/compare/v0.43.3...v0.43.4

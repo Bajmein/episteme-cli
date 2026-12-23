@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.11] - 2026-12-23
+
 ### Cambiado
 
 - `episteme add` y `remove` comprueban que `.episteme/config.toml` y el registro de confianza se pueden escribir antes de instalar el módulo o tocar los archivos de los clientes.
@@ -858,7 +860,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.10...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.11...HEAD
+[0.43.11]: https://github.com/Bajmein/episteme-cli/compare/v0.43.10...v0.43.11
 [0.43.10]: https://github.com/Bajmein/episteme-cli/compare/v0.43.9...v0.43.10
 [0.43.9]: https://github.com/Bajmein/episteme-cli/compare/v0.43.8...v0.43.9
 [0.43.8]: https://github.com/Bajmein/episteme-cli/compare/v0.43.7...v0.43.8

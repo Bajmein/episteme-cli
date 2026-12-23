@@ -4,6 +4,10 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Corregido
+
+- `episteme init`, `add`, `config` y `status` ya no muestran un traceback si `.episteme/` del proyecto no se puede escribir o su `config.toml` no se puede leer: dicen la ruta y el motivo. Si `config.toml` es una carpeta, el mensaje lo dice.
+
 ## [0.43.9] - 2026-12-23
 
 ### Eliminado

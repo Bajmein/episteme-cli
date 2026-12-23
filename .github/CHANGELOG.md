@@ -4,6 +4,14 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Añadido
+
+- Los comandos de `episteme` muestran colores en una terminal y un spinner mientras leen tags, instalan o llaman a `claude`. Por una tubería, desde un agente o con `NO_COLOR`, el texto sale sin colores ni spinner.
+
+### Cambiado
+
+- `episteme add`, `remove --uninstall` y `update` ya no muestran la salida de uv o pipx mientras corren: sale entera solo si el comando falla.
+
 ## [0.43.7] - 2026-12-23
 
 ### Añadido

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
 from episteme.cli import output
 from episteme.cli._common import VaultOption, client_rows, fail, vault_path
+
+if TYPE_CHECKING:
+    from episteme.core.project_config import ProjectConfig
 
 Section = tuple[str, list[tuple[str, str]]]  # a title and its rows, for output.fields
 
@@ -31,6 +34,17 @@ def _vault_section(root: Path) -> Section:
     ]
 
 
+def _config_rows(config: ProjectConfig) -> list[tuple[str, str]]:
+    rows = [
+        ("project", config.project or "-"),
+        ("components", ", ".join(config.components) or "-"),
+        ("clients", ", ".join(config.clients) or "-"),
+    ]
+    if config.ignored:
+        rows.append(("ignored keys", ", ".join(config.ignored)))
+    return rows
+
+
 def _project_section(root: Path | None, vault: Path) -> Section:
     from episteme.core.project_config import (
         ProjectConfigError,
@@ -49,16 +63,7 @@ def _project_section(root: Path | None, vault: Path) -> Section:
         config = load_project_config(root)
     except ProjectConfigError as exc:
         return title, [*rows, ("invalid", str(exc))]
-    if config is None:
-        return title, rows
-    rows += [
-        ("project", config.project or "-"),
-        ("components", ", ".join(config.components) or "-"),
-        ("clients", ", ".join(config.clients) or "-"),
-    ]
-    if config.ignored:
-        rows.append(("ignored keys", ", ".join(config.ignored)))
-    return title, rows
+    return title, rows if config is None else [*rows, *_config_rows(config)]
 
 
 def status(

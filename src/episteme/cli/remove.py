@@ -8,7 +8,15 @@ from typing import Annotated
 import typer
 
 from episteme.cli import output
-from episteme.cli._common import ALL_COMPONENTS, check_component, existing_vault, fail, install
+from episteme.cli._common import (
+    ALL_COMPONENTS,
+    check_component,
+    editable_config,
+    existing_vault,
+    fail,
+    install,
+    registered,
+)
 
 UninstallOption = Annotated[
     bool,
@@ -17,11 +25,12 @@ UninstallOption = Annotated[
 
 
 def _project(vault: Path) -> Path:
-    from episteme.core.project_config import Trust, find_project_root, trust_state
+    from episteme.core.project_config import find_project_root
 
     root = find_project_root(Path.cwd(), vault)
-    if root is None or trust_state(vault, root) is not Trust.TRUSTED:
-        fail("no trusted .episteme/config.toml here or above: run `episteme init`.")
+    if root is None:
+        fail("no .episteme/config.toml here or above: run `episteme init`.")
+    editable_config(vault, root)
     return root
 
 
@@ -72,11 +81,7 @@ def _why_keep(vault: Path, project: Path, component: str) -> str | None:
 
 
 def _reasons_to_keep(vault: Path, component: str) -> list[str]:
-    from episteme.core.project_config import prune_trust, trusted_projects
-
-    for gone in prune_trust(vault):
-        output.info(f"forgot {gone}: its .episteme/config.toml is gone")
-    reasons = [_why_keep(vault, project, component) for project in trusted_projects(vault)]
+    reasons = [_why_keep(vault, project, component) for project in registered(vault)]
     return [reason for reason in reasons if reason]
 
 

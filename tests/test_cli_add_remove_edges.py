@@ -5,10 +5,11 @@ block's lifetime, the clone's config, tags and the hidden command."""
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from cli_env import Env
+from cli_env import PERMISSIONS, Env
 from test_cli_add_remove import (  # noqa: F401
     TEMPLATES,
     FakeClaude,
@@ -19,6 +20,7 @@ from test_cli_add_remove import (  # noqa: F401
     env,
     fake,
     machine,
+    module_repo,
     read,
     snapshot,
 )
@@ -336,3 +338,52 @@ def test_another_scope_for_an_active_component_asks_for_remove_first(
     code, out = env.run("add", "memory", "--scope", "local")
     assert code == 1 and "episteme remove memory" in out
     assert snapshot(env) == before and len(fake.calls) == calls
+
+
+@PERMISSIONS
+@pytest.mark.parametrize("command", ["add", "remove"])
+def test_a_config_that_cannot_be_written_stops_before_the_clients(
+    env: Env, fake: FakeClaude, locked: Callable[[Path, int], None], command: str
+) -> None:
+    assert env.run("add", "memory")[0] == 0
+    before, calls = snapshot(env), len(fake.calls)
+    folder = env.project / ".episteme"
+    locked(folder, 0o555)
+    code, out = env.run(command, "docs" if command == "add" else "memory")
+    assert code == 1 and f"cannot write {folder / 'config.toml'}: Permission denied." in out
+    assert snapshot(env) == before and len(fake.calls) == calls
+
+
+@PERMISSIONS
+def test_add_checks_the_config_before_installing_the_module(
+    env: Env, machine: Machine, locked: Callable[[Path, int], None], module_repo: str
+) -> None:
+    env.run("init")
+    folder = env.project / ".episteme"
+    locked(folder, 0o555)
+    code, out = env.run("add", "docs", "--source", module_repo)
+    assert code == 1 and f"cannot write {folder / 'config.toml'}: Permission denied." in out
+    assert machine.ran == [] and machine.relaunched == []
+
+
+@PERMISSIONS
+def test_a_resync_without_components_needs_no_write_access(
+    env: Env, machine: Machine, locked: Callable[[Path, int], None]
+) -> None:
+    env.run("init")
+    locked(env.project / ".episteme", 0o555)
+    code, out = env.run("_activate")
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("command", [("remove", "memory"), ("_activate", "memory")])
+def test_a_trusted_config_that_is_not_toml_gives_the_reason(
+    env: Env, fake: FakeClaude, command: tuple[str, str]
+) -> None:
+    assert env.run("add", "memory")[0] == 0
+    put(env, ".episteme/config.toml", "x = = 1\n")
+    project_config.record_trust(env.vault, env.project)
+    before = snapshot(env)
+    code, out = env.run(*command)
+    assert code == 1 and f"cannot read {env.project / '.episteme' / 'config.toml'}: " in out
+    assert snapshot(env) == before

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import TYPE_CHECKING
 import typer
 
 from episteme.cli import output
-from episteme.cli._common import existing_vault, fail, install
+from episteme.cli._common import existing_vault, fail, install, registered
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -139,20 +140,12 @@ def reinstall(env: Environment, wanted: dict[str, str], new: dict[str, str]) -> 
     output.success("installed the new versions.")
 
 
-def registered(vault: Path) -> list[Path]:
-    """The projects in the trust registry, after forgetting the ones whose config is gone."""
-    from episteme.core.project_config import prune_trust, trusted_projects
-
-    for gone in prune_trust(vault):
-        output.info(f"forgot {gone}: its .episteme/config.toml is gone")
-    return trusted_projects(vault)
-
-
 def plugin_uses(vault: Path, projects: list[Path]) -> list[tuple[Path, str, str]]:
     """``(project, component, scope)`` of every episteme plugin Claude Code has for these
-    projects; none without ``claude`` in the PATH. Read before ``reinstall``, which replaces the
-    modules this process would import later: ``update_plugins`` needs ``clients.claude`` loaded
-    by then."""
+    projects; none without ``claude`` in the PATH. A folder that cannot be entered is left out:
+    ``claude`` runs from it (``resync`` reports that project). Read before ``reinstall``, which
+    replaces the modules this process would import later: ``update_plugins`` needs
+    ``clients.claude`` loaded by then."""
     from episteme.clients import claude  # noqa: F401
     from episteme.clients.applied import Applied
 
@@ -161,6 +154,7 @@ def plugin_uses(vault: Path, projects: list[Path]) -> list[tuple[Path, str, str]
     return [
         (project, component, scope)
         for project in projects
+        if os.access(project, os.X_OK)
         for component, scope in Applied(vault, project).scopes.items()
     ]
 

@@ -6,7 +6,7 @@ import json
 import os
 import shutil
 import sys
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -23,6 +23,20 @@ def vault(tmp_path: Path) -> Path:
     dst = tmp_path / "vault"
     shutil.copytree(FIXTURES / "vault", dst)
     return dst
+
+
+@pytest.fixture
+def locked() -> Iterator[Callable[[Path, int], None]]:
+    """``chmod`` for a test, undone at the end so that ``tmp_path`` can be removed."""
+    changed: list[tuple[Path, int]] = []
+
+    def lock(path: Path, mode: int) -> None:
+        changed.append((path, path.stat().st_mode))
+        path.chmod(mode)
+
+    yield lock
+    for path, mode in reversed(changed):
+        path.chmod(mode)
 
 
 @pytest.fixture

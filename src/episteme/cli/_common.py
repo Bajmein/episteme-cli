@@ -14,6 +14,7 @@ from episteme.cli import output
 from episteme.core.project_config import COMPONENTS
 
 if TYPE_CHECKING:
+    from episteme.core.project_config import ProjectConfig
     from episteme.install.manager import Environment
 
 ALL_COMPONENTS = ", ".join(COMPONENTS)
@@ -104,6 +105,50 @@ def existing_vault(arg: str | None) -> Path:
     if not (path / CONFIG_FILE).is_file():
         fail(f'"{path}" is not a vault (no {CONFIG_FILE}). Run `episteme init` first.')
     return path
+
+
+def approved_config(vault: Path, root: Path) -> ProjectConfig:
+    """``root``'s trusted config; otherwise fail with the reason."""
+    from episteme.core.project_config import (
+        ProjectConfigError,
+        Trust,
+        config_path,
+        parse_project_config,
+        read_trusted,
+    )
+
+    try:
+        state, data = read_trusted(vault, root)
+        if state is Trust.TRUSTED and data is not None:
+            return parse_project_config(root, data)
+    except ProjectConfigError as exc:
+        fail(str(exc))
+    fail(f"{config_path(root)} is missing or not trusted: run `episteme init`.")
+
+
+def editable_config(vault: Path, root: Path) -> ProjectConfig:
+    """``approved_config``, once it is known that it can be changed; otherwise fail with the
+    reason, before the command touches anything."""
+    from episteme.core.project_config import ProjectConfigError, check_writable
+
+    config = approved_config(vault, root)
+    try:
+        check_writable(vault, root)
+    except ProjectConfigError as exc:
+        fail(str(exc))
+    return config
+
+
+def registered(vault: Path) -> list[Path]:
+    """The projects in the trust registry, after forgetting the ones whose config is gone."""
+    from episteme.core.project_config import ProjectConfigError, prune_trust, trusted_projects
+
+    try:
+        for gone in prune_trust(vault):
+            output.info(f"forgot {gone}: its .episteme/config.toml is gone")
+    except ProjectConfigError as exc:
+        fail(str(exc))
+    return trusted_projects(vault)
 
 
 def confirm_trust(vault: Path, root: Path, judged: tuple[str, bytes | None], yes: bool) -> None:

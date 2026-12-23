@@ -17,14 +17,18 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 import tomllib
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     import tomlkit
 
 PROJECT_DIR = ".episteme"
@@ -120,13 +124,46 @@ def check_outside_vault(vault: Path, root: Path) -> None:
         )
 
 
+def _stat_config(root: Path) -> os.stat_result | None:
+    """``config.toml``'s ``stat``, or None when it does not exist; raises when that cannot be
+    told (``Path.exists`` says False there too)."""
+    path = config_path(root)
+    try:
+        return path.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as exc:
+        raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.") from exc
+
+
+def _has_config(root: Path) -> bool | None:
+    """Whether ``root`` has a ``config.toml`` file; None when it cannot be told."""
+    try:
+        found = _stat_config(root)
+    except ProjectConfigError:
+        return None
+    return found is not None and stat.S_ISREG(found.st_mode)
+
+
+def _is_project(folder: Path, start: Path) -> bool:
+    """Whether ``folder`` is ``start``'s project. One whose config cannot be told is when it has
+    a ``.episteme/`` and is not above the git repo (that one may be someone else's vault)."""
+    has = _has_config(folder)
+    if has is None:
+        locked = os.path.lexists(folder / PROJECT_DIR)
+        top = _repo_folder(start) or default_project_root(start)
+        return locked and folder not in top.parents
+    return has
+
+
 def find_project_root(start: Path, exclude_vault: Path | None = None) -> Path | None:
-    """The nearest folder, from ``start`` up, whose ``.episteme/`` has a ``config.toml``."""
+    """The nearest folder, from ``start`` up, whose ``.episteme/`` has a ``config.toml`` (or may
+    have it, when this user has no access: reading it then says so)."""
     start = start.resolve()
     for folder in (start, *start.parents):
         if exclude_vault is not None and inside_vault(folder / PROJECT_DIR, exclude_vault):
             continue
-        if config_path(folder).is_file():
+        if _is_project(folder, start):
             return folder
     return None
 
@@ -140,6 +177,11 @@ def default_project_root(start: Path) -> Path:
     return start
 
 
+def _repo_folder(start: Path) -> Path | None:
+    """The nearest folder with a ``.git`` folder: a worktree or a submodule has a ``.git`` file."""
+    return next((f for f in (start, *start.parents) if (f / ".git").is_dir()), None)
+
+
 def write_project_root(start: Path, exclude_vault: Path) -> tuple[Path, Path | None]:
     """The project a command run in ``start`` writes to, and the folder above its git repo whose
     config was passed over (reading does fall back to that one). Only a ``.git`` folder marks the
@@ -148,7 +190,7 @@ def write_project_root(start: Path, exclude_vault: Path) -> tuple[Path, Path | N
     found = find_project_root(start, exclude_vault)
     if found is None:
         return default_project_root(start), None
-    repo = next((f for f in (start, *start.parents) if (f / ".git").is_dir()), None)
+    repo = _repo_folder(start)
     if repo is not None and found in repo.parents:
         return repo, found
     return found, None
@@ -254,7 +296,7 @@ def read_project_bytes(root: Path) -> bytes | None:
     path = config_path(root)
     if _is_link(path):
         raise ProjectConfigError(f"{path} must be a regular file, not a link.")
-    if not path.exists():
+    if _stat_config(root) is None:
         return None
     if not path.is_file():
         kind = ", not a folder" if path.is_dir() else ""
@@ -265,15 +307,19 @@ def read_project_bytes(root: Path) -> bytes | None:
     return data
 
 
+def _load_toml(root: Path, data: bytes) -> dict:
+    try:
+        return tomllib.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise ProjectConfigError(f"cannot read {config_path(root)}: {exc}.") from exc
+
+
 def parse_project_config(root: Path, data: bytes, component: str | None = None) -> ProjectConfig:
     """Parse and validate ``data``, the bytes of the project's ``config.toml``.
 
     With ``component``, that table is validated strictly; the others are returned as written.
     """
-    try:
-        parsed = tomllib.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-        raise ProjectConfigError(f"cannot read {config_path(root)}: {exc}.") from exc
+    parsed = _load_toml(root, data)
     ignored = validate_data(parsed, component)
     tables = {key: parsed[key] for key in COMPONENTS if isinstance(parsed.get(key), dict)}
     return ProjectConfig(
@@ -311,13 +357,37 @@ def _trust_key(root: Path) -> str:
 
 
 def _read_trust(vault: Path) -> dict[str, str]:
-    """The registry's ``projects``; a missing or damaged file is an empty registry."""
+    """The registry's ``projects``; a missing or damaged file is an empty registry. One that
+    cannot be read raises: taken for empty, the next write would forget every project."""
+    path = _trust_path(vault)
     try:
-        data = json.loads(_trust_path(vault).read_text(encoding="utf-8"))
-        projects = data["projects"]
-    except (OSError, ValueError, KeyError, TypeError):
+        projects = json.loads(path.read_text(encoding="utf-8"))["projects"]
+    except (FileNotFoundError, NotADirectoryError, ValueError, KeyError, TypeError):
         return {}
+    except OSError as exc:
+        raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.") from exc
     return projects if isinstance(projects, dict) else {}
+
+
+def _prepare_registry(vault: Path) -> None:
+    """Raise unless the registry can be read and written; its folder is created when missing."""
+    from episteme.core.perms import make_private_dir
+
+    path = _trust_path(vault)
+    with _writing(path):
+        make_private_dir(path.parent)
+        _probe(path)
+    _read_trust(vault)
+
+
+def _write_trust(vault: Path, projects: dict[str, str]) -> None:
+    from episteme.core.perms import make_private_dir
+
+    path = _trust_path(vault)
+    text = json.dumps({"version": 1, "projects": projects}, indent=2, sort_keys=True)
+    with _writing(path):
+        make_private_dir(path.parent)
+        atomic_write(path, text + "\n")
 
 
 def _state(vault: Path, root: Path, data: bytes | None) -> Trust:
@@ -355,8 +425,6 @@ def record_trust(vault: Path, root: Path, data: bytes | None = None) -> None:
     Without ``data``, the file as it is now. A link or an oversized file is refused. If the
     file changes after ``data`` was read, it shows up as ``changed`` and is asked again.
     """
-    from episteme.core.perms import make_private_dir
-
     check_outside_vault(vault, root)
     current = read_project_bytes(root)
     if data is None:
@@ -365,9 +433,7 @@ def record_trust(vault: Path, root: Path, data: bytes | None = None) -> None:
         raise ProjectConfigError(f"{config_path(root)} does not exist.")
     projects = _read_trust(vault)
     projects[_trust_key(root)] = fingerprint(data)
-    make_private_dir(vault / ".index")
-    text = json.dumps({"version": 1, "projects": projects}, indent=2, sort_keys=True)
-    atomic_write(_trust_path(vault), text + "\n")
+    _write_trust(vault, projects)
 
 
 def trusted_config(vault: Path, root: Path) -> ProjectConfig | None:
@@ -390,19 +456,23 @@ def trusted_components(vault: Path, root: Path) -> tuple[str, ...]:
 
 
 def trusted_projects(vault: Path) -> list[Path]:
-    """The project folders in the trust registry."""
-    return [Path(key) for key in _read_trust(vault)]
+    """The project folders in the trust registry; none when it cannot be read (the modules call
+    this without a guard; ``prune_trust`` raises)."""
+    try:
+        return [Path(key) for key in _read_trust(vault)]
+    except ProjectConfigError:
+        return []
 
 
 def prune_trust(vault: Path) -> list[Path]:
-    """Forget the projects whose ``config.toml`` no longer exists; the ones forgotten."""
+    """Forget the projects whose ``config.toml`` no longer exists; the ones forgotten. One that
+    this user has no access to is kept."""
     projects = _read_trust(vault)
-    gone = [key for key in projects if not (Path(key) / PROJECT_DIR / PROJECT_FILE).is_file()]
+    gone = [key for key in projects if _has_config(Path(key)) is False]
     if gone:
         for key in gone:
             del projects[key]
-        text = json.dumps({"version": 1, "projects": projects}, indent=2, sort_keys=True)
-        atomic_write(_trust_path(vault), text + "\n")
+        _write_trust(vault, projects)
     return [Path(key) for key in gone]
 
 
@@ -425,21 +495,56 @@ def _make_project_dir(folder: Path) -> None:
 def _write_project_file(root: Path, text: str) -> None:
     """Write the project's ``config.toml``, with its folder when missing."""
     path = config_path(root)
-    try:
+    with _writing(path):
         _make_project_dir(path.parent)
         atomic_write(path, text)
-    except OSError as exc:
-        raise ProjectConfigError(f"cannot write {path}: {exc.strerror or exc}.") from exc
 
 
-def create_project_config(root: Path) -> bytes:
-    """Write the starting ``config.toml`` of ``root`` (which must not have one) and return it."""
+def create_project_config(vault: Path, root: Path) -> bytes:
+    """Write the starting ``config.toml`` of ``root`` (which must not have one), trust it and
+    return it."""
     text = new_project_text(root)
-    _write_project_file(root, text)
+    _write_trusted(vault, root, text)
     return text.encode("utf-8")
 
 
 # Writing ----------------------------------------------------------------------------------
+
+
+@contextmanager
+def _writing(path: Path) -> Generator[None]:
+    """Turn an ``OSError`` into a ``ProjectConfigError`` that says ``path`` cannot be written."""
+    try:
+        yield
+    except OSError as exc:
+        raise ProjectConfigError(f"cannot write {path}: {exc.strerror or exc}.") from exc
+
+
+def _probe(path: Path) -> None:
+    """Raise ``OSError`` unless ``atomic_write`` can replace ``path`` (mode bits do not tell): its
+    folder takes a new file and ``path`` is not a folder or, on Windows, a read-only file."""
+    with tempfile.TemporaryFile(dir=path.parent):
+        pass
+    replaceable = os.name != "nt" or not path.exists()
+    if path.is_dir() or not replaceable:
+        path.open("r+b").close()
+
+
+def check_writable(vault: Path, root: Path) -> None:
+    """Raise unless ``root``'s ``config.toml`` and the registry can be written: for a command
+    that changes other files first."""
+    path = config_path(root)
+    with _writing(path):
+        _probe(path)
+    _prepare_registry(vault)
+
+
+def _write_trusted(vault: Path, root: Path, text: str) -> None:
+    """Write ``config.toml`` and trust it. The registry goes first: a file written and not
+    recorded would be taken for someone else's."""
+    _prepare_registry(vault)
+    _write_project_file(root, text)
+    record_trust(vault, root, text.encode("utf-8"))
 
 
 def atomic_write(path: Path, text: str) -> None:
@@ -526,10 +631,11 @@ def write_project_setting(vault: Path, root: Path, change: Change) -> None:
     data = read_project_bytes(root)
     if _state(vault, root, data) in (Trust.UNKNOWN, Trust.CHANGED):
         raise UntrustedProjectError(f"{target} is not trusted on this machine.")
-    doc = tomlkit.parse("" if data is None else data.decode("utf-8"))
+    data = data or b""
+    _load_toml(root, data)  # tomlkit's own errors have no common type
+    doc = tomlkit.parse(data.decode("utf-8"))
     apply_setting(doc, change)
     text = tomlkit.dumps(doc)
     first = change.path[0]
     validate_data(tomllib.loads(text), first if first in COMPONENTS else None)
-    _write_project_file(root, text)
-    record_trust(vault, root, text.encode("utf-8"))
+    _write_trusted(vault, root, text)

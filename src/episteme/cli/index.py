@@ -8,6 +8,7 @@ from typing import Annotated
 
 import typer
 
+from episteme.cli import output
 from episteme.cli._common import existing_vault, fail, interactive
 
 index_app = typer.Typer(help="Maintain the vault's search indexes.", no_args_is_help=True)
@@ -49,10 +50,10 @@ def clean(
     folder = existing_vault(None) / ".index"
     found = [p for p in (folder / (LEGACY + s) for s in SUFFIXES) if os.path.lexists(p)]
     if not found:
-        typer.echo(f"nothing to delete: {folder / LEGACY} does not exist.")
+        output.info(f"nothing to delete: {folder / LEGACY} does not exist.")
         return
     listed = ", ".join(p.name for p in found)
     if not yes:
         confirm_delete(listed, folder)
     delete_all(found)
-    typer.echo(f"deleted {listed} from {folder}")
+    output.success(f"deleted {listed} from {folder}")

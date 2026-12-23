@@ -85,6 +85,12 @@ Son comportamientos de esos clientes tal como los anotó la 0.42; no se vuelven 
 - **Límite.** `remove` devuelve los mismos bytes: `add` anota cómo estaba cada archivo (sangría, saltos de línea, JSON en una línea, vacío o sin salto final) y lo escribe igual. Si falta `applied.json`, `remove` no borra nada que no pueda probar que escribió.
 - **Sin terminal.** `add` sin argumento y la pregunta de `messages` piden una terminal; un `config.toml` ajeno se confía antes con `episteme init --yes`, y `[messages] enabled` se cambia con `episteme config set messages.enabled true`. El vault se toma de `EPISTEME_VAULT`.
 
+## Salida en la terminal
+
+En una terminal, los comandos de `episteme` usan colores (verde, hecho; amarillo, aviso; rojo, error) y muestran un spinner mientras leen tags, instalan con uv o pipx, o llaman a `claude`. La salida de uv y pipx solo se muestra, entera, si fallan.
+
+Por una tubería, en CI, desde un agente, con `NO_COLOR` o con `TERM=dumb`, el texto es el mismo, sin colores ni spinner. Los errores van siempre a stderr. `episteme config get` y el JSON de `episteme memory recall` y `episteme docs remove` nunca llevan color. `episteme serve` y `episteme hook` tampoco: su salida es un protocolo. La ayuda (`--help`) y los errores de uso (una opción que no existe) los escribe Typer con sus propias reglas de color.
+
 ## Actualizar y limpiar
 
 `episteme update` sube la CLI y cada módulo instalado, sube los plugins de Claude Code y vuelve a sincronizar los proyectos registrados en esta máquina (`episteme _activate`, el mismo paso que `add`).

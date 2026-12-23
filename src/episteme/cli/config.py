@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
+from episteme.cli import output
 from episteme.cli._common import (
     VaultOption,
     YesOption,
@@ -152,7 +153,7 @@ def config_get(key: KeyArg, local: LocalOption = False, vault: VaultOption = Non
 
     root, path = existing_vault(vault), _parse_key(key)
     if not local:
-        typer.echo(_render(_global_get(root, path)))
+        output.data(_render(_global_get(root, path)))
         return
     project, data = _local_root(root, create=False, assume_yes=False)
     try:
@@ -164,7 +165,7 @@ def config_get(key: KeyArg, local: LocalOption = False, vault: VaultOption = Non
         if not isinstance(node, dict) or part not in node:
             fail(f'"{key}" is not set.')
         node = node[part]
-    typer.echo(_render(node))
+    output.data(_render(node))
 
 
 @dataclass(frozen=True)
@@ -193,7 +194,7 @@ def _change(key: str, raw: str, opts: _Options) -> None:
             write_project_setting(root, project, change)
         except ProjectConfigError as exc:
             fail(f"{exc} Nothing was written.")
-    typer.echo(f"{'Added to' if opts.add else 'Set'} {key}")
+    output.success(f"{'Added to' if opts.add else 'Set'} {key}")
 
 
 # @CodeScene(disable:"Excess Number of Function Arguments") one parameter per Typer option

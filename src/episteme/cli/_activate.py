@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Annotated, Literal
 
 import typer
 
+from episteme.cli import output
 from episteme.cli._common import check_component, detect_clients, existing_vault, fail
 
 if TYPE_CHECKING:
@@ -76,7 +77,9 @@ def _write_clients(applied: Applied, target: Target, project: str, clients: list
 
     packaged = target.component not in PLUGIN_ONLY
     if "claude" in clients:
-        claude.activate(applied, target.component, project, _scope(applied, target))
+        scope = _scope(applied, target)
+        with output.working(f"{target.component}: installing the Claude Code plugin"):
+            claude.activate(applied, target.component, project, scope)
     if packaged and "agy" in clients:
         agy.activate(applied, target.component, project)
     if packaged and "copilot" in clients:
@@ -101,7 +104,7 @@ def activate(target: Target) -> None:
         applied.save()  # keep what was written, so `remove` can undo it
         fail(str(exc))
     applied.save()
-    typer.echo(f"{target.component}: active in {target.root} ({', '.join(clients)})")
+    output.success(f"{target.component}: active in {target.root} ({', '.join(clients)})")
 
 
 def _changes(component: str, requested: str | None) -> list[Change]:
@@ -135,7 +138,7 @@ def _installed(name: str) -> bool:
 
     ready = name in PLUGIN_ONLY or installed(name)
     if not ready:
-        typer.echo(f"{name}: not installed here; run `episteme add {name}`", err=True)
+        output.warning(f"{name}: not installed here; run `episteme add {name}`", err=True)
     return ready
 
 

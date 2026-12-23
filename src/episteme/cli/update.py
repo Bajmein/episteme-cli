@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 
 import typer
 
-from episteme.cli._common import existing_vault, fail
+from episteme.cli import output
+from episteme.cli._common import existing_vault, fail, install
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -63,13 +64,14 @@ def piece(name: str, argument: str) -> Piece | None:
 
     source = tags.git_source(argument)
     if source is None:
-        typer.echo(f"{name}: not installed from git ({argument}); it stays as it is.")
+        output.info(f"{name}: not installed from git ({argument}); it stays as it is.")
         return None
     url, ref = source
     if url not in (tags.repo_url(name), tags.repo_url(name, True)):
-        typer.echo(f"warning: {name} comes from {url}, not GitHub (set by `add --source`).")
+        output.warning(f"warning: {name} comes from {url}, not GitHub (set by `add --source`).")
     try:
-        url, listed = tags.published(url, protected=not url.startswith("file://"))
+        with output.working(f"{name}: reading its tags"):
+            url, listed = tags.published(url, protected=not url.startswith("file://"))
     except tags.TagError as exc:
         fail(str(exc))
     return Piece(name, url, ref, listed)
@@ -83,7 +85,7 @@ def pieces(wanted: dict[str, str]) -> list[Piece]:
 
 def say_held(target: tuple[int, int], top: tuple[int, int], held: list[str]) -> None:
     """Name the modules without a tag of the CLI's newest minor."""
-    typer.echo(
+    output.warning(
         f"staying on v{target[0]}.{target[1]}: {', '.join(held)} has no "
         f"v{top[0]}.{top[1]}.* tag yet."
     )
@@ -115,21 +117,18 @@ def changes(found: list[Piece], minor: tuple[int, int]) -> dict[str, str]:
         tag = tags.highest(piece.tags, minor)
         if tag and tag != piece.ref:
             new[piece.name] = f"git+{piece.url}@{tag}"
-            typer.echo(f"{piece.name}: {piece.ref or 'no tag'} -> {tag}")
+            output.info(f"{piece.name}: {piece.ref or 'no tag'} -> {tag}")
     return new
 
 
 def reinstall(env: Environment, wanted: dict[str, str], new: dict[str, str]) -> None:
-    """Rebuild the environment with ``new`` over ``wanted``; exit 1 when it only printed."""
+    """Rebuild the environment with ``new`` over ``wanted``; exit 1 when it did not run."""
     from episteme.install import manager, tags
 
     withs = {tags.module_dist(name): arg for name, arg in new.items() if name != CLI}
     commands = manager.update_commands(env, new.get(CLI, wanted[CLI]), withs)
-    try:
-        if not manager.run_all(env, commands, manager.fallback(env, "update", "", "")):
-            raise typer.Exit(1)
-    except manager.InstallError as exc:
-        fail(str(exc))
+    install(env, commands, manager.fallback(env, "update", "", ""), "installing the new versions")
+    output.success("installed the new versions.")
 
 
 def registered(vault: Path) -> list[Path]:
@@ -137,7 +136,7 @@ def registered(vault: Path) -> list[Path]:
     from episteme.core.project_config import prune_trust, trusted_projects
 
     for gone in prune_trust(vault):
-        typer.echo(f"forgot {gone}: its .episteme/config.toml is gone")
+        output.info(f"forgot {gone}: its .episteme/config.toml is gone")
     return trusted_projects(vault)
 
 
@@ -192,9 +191,10 @@ def _try_update(item: Outdated, env: Mapping[str, str] | None, tag: str) -> bool
     from episteme.clients import claude
 
     try:
-        claude.update_plugin(item, env)
+        with output.working(f"{tag}{_where(item)}: updating"):
+            claude.update_plugin(item, env)
     except claude.ClaudeError as exc:
-        typer.echo(f"episteme: {tag}could not update {_where(item)}: {exc}", err=True)
+        output.error(f"{tag}could not update {_where(item)}: {exc}")
         return False
     return True
 
@@ -206,14 +206,26 @@ def _report(now: dict[Outdated, str], tag: str) -> tuple[bool, bool]:
     for item, version in now.items():
         if version != item.want:
             ok = False
-            typer.echo(
-                f"episteme: {tag}{_where(item)} is at {version} after the update, but the catalog "
-                f"asks for {item.want}",
-                err=True,
+            output.error(
+                f"{tag}{_where(item)} is at {version} after the update, but the catalog "
+                f"asks for {item.want}"
             )
         if version != item.have:
-            typer.echo(f"{tag}{_where(item)}: {item.have} -> {version} (--scope {item.scope})")
+            output.success(f"{tag}{_where(item)}: {item.have} -> {version} (--scope {item.scope})")
     return ok, any(version != item.have for item, version in now.items())
+
+
+def _stale(
+    uses: list[tuple[Path, str, str]], env: Mapping[str, str] | None
+) -> list[Outdated]:
+    """The plugins of ``uses`` behind the refreshed catalog; none without the marketplace."""
+    from episteme.clients import claude
+
+    root = uses[0][0]
+    if claude.marketplace_place(root, env) is None:
+        return []
+    claude.update_marketplace(root, env)
+    return claude.outdated(uses, root, env)
 
 
 def update_plugins(
@@ -230,18 +242,17 @@ def update_plugins(
     root = uses[0][0]
     unusable = (claude.ClaudeError, ValueError, AttributeError, TypeError, KeyError)
     try:
-        if claude.marketplace_place(root, env) is None:
-            return True, False
-        claude.update_marketplace(root, env)
-        stale = claude.outdated(uses, root, env)
+        with output.working(f"{tag}checking the Claude Code plugins"):
+            stale = _stale(uses, env)
     except unusable as exc:
-        typer.echo(f"episteme: {tag}plugins not updated: {exc}", err=True)
+        output.error(f"{tag}plugins not updated: {exc}")
         return False, False
     ran = [item for item in stale if _try_update(item, env, tag)]
     try:
-        now = claude.versions(ran, root, env) if ran else {}
+        with output.working(f"{tag}checking the new plugin versions"):
+            now = claude.versions(ran, root, env) if ran else {}
     except unusable as exc:
-        typer.echo(f"episteme: {tag}could not check the plugin versions: {exc}", err=True)
+        output.error(f"{tag}could not check the plugin versions: {exc}")
         return False, False
     ok, changed = _report(now, tag)
     return ok and len(ran) == len(stale), changed
@@ -255,13 +266,13 @@ def update_accounts(accounts: list[Account]) -> bool:
     for account in accounts:
         tag = account.tag
         if account.error:
-            typer.echo(f"episteme: {tag}plugins not updated: {account.error}", err=True)
+            output.error(f"{tag}plugins not updated: {account.error}")
             ok = False
             continue
         done, moved = update_plugins(account.uses, account.env, tag)
         ok, changed = ok and done, changed or moved
     if changed:
-        typer.echo("restart Claude Code to load the new plugin versions (or /reload-plugins).")
+        output.warning("restart Claude Code to load the new plugin versions (or /reload-plugins).")
     return ok
 
 
@@ -271,7 +282,7 @@ def resync(projects: list[Path]) -> None:
 
     failed = [p for p in projects if not relaunch(["_activate", "--root", str(p)])]
     for project in failed:
-        typer.echo(f"episteme: could not resync {project}", err=True)
+        output.error(f"could not resync {project}")
     if failed:
         raise typer.Exit(1)
 
@@ -295,8 +306,7 @@ def update() -> None:
     vault = existing_vault(None)
     env = manager.environment()
     if not updatable(env):
-        manager.run_all(env, [], manager.fallback(env, "update", "", ""))
-        raise typer.Exit(1)
+        install(env, [], manager.fallback(env, "update", "", ""), "")  # always exits
     listed = claude_dirs(vault)
     projects = registered(vault)
     accounts = plugin_accounts(vault, projects, listed)
@@ -306,7 +316,7 @@ def update() -> None:
     if new:
         reinstall(env, wanted, new)
     else:
-        typer.echo("already at the highest tags.")
+        output.success("already at the highest tags.")
     plugins_ok = update_accounts(accounts)
     resync(projects)
     if not plugins_ok:

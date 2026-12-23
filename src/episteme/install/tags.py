@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import threading
 import time
-from concurrent.futures import Future
+from concurrent.futures import Future, wait
 from importlib.metadata import version
 
 from episteme.hooks.update import GitError, GitTimeoutError, read_tags
@@ -67,8 +67,9 @@ def _first_answer(
 
 
 def _hint(errors: dict[str, GitError]) -> str:
-    """What to check: the connection when a URL took too long, the access otherwise."""
-    if any(isinstance(error, GitTimeoutError) for error in errors.values()):
+    """What to check: the connection when the last URL asked (for a private repo of ours, the
+    ssh one: https never answers) took too long; the access otherwise."""
+    if isinstance(list(errors.values())[-1], GitTimeoutError):
         return "it did not answer in time. Check your connection and try again."
     return "is it reachable and, if it is private, do you have an SSH key with access?"
 
@@ -112,6 +113,8 @@ def published_all(urls: list[str]) -> list[tuple[str, list[str]]]:
     answers: list[Future[tuple[str, list[str]]]] = [Future() for _ in urls]
     for url, answer in zip(urls, answers, strict=True):
         threading.Thread(target=_publish, args=(url, answer), daemon=True).start()
+    while wait(answers, timeout=0.2).not_done:
+        pass  # in short waits: on Windows, Ctrl-C does not interrupt one without a timeout
     found, failed = [], []
     for answer in answers:
         try:

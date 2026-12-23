@@ -221,7 +221,7 @@ def test_the_error_has_what_git_said_of_each_url(monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.parametrize(
-    ("slow", "hint"), [("https", "connection"), ("ssh", "connection"), ("", "SSH key")]
+    ("slow", "hint"), [("https", "SSH key"), ("ssh", "connection"), ("", "SSH key")]
 )
 def test_the_error_tells_a_timeout_from_a_lack_of_access(
     monkeypatch: pytest.MonkeyPatch, slow: str, hint: str

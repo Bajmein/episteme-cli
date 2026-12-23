@@ -234,9 +234,7 @@ def test_update_spins_at_every_wait(
     sandbox: tuple[Env, Box] = build(tmp_path, monkeypatch, ("0.42.0", "0.42.1"), ("0.42.0",))
     code, out = sandbox[0].run("update")
     assert code == 0 and "installed the new versions." in out
-    assert waits == [
-        "cli: reading its tags", "memory: reading its tags", "installing the new versions",
-    ]  # fmt: skip
+    assert waits == ["reading the tags of cli, memory", "installing the new versions"]
 
 
 # nothing writes on its own ---------------------------------------------------------------

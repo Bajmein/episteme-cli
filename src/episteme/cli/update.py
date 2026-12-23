@@ -58,29 +58,35 @@ def github_arguments() -> dict[str, str]:
     return {CLI: f"git+{tags.repo_url(CLI)}", **{n: f"git+{tags.repo_url(n)}" for n in packaged}}
 
 
-def piece(name: str, argument: str) -> Piece | None:
-    """The tags of one argument; None when it is not a git source (it stays as it is)."""
+def source(name: str, argument: str) -> tuple[str, str | None] | None:
+    """The URL and tag of one argument; None when it is not git (it stays as it is)."""
     from episteme.install import tags
 
-    source = tags.git_source(argument)
-    if source is None:
+    found = tags.git_source(argument)
+    if found is None:
         output.info(f"{name}: not installed from git ({argument}); it stays as it is.")
-        return None
-    url, ref = source
-    if url not in (tags.repo_url(name), tags.repo_url(name, True)):
-        output.warning(f"warning: {name} comes from {url}, not GitHub (set by `add --source`).")
-    try:
-        with output.working(f"{name}: reading its tags"):
-            url, listed = tags.published(url, protected=not url.startswith("file://"))
-    except tags.TagError as exc:
-        fail(str(exc))
-    return Piece(name, url, ref, listed)
+    elif found[0] not in (tags.repo_url(name), tags.repo_url(name, True)):
+        output.warning(
+            f"warning: {name} comes from {found[0]}, not GitHub (set by `add --source`)."
+        )
+    return found
 
 
 def pieces(wanted: dict[str, str]) -> list[Piece]:
     """The tags of every argument that is a git source; the others are left as they are."""
-    found = [piece(name, argument) for name, argument in wanted.items()]
-    return [p for p in found if p is not None]
+    from episteme.install import tags
+
+    named = {name: source(name, argument) for name, argument in wanted.items()}
+    sources = {name: found for name, found in named.items() if found is not None}
+    try:
+        with output.working(f"reading the tags of {', '.join(sources)}"):
+            answers = tags.published_all([url for url, _ in sources.values()])
+    except tags.TagError as exc:
+        fail(str(exc))
+    return [
+        Piece(name, url, ref, listed)
+        for (name, (_, ref)), (url, listed) in zip(sources.items(), answers, strict=True)
+    ]
 
 
 def say_held(target: tuple[int, int], top: tuple[int, int], held: list[str]) -> None:

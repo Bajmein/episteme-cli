@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
+import threading
 import time
+from concurrent.futures import Future
 from importlib.metadata import version
 
-from episteme.hooks.update import GitError, read_tags
+from episteme.hooks.update import GitError, GitTimeoutError, read_tags
 
 OWNER = "Bajmein"
 _FINAL = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)", re.ASCII)
@@ -80,10 +82,42 @@ def published(url: str, protected: bool = True) -> tuple[str, list[str]]:
     if answer is not None:
         return answer
     said = "".join(f"\n  {place}: {error}" for place, error in errors.items())
-    raise TagError(
-        f"could not list the tags of {url} (asked twice): is it reachable and, if it is private, "
-        f"do you have an SSH key with access? git said:{said}"
-    )
+    if any(isinstance(error, GitTimeoutError) for error in errors.values()):
+        hint = "it did not answer in time. Check your connection and try again."
+    else:
+        hint = (
+            "is it reachable and, if it is private, do you have an SSH key with access?"
+        )
+    raise TagError(f"could not list the tags of {url} (asked twice): {hint} git said:{said}")
+
+
+def _publish(url: str, answer: Future[tuple[str, list[str]]]) -> None:
+    try:
+        answer.set_result(published(url, protected=not url.startswith("file://")))
+    except BaseException as exc:  # raised again by result(), in the thread that waits
+        answer.set_exception(exc)
+
+
+def published_all(urls: list[str]) -> list[tuple[str, list[str]]]:
+    """``published`` of every URL at once, in the order of ``urls``; one ``TagError`` with all
+    the repos that failed. Only a ``file://`` URL, which comes from ``--source``, may use a
+    protocol other than https and ssh.
+
+    Daemon threads, not an executor: Python waits for an executor's threads before it exits, so
+    Ctrl-C would last until git gives up.
+    """
+    answers: list[Future[tuple[str, list[str]]]] = [Future() for _ in urls]
+    for url, answer in zip(urls, answers, strict=True):
+        threading.Thread(target=_publish, args=(url, answer), daemon=True).start()
+    found, failed = [], []
+    for answer in answers:
+        try:
+            found.append(answer.result())
+        except TagError as exc:
+            failed.append(str(exc))
+    if failed:
+        raise TagError("\n".join(failed))
+    return found
 
 
 def minors(tags: list[str]) -> set[tuple[int, int]]:

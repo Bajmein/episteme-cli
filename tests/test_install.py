@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -219,6 +220,52 @@ def test_the_error_has_what_git_said_of_each_url(monkeypatch: pytest.MonkeyPatch
     assert str(error.value).endswith(f"git said:\n  {https}: failure 3\n  {ssh}: failure 4")
 
 
+@pytest.mark.parametrize(
+    ("slow", "hint"), [("https", "connection"), ("ssh", "connection"), ("", "SSH key")]
+)
+def test_the_error_tells_a_timeout_from_a_lack_of_access(
+    monkeypatch: pytest.MonkeyPatch, slow: str, hint: str
+) -> None:
+    def read_tags(repo: str, *_args: object) -> list[str]:
+        if slow and repo.startswith(slow):
+            raise update.GitTimeoutError("no answer in 60 s")
+        raise tags.GitError("denied")
+
+    monkeypatch.setattr(tags, "read_tags", read_tags)
+    with pytest.raises(tags.TagError) as error:
+        tags.published(tags.repo_url("memory"))
+    head = str(error.value).partition("git said:")[0]
+    assert [word for word in ("connection", "SSH key") if word in head] == [hint]
+
+
+def test_every_repo_is_asked_at_once_and_answers_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    together = threading.Barrier(3, timeout=10)  # broken unless the three reads overlap
+
+    def read_tags(repo: str, *_args: object) -> list[str]:
+        together.wait()
+        return [repo[-1]]
+
+    monkeypatch.setattr(tags, "read_tags", read_tags)
+    urls = [f"https://h/{name}" for name in "abc"]
+    assert tags.published_all(urls) == [(url, [url[-1]]) for url in urls]
+    assert tags.published_all([]) == []
+
+
+def test_every_repo_that_fails_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    def read_tags(repo: str, *_args: object) -> list[str]:
+        if repo.endswith("ok"):
+            return []
+        raise tags.GitError("denied")
+
+    monkeypatch.setattr(tags, "read_tags", read_tags)
+    with pytest.raises(tags.TagError) as error:
+        tags.published_all(["https://h/one", "https://h/ok", "https://h/two"])
+    said = str(error.value)
+    assert "https://h/one" in said and "https://h/two" in said and "https://h/ok" not in said
+
+
 def test_a_failed_read_says_why(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     with pytest.raises(update.GitError, match="nope"):
         update.read_tags((tmp_path / "nope").as_uri(), protected=False)
@@ -227,7 +274,7 @@ def test_a_failed_read_says_why(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
         raise subprocess.TimeoutExpired(command, options["timeout"])
 
     monkeypatch.setattr(update.subprocess, "run", run)
-    with pytest.raises(update.GitError, match="no answer in 60 s"):
+    with pytest.raises(update.GitTimeoutError, match="no answer in 60 s"):
         update.read_tags("ssh://git@github.com/o/r", timeout=60)
     assert update.ls_tags("ssh://git@github.com/o/r") is None
 

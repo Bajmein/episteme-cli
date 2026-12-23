@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib
 import json
 import shutil
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -266,7 +267,7 @@ def test_config_add_takes_claude_config_dirs(world: World) -> None:
     w = world
     w.configure("~/.claude-b", w.other)
     code, out = w.env.run("config", "get", "claude.config_dirs")
-    assert code == 0 and out.strip() == f'["~/.claude-b", "{w.other}"]'
+    assert code == 0 and tomllib.loads(f"v = {out}")["v"] == ["~/.claude-b", str(w.other)]
     assert w.env.run("config", "add", "claude.config_dirs", "relative")[0] == 1
 
 

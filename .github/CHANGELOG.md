@@ -8,6 +8,10 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 - `episteme update` sube los plugins `*@episteme` de Claude Code en varias cuentas: con `[claude] config_dirs = ["~/.claude", "~/.claude-work"]` en el `episteme.toml` del vault (también con `episteme config add claude.config_dirs <ruta>`), recorre la cuenta actual y las de la lista. Una cuenta que falla se nombra y no frena a las demás; sin la lista, nada cambia.
 
+### Cambiado
+
+- `episteme add messages` avisa de que hay que reiniciar las sesiones de agentes que ya estaban abiertas en el proyecto: hasta entonces no reciben mensajes.
+
 ### Corregido
 
 - `episteme init`, `episteme add` y `episteme config set --local` en un repo git que está dentro de otra carpeta con `.episteme/config.toml` ya no usan ni modifican la config de esa carpeta: crean la del repo y avisan de la otra.

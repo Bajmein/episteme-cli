@@ -66,6 +66,13 @@ def _first_answer(
     return None
 
 
+def _hint(errors: dict[str, GitError]) -> str:
+    """What to check: the connection when a URL took too long, the access otherwise."""
+    if any(isinstance(error, GitTimeoutError) for error in errors.values()):
+        return "it did not answer in time. Check your connection and try again."
+    return "is it reachable and, if it is private, do you have an SSH key with access?"
+
+
 def published(url: str, protected: bool = True) -> tuple[str, list[str]]:
     """The URL that answered and its ``v*`` tags; ``TagError`` when git fails.
 
@@ -82,13 +89,9 @@ def published(url: str, protected: bool = True) -> tuple[str, list[str]]:
     if answer is not None:
         return answer
     said = "".join(f"\n  {place}: {error}" for place, error in errors.items())
-    if any(isinstance(error, GitTimeoutError) for error in errors.values()):
-        hint = "it did not answer in time. Check your connection and try again."
-    else:
-        hint = (
-            "is it reachable and, if it is private, do you have an SSH key with access?"
-        )
-    raise TagError(f"could not list the tags of {url} (asked twice): {hint} git said:{said}")
+    raise TagError(
+        f"could not list the tags of {url} (asked twice): {_hint(errors)} git said:{said}"
+    )
 
 
 def _publish(url: str, answer: Future[tuple[str, list[str]]]) -> None:

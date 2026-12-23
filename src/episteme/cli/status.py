@@ -50,13 +50,17 @@ def _project_section(root: Path | None, vault: Path) -> Section:
         ProjectConfigError,
         Trust,
         load_project_config,
-        trust_state,
+        read_trusted,
     )
 
     if root is None:
         return "Project: none (no .episteme/config.toml here or above)", []
-    state = trust_state(vault, root)
-    title, rows = f"Project: {root}", [("config", f".episteme/config.toml ({state})")]
+    title = f"Project: {root}"
+    try:
+        state, _ = read_trusted(vault, root)
+    except ProjectConfigError as exc:
+        return title, [("not applied", str(exc))]
+    rows = [("config", f".episteme/config.toml ({state})")]
     if state in (Trust.UNKNOWN, Trust.CHANGED):
         return title, [*rows, ("not applied", "confirm it with `episteme init`")]
     try:

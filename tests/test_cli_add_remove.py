@@ -714,6 +714,19 @@ def test_uninstall_keeps_the_module_while_another_project_activates_it(
     assert machine.ran == []
 
 
+def test_uninstall_keeps_the_module_when_another_config_cannot_be_read(
+    env: Env, machine: Machine, tmp_path: Path
+) -> None:
+    machine.installed.add("memory")
+    env.run("add", "memory")
+    other = other_project(env, tmp_path, "memory")
+    too_big = b"#" * (project_config.MAX_BYTES + 1)  # refused on Windows too, unlike a chmod
+    project_config.config_path(other).write_bytes(too_big)
+    code, out = env.run("remove", "memory", "--uninstall")
+    assert code == 0 and "memory stays installed: " in out and "is larger than" in out
+    assert machine.ran == []
+
+
 def test_uninstall_forgets_projects_that_no_longer_exist_before_counting(
     env: Env, machine: Machine, tmp_path: Path
 ) -> None:

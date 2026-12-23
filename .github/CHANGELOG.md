@@ -7,6 +7,7 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 ### Corregido
 
 - `episteme init`, `add`, `config` y `status` ya no muestran un traceback si `.episteme/` del proyecto no se puede escribir o su `config.toml` no se puede leer: dicen la ruta y el motivo. Si `config.toml` es una carpeta, el mensaje lo dice.
+- `episteme remove <componente> --uninstall` no desinstala el módulo si no puede leer la config de otro proyecto registrado, que quizá lo usa.
 
 ## [0.43.9] - 2026-12-23
 

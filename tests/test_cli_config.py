@@ -227,7 +227,7 @@ def test_status_goes_on_with_a_project_config_that_cannot_be_read(
     env.run("config", "set", "--local", "project", "mine")
     locked(_local(env), 0o000)
     code, out = env.run("status")
-    assert code == 0 and "(unknown)" in out
+    assert code == 0 and f"cannot read {_local(env)}: Permission denied." in out
 
 
 def test_a_folder_named_as_the_project_config_is_called_a_folder(env: Env) -> None:

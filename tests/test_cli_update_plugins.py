@@ -7,11 +7,12 @@ import importlib
 import json
 import os
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from cli_env import Env
+from cli_env import PERMISSIONS, Env
 from test_cli_update import Box, build, withs
 
 from episteme.clients import claude
@@ -19,6 +20,7 @@ from episteme.clients.applied import Applied
 from episteme.core import project_config
 
 add_cli = importlib.import_module("episteme.cli.add")
+update_cli = importlib.import_module("episteme.cli.update")
 
 CATALOG = {
     "episteme-memory": "v0.43.1",
@@ -114,6 +116,21 @@ def test_plugins_are_updated_before_the_projects_are_resynced(world) -> None:
     assert fake.events.index("claude plugin marketplace update episteme") < fake.events.index(
         "claude plugin update episteme-memory@episteme --scope local"
     )
+
+
+@PERMISSIONS
+def test_a_project_folder_without_access_is_left_out_of_the_plugins(
+    world, locked: Callable[[Path, int], None], tmp_path: Path
+) -> None:
+    """``claude`` runs from a project's folder: one that cannot be entered would fail them all."""
+    env, _, _ = world
+    closed = tmp_path / "closed"
+    closed.mkdir()
+    scopes(env, memory="local")
+    scopes(env, closed, memory="local")
+    locked(closed, 0o000)
+    uses = update_cli.plugin_uses(env.vault, [closed, env.project])
+    assert uses == [(env.project, "memory", "local")]
 
 
 def test_only_the_outdated_ones_go_up_each_in_its_scope(world) -> None:

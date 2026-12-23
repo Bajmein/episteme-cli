@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -141,9 +142,10 @@ def reinstall(env: Environment, wanted: dict[str, str], new: dict[str, str]) -> 
 
 def plugin_uses(vault: Path, projects: list[Path]) -> list[tuple[Path, str, str]]:
     """``(project, component, scope)`` of every episteme plugin Claude Code has for these
-    projects; none without ``claude`` in the PATH. Read before ``reinstall``, which replaces the
-    modules this process would import later: ``update_plugins`` needs ``clients.claude`` loaded
-    by then."""
+    projects; none without ``claude`` in the PATH. A folder that cannot be entered is left out:
+    ``claude`` runs from it (``resync`` reports that project). Read before ``reinstall``, which
+    replaces the modules this process would import later: ``update_plugins`` needs
+    ``clients.claude`` loaded by then."""
     from episteme.clients import claude  # noqa: F401
     from episteme.clients.applied import Applied
 
@@ -152,6 +154,7 @@ def plugin_uses(vault: Path, projects: list[Path]) -> list[tuple[Path, str, str]
     return [
         (project, component, scope)
         for project in projects
+        if os.access(project, os.X_OK)
         for component, scope in Applied(vault, project).scopes.items()
     ]
 

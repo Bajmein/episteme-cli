@@ -305,6 +305,7 @@ def test_a_registry_that_cannot_be_read_is_not_overwritten(
     code, out = env.run("init")
     assert code == 1 and f"cannot read {registry}: Permission denied." in out
     assert not (other / ".episteme" / "config.toml").exists()
+    assert pc.trusted_projects(env.vault) == []  # episteme-messages calls it without a guard
     os.chdir(env.project)
     assert f"cannot read {registry}: Permission denied." in env.run("status")[1]
     registry.chmod(0o600)

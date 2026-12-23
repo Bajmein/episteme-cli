@@ -456,8 +456,12 @@ def trusted_components(vault: Path, root: Path) -> tuple[str, ...]:
 
 
 def trusted_projects(vault: Path) -> list[Path]:
-    """The project folders in the trust registry."""
-    return [Path(key) for key in _read_trust(vault)]
+    """The project folders in the trust registry; none when it cannot be read (the modules call
+    this without a guard; ``prune_trust`` raises)."""
+    try:
+        return [Path(key) for key in _read_trust(vault)]
+    except ProjectConfigError:
+        return []
 
 
 def prune_trust(vault: Path) -> list[Path]:

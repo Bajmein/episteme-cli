@@ -10,7 +10,7 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ### Corregido
 
-- Sin permiso para entrar en `.episteme/`, `episteme status` y `config get --local` lo dicen en vez de tratar el proyecto como inexistente, y `episteme update` y `remove --uninstall` ya no lo olvidan del registro.
+- Sin permiso para entrar en `.episteme/`, `episteme status` y `config get --local` lo dicen en vez de tratar el proyecto como inexistente (desde una subcarpeta, solo dentro de un repo git), y `episteme update` y `remove --uninstall` ya no lo olvidan del registro.
 - `episteme remove` y la resincronización de `update` dan el motivo si `config.toml` no se puede leer o no es TOML válido, en vez de «not trusted» o un traceback; `config set --local`, también.
 - Si el registro de confianza del vault no se puede escribir, los comandos lo dicen sin traceback y antes de crear o cambiar `config.toml`, que ya no queda sin confianza. Si existe pero no se puede leer, lo dicen en vez de reescribirlo y olvidar los demás proyectos.
 

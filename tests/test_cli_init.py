@@ -86,6 +86,24 @@ def test_init_rejects_a_file_as_vault(env: Env) -> None:
     assert "not a directory" in out
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_init_rejects_a_broken_link_as_vault(env: Env) -> None:
+    env.vault.symlink_to(env.home / "gone")
+    code, out = env.run("init")
+    assert code == 1
+    assert "not a directory" in out
+    assert not (env.home / "gone").exists()
+
+
+def test_init_rejects_a_file_named_as_the_project_folder(env: Env) -> None:
+    taken = env.project / ".episteme"
+    taken.write_text("mine", encoding="utf-8")
+    code, out = env.run("init")
+    assert code == 1
+    assert "must be a folder, not a file" in out
+    assert taken.read_text(encoding="utf-8") == "mine"
+
+
 def test_init_global_detects_clients_in_order_and_registers_nothing(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:

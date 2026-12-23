@@ -8,7 +8,6 @@ import sys
 from pathlib import Path, PurePosixPath
 
 import pytest
-from test_startup import _start
 
 from episteme.core.errors import EpistemeError, StartupError
 from episteme.core.vault import (
@@ -188,9 +187,6 @@ def test_bad_config_refuses_to_start(tmp_path: Path, toml: str) -> None:
     (tmp_path / "episteme.toml").write_text(toml)
     with pytest.raises(StartupError):
         load_config(tmp_path)
-    proc = _start("--vault", str(tmp_path))
-    assert proc.returncode != 0
-    assert proc.stderr
     assert not (tmp_path / ".index").exists()
 
 
@@ -240,9 +236,6 @@ def test_bad_maintenance_backup_refuses_to_start(tmp_path: Path, toml: str) -> N
     (vault_dir / "episteme.toml").write_text(toml, encoding="utf-8")
     with pytest.raises(StartupError):
         load_config(vault_dir)
-    proc = _start("--vault", str(vault_dir))
-    assert proc.returncode != 0
-    assert proc.stderr
     assert not (vault_dir / ".index").exists()
 
 

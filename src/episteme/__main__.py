@@ -1,13 +1,8 @@
-"""Entry point: ``--version``, ``hook``, the pre-CLI ``--vault``/``--project`` start or the CLI."""
+"""Entry point: ``--version``, ``hook`` or the CLI."""
 
 from __future__ import annotations
 
 import sys
-
-LEGACY_NOTICE = (
-    "starting without a command is an alias of `episteme serve memory`: it serves "
-    "neither docs nor messages."
-)
 
 
 def _print_version() -> None:
@@ -34,13 +29,6 @@ def _status_quiet(argv: list[str]) -> int | None:
     return 0 if installed(name) else 1
 
 
-def _is_legacy(argv: list[str]) -> bool:
-    """True for ``episteme [--vault X] [--project P]``, the pre-CLI way to start the server."""
-    return not argv or argv[0] in ("--vault", "--project") or argv[0].startswith(
-        ("--vault=", "--project=")
-    )
-
-
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     if argv in (["--version"], ["-V"]):
@@ -54,11 +42,8 @@ def main(argv: list[str] | None = None) -> None:
         if code := hook_main(argv[1:]):
             sys.exit(code)
         return
-    from episteme.cli import app, output
+    from episteme.cli import app
 
-    if _is_legacy(argv):
-        output.plain_error(LEGACY_NOTICE)
-        argv = ["serve", "memory", *argv]
     app(args=argv, prog_name="episteme")
 
 

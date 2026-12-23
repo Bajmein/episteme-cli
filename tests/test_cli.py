@@ -1,4 +1,4 @@
-"""The ``episteme`` command line: Typer app, version fast-path and the legacy start."""
+"""The ``episteme`` command line: Typer app, version fast-path and ``serve``."""
 
 from __future__ import annotations
 
@@ -10,9 +10,6 @@ from importlib import metadata
 from pathlib import Path
 
 import pytest
-from fake_component import install_fake_component
-
-from episteme.__main__ import _is_legacy
 
 HEAVY = ("typer", "rich", "mcp")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -94,42 +91,14 @@ async def test_serve_starts_with_valid_vault(fake_component: Path, vault: Path) 
     assert info.tools
 
 
-@pytest.mark.parametrize(
-    ("argv", "legacy"),
-    [([], True), (["--vault", "/x"], True), (["--vault=/x"], True), (["--project=p"], True),
-     (["--vault-foo"], False), (["serve", "memory"], False), (["--help"], False)],
-)
-def test_is_legacy(argv: list[str], legacy: bool) -> None:
-    assert _is_legacy(argv) is legacy
-
-
-def test_legacy_start_without_memory_exits_2_and_suggests_add() -> None:
-    proc = _run("--vault", os.sep + "nowhere")
+def test_no_arguments_shows_the_help() -> None:
+    proc = _run()
     assert proc.returncode == 2
-    assert proc.stdout == ""
-    assert "episteme add memory" in proc.stderr
+    assert "Usage: episteme" in proc.stdout + proc.stderr
 
 
-@pytest.mark.anyio
-async def test_legacy_start_serves_memory_and_warns(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, vault: Path
-) -> None:
-    from mcp.client.session import ClientSession
-    from mcp.client.stdio import StdioServerParameters, stdio_client
-
-    install_fake_component(tmp_path, monkeypatch, as_memory=True)
-    params = StdioServerParameters(
-        command=sys.executable,
-        args=["-m", "episteme", "--vault", str(vault), "--project", "p"],
-        env={"PYTHONPATH": os.environ["PYTHONPATH"]},
-    )
-    log = tmp_path / "stderr.txt"
-    with open(log, "w", encoding="utf-8") as errlog:
-        async with (
-            stdio_client(params, errlog=errlog) as (read, write),
-            ClientSession(read, write) as session,
-        ):
-            await session.initialize()
-            tools = await session.list_tools()
-    assert [tool.name for tool in tools.tools] == ["ping"]
-    assert "episteme serve memory" in log.read_text(encoding="utf-8")
+@pytest.mark.parametrize("args", [("--vault", "/x"), ("--vault=/x",), ("--project", "p")])
+def test_the_pre_cli_start_is_gone(args: tuple[str, ...]) -> None:
+    proc = _run(*args)
+    assert proc.returncode == 2
+    assert "No such option" in ANSI.sub("", proc.stderr)

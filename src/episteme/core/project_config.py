@@ -404,12 +404,18 @@ def new_project_text(root: Path) -> str:
     return f"{head}components = []\n"
 
 
-def create_project_config(root: Path) -> bytes:
-    """Write the starting ``config.toml`` of ``root`` (which must not have one) and return it."""
-    folder = config_path(root).parent
+def _make_project_dir(folder: Path) -> None:
+    """Create the project's ``.episteme/``; a link or a file with that name is refused."""
     if _is_redirect(folder):
         raise ProjectConfigError(f"{folder} must be a folder, not a link.")
+    if folder.exists() and not folder.is_dir():
+        raise ProjectConfigError(f"{folder} must be a folder, not a file.")
     folder.mkdir(exist_ok=True)
+
+
+def create_project_config(root: Path) -> bytes:
+    """Write the starting ``config.toml`` of ``root`` (which must not have one) and return it."""
+    _make_project_dir(config_path(root).parent)
     text = new_project_text(root)
     atomic_write(config_path(root), text)
     return text.encode("utf-8")
@@ -507,8 +513,6 @@ def write_project_setting(vault: Path, root: Path, change: Change) -> None:
     text = tomlkit.dumps(doc)
     first = change.path[0]
     validate_data(tomllib.loads(text), first if first in COMPONENTS else None)
-    if _is_redirect(target.parent):
-        raise ProjectConfigError(f"{target.parent} must be a folder, not a link.")
-    target.parent.mkdir(exist_ok=True)
+    _make_project_dir(target.parent)
     atomic_write(target, text)
     record_trust(vault, root, text.encode("utf-8"))

@@ -49,14 +49,13 @@ class Client:
 
 @asynccontextmanager
 async def mcp_client(
-    vault: Path, project: str | None = "fabrik", today: str = TODAY, server: str | None = None
+    vault: Path, project: str | None = "fabrik", today: str = TODAY, *, server: str
 ) -> AsyncGenerator[Client]:
-    """Start a server over stdio: ``episteme serve <server>``, or the pre-CLI alias
-    ``episteme --vault`` (``serve memory``) when ``server`` is None."""
+    """Start a server over stdio: ``episteme serve <server>``."""
     from mcp.client.session import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
 
-    args = ["-m", "episteme", *(["serve", server] if server else []), "--vault", str(vault)]
+    args = ["-m", "episteme", "serve", server, "--vault", str(vault)]
     if project:
         args += ["--project", project]
     params = StdioServerParameters(

@@ -228,15 +228,18 @@ def test_add_and_remove_spin_at_every_wait(
     assert waits == ["docs: removing the Claude Code plugin", "docs: uninstalling"]
 
 
+def test_update_does_not_spin_without_a_git_source(waits: list[str]) -> None:
+    update = importlib.import_module("episteme.cli.update")
+    assert update.pieces({"cli": "episteme-cli>=0.42"}) == [] and waits == []
+
+
 def test_update_spins_at_every_wait(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, waits: list[str]
 ) -> None:
     sandbox: tuple[Env, Box] = build(tmp_path, monkeypatch, ("0.42.0", "0.42.1"), ("0.42.0",))
     code, out = sandbox[0].run("update")
     assert code == 0 and "installed the new versions." in out
-    assert waits == [
-        "cli: reading its tags", "memory: reading its tags", "installing the new versions",
-    ]  # fmt: skip
+    assert waits == ["reading the tags of cli, memory", "installing the new versions"]
 
 
 # nothing writes on its own ---------------------------------------------------------------

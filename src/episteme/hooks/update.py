@@ -32,6 +32,10 @@ class GitError(Exception):
     """``git ls-remote`` failed; the message is what git said, on one line."""
 
 
+class GitTimeoutError(GitError):
+    """``git ls-remote`` did not answer in time."""
+
+
 def remote_tag() -> str | None:
     """The newest ``v*`` tag of episteme-cli's repo, or None when no remote answers.
 
@@ -96,7 +100,7 @@ def _git_output(command: list[str], timeout: int) -> str:
             check=False,
         )
     except subprocess.TimeoutExpired:
-        raise GitError(f"no answer in {timeout} s") from None
+        raise GitTimeoutError(f"no answer in {timeout} s") from None
     except OSError as exc:
         raise GitError(f"could not run git: {exc}") from exc
     if run.returncode != 0:

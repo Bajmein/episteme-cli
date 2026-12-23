@@ -4,6 +4,10 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Añadido
+
+- `episteme update` sube los plugins `*@episteme` de Claude Code en varias cuentas: con `[claude] config_dirs = ["~/.claude", "~/.claude-work"]` en el `episteme.toml` del vault (también con `episteme config add claude.config_dirs <ruta>`), recorre la cuenta actual y las de la lista. Una cuenta que falla se nombra y no frena a las demás; sin la lista, nada cambia.
+
 ## [0.43.6] - 2026-12-22
 
 ### Corregido

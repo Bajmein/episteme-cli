@@ -13,10 +13,13 @@ import os
 import subprocess  # nosec B404
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from episteme.clients.applied import Applied
 from episteme.clients.jsonfile import JsonFile, Whole
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 MCP_FILE = ".mcp.json"
 SETTINGS_FILE = ".claude/settings.local.json"
@@ -43,12 +46,13 @@ def plugin_id(component: str) -> str:
     return f"episteme-{component}@{MARKETPLACE}"
 
 
-def run(args: list[str], root: Path) -> str:
-    """``claude <args>`` in the project folder (a local-scope plugin belongs to it); its stdout."""
+def run(args: list[str], root: Path, env: Mapping[str, str] | None = None) -> str:
+    """``claude <args>`` in the project folder (a local-scope plugin belongs to it); its stdout.
+    ``env`` is the whole environment of the child (another account's); None inherits ours."""
     try:
         # claude from PATH, without a shell and with arguments this module builds
         done = subprocess.run(  # nosec B603 B607
-            ["claude", *args], cwd=root, capture_output=True, text=True, check=False
+            ["claude", *args], cwd=root, capture_output=True, text=True, check=False, env=env
         )
     except OSError as exc:
         raise ClaudeError(f"cannot run claude: {exc}") from exc
@@ -79,17 +83,17 @@ def _catalog_refs(path: Path) -> dict[str, str]:
         raise ClaudeError(f"cannot read the catalog {path}: {exc}") from exc
 
 
-def marketplace_place(root: Path) -> Path | None:
+def marketplace_place(root: Path, env: Mapping[str, str] | None = None) -> Path | None:
     """Where Claude Code keeps the ``episteme`` marketplace (a local one may not be under the
     config folder); None when this account has not added it."""
-    listed = json.loads(run(["plugin", "marketplace", "list", "--json"], root) or "[]")
+    listed = json.loads(run(["plugin", "marketplace", "list", "--json"], root, env) or "[]")
     place = next((i.get("installLocation") for i in listed if i.get("name") == MARKETPLACE), None)
     return Path(place) if place else None
 
 
-def catalog_versions(root: Path) -> dict[str, str]:
+def catalog_versions(root: Path, env: Mapping[str, str] | None = None) -> dict[str, str]:
     """``{plugin id: version}`` the ``episteme`` catalog pins (the ``v`` off its ``source.ref``)."""
-    place = marketplace_place(root)
+    place = marketplace_place(root, env)
     if place is None:
         raise ClaudeError(f"the {MARKETPLACE} marketplace is not added.")
     refs = _catalog_refs(place / ".claude-plugin" / "marketplace.json")
@@ -115,11 +119,13 @@ def _is_install(entry: dict[str, Any], pid: str, scope: str, project: Path) -> b
     return scope == "user" or Path(entry.get("projectPath", "")) == project
 
 
-def outdated(uses: list[tuple[Path, str, str]], root: Path) -> list[Outdated]:
+def outdated(
+    uses: list[tuple[Path, str, str]], root: Path, env: Mapping[str, str] | None = None
+) -> list[Outdated]:
     """Of ``(project, component, scope)``, the plugins not at the catalog's version. A user-scope
     plugin is one install for every project, so it is listed once."""
-    want = catalog_versions(root)
-    installed = json.loads(run(["plugin", "list", "--json"], root) or "[]")
+    want = catalog_versions(root, env)
+    installed = json.loads(run(["plugin", "list", "--json"], root, env) or "[]")
     found: dict[tuple[str, str, str], Outdated] = {}
     for project, component, scope in uses:
         pid = plugin_id(component)
@@ -132,9 +138,11 @@ def outdated(uses: list[tuple[Path, str, str]], root: Path) -> list[Outdated]:
     return list(found.values())
 
 
-def versions(items: list[Outdated], root: Path) -> dict[Outdated, str]:
+def versions(
+    items: list[Outdated], root: Path, env: Mapping[str, str] | None = None
+) -> dict[Outdated, str]:
     """The version each of ``items`` has now (one ``plugin list``)."""
-    installed = json.loads(run(["plugin", "list", "--json"], root) or "[]")
+    installed = json.loads(run(["plugin", "list", "--json"], root, env) or "[]")
     found = {}
     for item in items:
         entry = next((e for e in installed if _is_install(e, item.id, item.scope, item.root)), {})
@@ -142,12 +150,12 @@ def versions(items: list[Outdated], root: Path) -> dict[Outdated, str]:
     return found
 
 
-def update_marketplace(root: Path) -> None:
-    run(["plugin", "marketplace", "update", MARKETPLACE], root)
+def update_marketplace(root: Path, env: Mapping[str, str] | None = None) -> None:
+    run(["plugin", "marketplace", "update", MARKETPLACE], root, env)
 
 
-def update_plugin(item: Outdated) -> None:
-    run(["plugin", "update", item.id, "--scope", item.scope], item.root)
+def update_plugin(item: Outdated, env: Mapping[str, str] | None = None) -> None:
+    run(["plugin", "update", item.id, "--scope", item.scope], item.root, env)
 
 
 def settings_file(scope: str) -> str:

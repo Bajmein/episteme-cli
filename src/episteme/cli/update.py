@@ -12,6 +12,9 @@ import typer
 from episteme.cli._common import existing_vault, fail
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from episteme.cli.accounts import Account
     from episteme.clients.claude import Outdated
     from episteme.install.manager import Environment
     from episteme.install.receipt import Receipt
@@ -155,65 +158,110 @@ def plugin_uses(vault: Path, projects: list[Path]) -> list[tuple[Path, str, str]
     ]
 
 
+def claude_dirs(vault: Path) -> tuple[Path, ...]:
+    """``[claude] config_dirs`` of the vault's ``episteme.toml``; an invalid file stops the
+    command here, before anything is installed."""
+    from episteme.core.errors import StartupError
+    from episteme.core.vault import load_config
+
+    try:
+        return load_config(vault).claude.config_dirs
+    except StartupError as exc:
+        fail(str(exc))
+
+
+def plugin_accounts(
+    vault: Path, projects: list[Path], listed: tuple[Path, ...]
+) -> list[Account]:
+    """The accounts to bring up. Without a list, the current one as ``plugin_uses`` reads it
+    (``claude`` inherits our environment); with one, each folder's own install file. Read before
+    ``reinstall`` too; none without ``claude`` in the PATH."""
+    from episteme.cli import accounts
+
+    if not listed:
+        uses = plugin_uses(vault, projects)
+        return [accounts.Account(accounts.claude.config_dir(), None, uses)] if uses else []
+    return accounts.load(listed) if shutil.which("claude") else []
+
+
 def _where(item: Outdated) -> str:
     return item.id if item.scope == "user" else f"{item.id} in {item.root}"
 
 
-def _try_update(item: Outdated) -> bool:
+def _try_update(item: Outdated, env: Mapping[str, str] | None, tag: str) -> bool:
     from episteme.clients import claude
 
     try:
-        claude.update_plugin(item)
+        claude.update_plugin(item, env)
     except claude.ClaudeError as exc:
-        typer.echo(f"episteme: could not update {_where(item)}: {exc}", err=True)
+        typer.echo(f"episteme: {tag}could not update {_where(item)}: {exc}", err=True)
         return False
     return True
 
 
-def _report(now: dict[Outdated, str]) -> bool:
-    """Say what each plugin went to; a version that is not the catalog's is a failure. False
-    then. The restart notice only when a version really changed."""
+def _report(now: dict[Outdated, str], tag: str) -> tuple[bool, bool]:
+    """Say what each plugin went to; a version that is not the catalog's is a failure. Returns
+    whether all went well and whether a version really changed."""
     ok = True
     for item, version in now.items():
         if version != item.want:
             ok = False
             typer.echo(
-                f"episteme: {_where(item)} is at {version} after the update, but the catalog "
+                f"episteme: {tag}{_where(item)} is at {version} after the update, but the catalog "
                 f"asks for {item.want}",
                 err=True,
             )
         if version != item.have:
-            typer.echo(f"{_where(item)}: {item.have} -> {version} (--scope {item.scope})")
-    if any(version != item.have for item, version in now.items()):
-        typer.echo("restart Claude Code to load the new plugin versions (or /reload-plugins).")
-    return ok
+            typer.echo(f"{tag}{_where(item)}: {item.have} -> {version} (--scope {item.scope})")
+    return ok, any(version != item.have for item, version in now.items())
 
 
-def update_plugins(uses: list[tuple[Path, str, str]]) -> bool:
+def update_plugins(
+    uses: list[tuple[Path, str, str]], env: Mapping[str, str] | None = None, tag: str = ""
+) -> tuple[bool, bool]:
     """Bring the plugins of ``uses`` to the catalog's version (``activate`` only installs, which
-    leaves the version there is). Runs before ``resync``, which merges the settings template of
-    the installed plugin. An account without the marketplace has none to update. False when
-    something failed."""
+    leaves the version there is), with ``claude`` running in ``env`` (None: ours) and each line
+    starting with ``tag``. An account without the marketplace has none to update. Returns
+    whether all went well and whether a version changed."""
     from episteme.clients import claude
 
     if not uses:
-        return True
+        return True, False
     root = uses[0][0]
     try:
-        if claude.marketplace_place(root) is None:
-            return True
-        claude.update_marketplace(root)
-        stale = claude.outdated(uses, root)
+        if claude.marketplace_place(root, env) is None:
+            return True, False
+        claude.update_marketplace(root, env)
+        stale = claude.outdated(uses, root, env)
     except (claude.ClaudeError, ValueError) as exc:
-        typer.echo(f"episteme: plugins not updated: {exc}", err=True)
-        return False
-    ran = [item for item in stale if _try_update(item)]
+        typer.echo(f"episteme: {tag}plugins not updated: {exc}", err=True)
+        return False, False
+    ran = [item for item in stale if _try_update(item, env, tag)]
     try:
-        now = claude.versions(ran, root) if ran else {}
+        now = claude.versions(ran, root, env) if ran else {}
     except (claude.ClaudeError, ValueError) as exc:
-        typer.echo(f"episteme: could not check the plugin versions: {exc}", err=True)
-        return False
-    return _report(now) and len(ran) == len(stale)
+        typer.echo(f"episteme: {tag}could not check the plugin versions: {exc}", err=True)
+        return False, False
+    ok, changed = _report(now, tag)
+    return ok and len(ran) == len(stale), changed
+
+
+def update_accounts(accounts: list[Account]) -> bool:
+    """``update_plugins`` for each account, the restart notice once. A failing account is named
+    and the others go on; runs before ``resync``, which merges the settings template of the
+    installed plugin. False when something failed."""
+    ok, changed = True, False
+    for account in accounts:
+        tag = account.tag
+        if account.error:
+            typer.echo(f"episteme: {tag}plugins not updated: {account.error}", err=True)
+            ok = False
+            continue
+        done, moved = update_plugins(account.uses, account.env, tag)
+        ok, changed = ok and done, changed or moved
+    if changed:
+        typer.echo("restart Claude Code to load the new plugin versions (or /reload-plugins).")
+    return ok
 
 
 def resync(projects: list[Path]) -> None:
@@ -235,10 +283,11 @@ def updatable(env: Environment) -> bool:
 def update() -> None:
     """Bring the CLI and its modules to the highest tag of the newest minor all of them have.
 
-    Then the Claude Code plugins of this account to the catalog's version and a resync of every
-    project registered on this machine. A module that has not published the CLI's newest minor
-    holds the others back and is named. A source set by `add --source` (a local file:// repo) is
-    kept, with a warning.
+    Then the Claude Code plugins to the catalog's version (those of this account; with
+    `[claude] config_dirs` in episteme.toml, those of each listed account too, the current one
+    first) and a resync of every project registered on this machine. A module that has not
+    published the CLI's newest minor holds the others back and is named. A source set by
+    `add --source` (a local file:// repo) is kept, with a warning.
     """
     from episteme.install import manager
 
@@ -247,8 +296,9 @@ def update() -> None:
     if not updatable(env):
         manager.run_all(env, [], manager.fallback(env, "update", "", ""))
         raise typer.Exit(1)
+    listed = claude_dirs(vault)
     projects = registered(vault)
-    uses = plugin_uses(vault, projects)
+    accounts = plugin_accounts(vault, projects, listed)
     wanted = arguments(env)
     found = pieces(wanted)
     new = changes(found, target_minor(found))
@@ -256,7 +306,7 @@ def update() -> None:
         reinstall(env, wanted, new)
     else:
         typer.echo("already at the highest tags.")
-    plugins_ok = update_plugins(uses)
+    plugins_ok = update_accounts(accounts)
     resync(projects)
     if not plugins_ok:
         raise typer.Exit(1)

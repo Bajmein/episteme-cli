@@ -119,7 +119,7 @@ La config de episteme de cada proyecto (hooks, permisos, servidores MCP y plugin
 
 - Qué proyectos: los que están en el registro de confianza (`<vault>/.index/trust.json`). Un proyecto cuyo `.episteme/config.toml` ya no existe se olvida (`forgot <ruta>`).
 - Qué se reescribe: los mismos archivos que `add` (`.mcp.json`, `.agents/mcp_config.json`, `.agents/hooks.json`, `.github/mcp.json`, `.github/hooks/episteme.json`, `.claude/settings.local.json`), con la plantilla del plugin que Claude Code tiene instalado de cada componente. `<vault>/.index/applied.json` anota cómo estaba cada archivo. Lo que la plantilla nueva ya no trae (permisos, hooks y contenedores que creó la CLI) se quita; lo demás del archivo no se toca, y si nada cambió no se cambia un byte.
-- Antes de resincronizar, `update` sube los plugins de Claude Code de la cuenta actual a la versión del catálogo (ver [Actualizar y limpiar](instalacion.md#actualizar-y-limpiar)): la plantilla que se fusiona es la del plugin ya subido.
+- Antes de resincronizar, `update` sube los plugins de Claude Code de la cuenta actual (y de las de `[claude] config_dirs`) a la versión del catálogo (ver [Actualizar y limpiar](instalacion.md#actualizar-y-limpiar)): la plantilla que se fusiona es la del plugin ya subido.
 - Qué no hace: no cambia el scope de un componente ya activo (para eso, `episteme remove <c>` y `episteme add <c> --scope …`).
 - Si falla un proyecto, `update` nombra cuál (`episteme: could not resync <ruta>`) y sale con 1; los demás se sincronizan igual.
 
@@ -136,7 +136,7 @@ Necesita red y la corre la persona; no es un hook. Qué hace, en orden (el detal
 3. **Plugins de Claude Code.** Con `claude` en el PATH y si la cuenta tiene el marketplace `episteme`, lo refresca y sube los plugins de los proyectos registrados que no estén en la versión del catálogo, cada uno con su scope. Dice cuáles subió (versión vieja -> nueva), cuáles fallaron y, si cambió alguna versión, que hay que reiniciar Claude Code. Un plugin que no queda en la versión del catálogo cuenta como fallo.
 4. **Proyectos.** Resincroniza cada proyecto registrado (ver [Puesta al día de los proyectos](#puesta-al-día-de-los-proyectos)).
 
-Solo toca la cuenta de Claude Code actual (`CLAUDE_CONFIG_DIR`).
+Solo toca la cuenta de Claude Code actual (`CLAUDE_CONFIG_DIR`), salvo que `[claude] config_dirs` en `episteme.toml` liste otras: entonces las sube también (ver [Actualizar y limpiar](instalacion.md#actualizar-y-limpiar)).
 
 ## Qué ejecuta el hook de un proyecto
 

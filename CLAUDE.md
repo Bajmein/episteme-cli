@@ -46,7 +46,7 @@ Python: el paquete pide `>=3.14` (`requires-python`, ruff `py314`); aquí y en e
 
 - `main` solo recibe cambios por PR, también el de release. Los tags `v*` no se mueven ni se borran.
 - CI: `ci.yml` (`lint`, `test` y `changes`, que salta `test` si solo cambian docs), `ci-windows.yml` y `dependency-review.yml` (revisa las dependencias de cada PR). Cobertura a Codecov, informativa.
-- CodeScene revisa cada PR y su check (gate «The Bare Minimum») tiene que pasar. En `src/` y `scripts/`: 9 o más por archivo, y un archivo tocado no baja su code health. `@CodeScene(disable:"<regla>")` solo con una línea que diga por qué.
+- CodeScene revisa cada PR y su check (gate «The Bare Minimum») tiene que pasar. En `src/` y `scripts/`: 9 o más por archivo, y un archivo tocado no baja su code health; en los archivos nuevos, también en los tests, el check exige 10.00. `@CodeScene(disable:"<regla>")` solo con una línea que diga por qué.
 - MCP `codescene`, si está: `code_health_review` de lo tocado → si baja, corrige y confirma con `code_health_score` → `pre_commit_code_health_safeguard` en verde. Si falta el login o falla, dilo en una línea: basta el check del PR.
 - `.github/CHANGELOG.md` (español, Keep a Changelog): lo que nota quien usa episteme (tools, hooks, skills, scripts, instalación) va en «Sin publicar», en el mismo PR.
 - Release: tag en local con CI en verde. Qué archivos cambian: «Publicar una versión» en `docs/desarrollo.md`.
@@ -71,8 +71,7 @@ Python: el paquete pide `>=3.14` (`requires-python`, ruff `py314`); aquí y en e
 | CI, cobertura, Dependabot, Imgbot, CodeScene, scripts de medición, release | [`docs/desarrollo.md`](docs/desarrollo.md) |
 | Plugins e instalación | [`docs/instalacion.md`](docs/instalacion.md) |
 | Por qué se decidió cada cosa | memorias de episteme (`search` con `project="episteme"`) |
-| Skill `/build`, que ejecuta un módulo del plan | `.claude/skills/build/` |
-| Las demás skills (`/episteme-agentic:<grupo>-<skill>`, con los grupos `agentic`, `python`, `rust` y `git`) | plugins del repo `episteme-agentic`; se activan con `episteme add <componente>` |
+| Skills (`/episteme-agentic:<grupo>-<skill>`, con los grupos `agentic`, `python`, `rust` y `git`); los módulos del plan los ejecuta `/episteme-agentic:agentic-build` | plugins del repo `episteme-agentic`; se activan con `episteme add <componente>` |
 | Instrucciones para agy | `GEMINI.md`, que remite aquí: revísalo si cambian `.claude/rules/` o lo que aquí es solo de Claude Code |
 | Ramas, commits y cómo se mezcla un PR | [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) |
 | Instrucciones para Copilot | `.github/copilot-instructions.md`, que remite aquí: revísalo si cambia lo que nombra |

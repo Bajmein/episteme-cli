@@ -28,6 +28,10 @@ GIT_URL = "git+https://github.com/Bajmein/episteme-cli"
 INSTALL_HINT = f"uv tool install {GIT_URL}"
 
 
+class GitError(Exception):
+    """``git ls-remote`` failed; the message is what git said, on one line."""
+
+
 def remote_tag() -> str | None:
     """The newest ``v*`` tag of episteme-cli's repo, or None when no remote answers.
 
@@ -55,10 +59,16 @@ def git_env(timeout: int = UPDATE_TIMEOUT) -> dict[str, str]:
     }
 
 
-def ls_tags(
-    repo: str, protected: bool = True, timeout: int = UPDATE_TIMEOUT
-) -> list[str] | None:
-    """The ``v*`` tags of ``repo``, newest first ([] when it has none); None when git failed.
+def ls_tags(repo: str, protected: bool = True) -> list[str] | None:
+    """``read_tags`` for the notice, which does not say why git failed: then, None."""
+    try:
+        return read_tags(repo, protected)
+    except GitError:
+        return None
+
+
+def read_tags(repo: str, protected: bool = True, timeout: int = UPDATE_TIMEOUT) -> list[str]:
+    """The ``v*`` tags of ``repo``, newest first ([] when it has none); ``GitError`` if git fails.
 
     ``protected`` limits git to the https and ssh transports; without it (a ``--source`` the
     person gave, or a test) every protocol is allowed.
@@ -67,6 +77,12 @@ def ls_tags(
         *GIT_SAFE, *(GIT_PROTOCOLS if protected else ()),
         "ls-remote", "--tags", "--refs", "--sort=-v:refname", "--", repo, "v*",
     ]
+    listed = _git_output(command, timeout)
+    return [line.rpartition("refs/tags/")[2] for line in listed.splitlines() if line]
+
+
+def _git_output(command: list[str], timeout: int) -> str:
+    """What ``command`` (a git one) prints; ``GitError`` when it fails or takes too long."""
     try:
         # git from PATH, without a shell and with a fixed list of arguments
         run = subprocess.run(  # nosec B603
@@ -79,11 +95,13 @@ def ls_tags(
             timeout=timeout,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
+    except subprocess.TimeoutExpired:
+        raise GitError(f"no answer in {timeout} s") from None
+    except OSError as exc:
+        raise GitError(f"could not run git: {exc}") from exc
     if run.returncode != 0:
-        return None
-    return [line.rpartition("refs/tags/")[2] for line in run.stdout.splitlines() if line]
+        raise GitError(" ".join(run.stderr.split()) or f"git exited with code {run.returncode}")
+    return run.stdout
 
 
 def cache_path() -> Path:

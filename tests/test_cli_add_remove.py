@@ -568,9 +568,13 @@ def test_the_module_is_installed_from_the_url_that_answered(
     env: Env, machine: Machine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ssh = tags.repo_url("docs", ssh=True)
-    monkeypatch.setattr(
-        tags, "ls_tags", lambda repo, *_args: ["v0.42.9"] if repo == ssh else None
-    )
+
+    def read_tags(repo: str, *_args: object) -> list[str]:
+        if repo != ssh:
+            raise tags.GitError("no username")
+        return ["v0.42.9"]
+
+    monkeypatch.setattr(tags, "read_tags", read_tags)
     code, out = env.run("add", "docs")
     assert code == 0, out
     assert f"git+{ssh}@v0.42.9" in machine.ran[0]

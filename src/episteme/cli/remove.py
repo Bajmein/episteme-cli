@@ -7,7 +7,8 @@ from typing import Annotated
 
 import typer
 
-from episteme.cli._common import ALL_COMPONENTS, check_component, existing_vault, fail
+from episteme.cli import output
+from episteme.cli._common import ALL_COMPONENTS, check_component, existing_vault, fail, install
 
 UninstallOption = Annotated[
     bool,
@@ -40,7 +41,8 @@ def deactivate(vault: Path, root: Path, component: str) -> None:
     applied = Applied(vault, root)
     try:
         if component in applied.scopes:
-            claude.deactivate(applied, component)
+            with output.working(f"{component}: removing the Claude Code plugin"):
+                claude.deactivate(applied, component)
         agy.deactivate(applied, component)
         copilot.deactivate(applied, component)
         write_project_setting(vault, root, Change(("components",), component, True, drop=True))
@@ -57,7 +59,7 @@ def _others_use(vault: Path, component: str) -> list[Path]:
     from episteme.core.project_config import prune_trust, trusted_components, trusted_projects
 
     for gone in prune_trust(vault):
-        typer.echo(f"forgot {gone}: its .episteme/config.toml is gone")
+        output.info(f"forgot {gone}: its .episteme/config.toml is gone")
     return [p for p in trusted_projects(vault) if component in trusted_components(vault, p)]
 
 
@@ -71,16 +73,13 @@ def uninstall_module(vault: Path, component: str) -> None:
         return
     if users := _others_use(vault, component):
         listed = ", ".join(map(str, users))
-        typer.echo(f"{component} stays installed: still active in {listed}")
+        output.warning(f"{component} stays installed: still active in {listed}")
         return
     env, dist = manager.environment(), tags.module_dist(component)
-    try:
-        command = manager.drop_command(env, dist)
-        if not manager.run_or_print(env, command, manager.fallback(env, "remove", dist, "")):
-            raise typer.Exit(1)
-    except manager.InstallError as exc:
-        fail(str(exc))
-    typer.echo(f"{component}: uninstalled")
+    command = manager.drop_command(env, dist)
+    shown = manager.fallback(env, "remove", dist, "")
+    install(env, [command] if command else [], shown, f"{component}: uninstalling")
+    output.success(f"{component}: uninstalled")
 
 
 def remove(
@@ -95,6 +94,6 @@ def remove(
     vault_dir = existing_vault(None)
     root = _project(vault_dir)
     deactivate(vault_dir, root, check_component(component))
-    typer.echo(f"{component}: removed from {root}")
+    output.success(f"{component}: removed from {root}")
     if uninstall:
         uninstall_module(vault_dir, component)

@@ -154,17 +154,11 @@ def _load_factory(entry: Any, component: str) -> Callable[[Path, str | None], An
 
 
 def serve_stdio(vault_arg: str | None, project: str | None, component: str) -> None:
-    """Validate the vault and run the stdio server of ``component``; a startup error exits
-    with 2. The component is found before the vault is resolved and loaded after, so a bad
-    vault imports nothing heavy."""
-    from episteme.core.startup_error import StartupError
-
-    try:
-        entry = _find_server(component)
-        vault = resolve_vault(vault_arg)
-        _check_fts5()
-        server = _load_factory(entry, component)(vault, project)
-    except StartupError as exc:
-        print(f"episteme: {exc}", file=sys.stderr)
-        sys.exit(2)
+    """Validate the vault and run the stdio server of ``component``, or raise ``StartupError``.
+    The component is found before the vault is resolved and loaded after, so a bad vault imports
+    nothing heavy."""
+    entry = _find_server(component)
+    vault = resolve_vault(vault_arg)
+    _check_fts5()
+    server = _load_factory(entry, component)(vault, project)
     server.run("stdio")

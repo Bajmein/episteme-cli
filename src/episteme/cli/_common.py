@@ -6,11 +6,15 @@ import os
 import shutil
 import sys
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import TYPE_CHECKING, Annotated, NoReturn
 
 import typer
 
+from episteme.cli import output
 from episteme.core.project_config import COMPONENTS
+
+if TYPE_CHECKING:
+    from episteme.install.manager import Environment
 
 ALL_COMPONENTS = ", ".join(COMPONENTS)
 
@@ -28,8 +32,23 @@ YesOption = Annotated[
 
 
 def fail(message: str) -> NoReturn:
-    typer.echo(f"episteme: {message}", err=True)
+    output.error(message)
     raise typer.Exit(1)
+
+
+def install(env: Environment, commands: list[list[str]], shown: str, doing: str) -> None:
+    """Run what changes the CLI's own environment, behind the spinner ``doing``. Exit 1 when it
+    fails, or when the person has to run it (the command, or ``shown``, is printed)."""
+    from episteme.install import manager
+
+    try:
+        with output.working(doing):
+            manual = manager.run_all(env, commands, shown)
+    except manager.InstallError as exc:
+        fail(str(exc))
+    if manual is not None:
+        output.warning(manual)
+        raise typer.Exit(1)
 
 
 def check_component(name: str) -> str:
@@ -49,6 +68,11 @@ def detect_clients() -> list[tuple[str, str | None]]:
     return [(client, shutil.which(binary)) for client, binary in CLIENT_BINARIES]
 
 
+def client_rows() -> list[tuple[str, str]]:
+    """``detect_clients`` as rows of ``output.fields``."""
+    return [(client, found or "not found") for client, found in detect_clients()]
+
+
 def vault_path(arg: str | None) -> Path:
     """The vault from ``--vault``, ``EPISTEME_VAULT`` or ``~/.episteme``; never creates one."""
     from episteme.startup import default_vault
@@ -66,7 +90,9 @@ def write_root(vault: Path) -> Path:
 
     root, above = write_project_root(Path.cwd(), vault)
     if above is not None:
-        typer.echo(f"note: {config_path(above)} belongs to another project; using {root}", err=True)
+        output.warning(
+            f"note: {config_path(above)} belongs to another project; using {root}", err=True
+        )
     return root
 
 
@@ -90,9 +116,9 @@ def confirm_trust(vault: Path, root: Path, judged: tuple[str, bytes | None], yes
 
     state, data = judged
     config = None if data is None else parse_project_config(root, data)
-    typer.echo(f"{config_path(root)} is {state} on this machine.", err=True)
+    output.warning(f"{config_path(root)} is {state} on this machine.", err=True)
     if config is not None:
-        typer.echo(f"It sets {config.summary()}", err=True)
+        output.warning(f"It sets {config.summary()}", err=True)
     if not yes:
         if not interactive():
             fail("not applied: it is not trusted and there is no terminal to confirm. "

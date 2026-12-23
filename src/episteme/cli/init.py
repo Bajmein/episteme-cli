@@ -7,11 +7,12 @@ from typing import Annotated
 
 import typer
 
+from episteme.cli import output
 from episteme.cli._common import (
     VaultOption,
     YesOption,
+    client_rows,
     confirm_trust,
-    detect_clients,
     fail,
     vault_path,
     write_root,
@@ -30,9 +31,9 @@ def _ensure_vault(vault: str | None) -> Path:
     if root.exists() and not root.is_dir():
         fail(f'"{root}" exists and is not a directory.')
     if ensure_vault(root):
-        typer.echo(f"Vault created: {root}")
+        output.success(f"Vault created: {root}")
     else:
-        typer.echo(f"Vault already set up: {root}")
+        output.info(f"Vault already set up: {root}")
     return root
 
 
@@ -66,11 +67,11 @@ def link_project(vault: Path, assume_yes: bool) -> tuple[Path, list[str]]:
         if data is None:
             data = create_project_config(root)
             record_trust(vault, root, data)
-            typer.echo(f"Project config created: {config_path(root)}")
+            output.success(f"Project config created: {config_path(root)}")
         elif state in (Trust.UNKNOWN, Trust.CHANGED):
             confirm_trust(vault, root, (state, data), assume_yes)
         else:
-            typer.echo(f"Project config already trusted: {config_path(root)}")
+            output.info(f"Project config already trusted: {config_path(root)}")
         return root, list(parse_project_config(root, data).components)
     except ProjectConfigError as exc:
         fail(str(exc))
@@ -80,10 +81,11 @@ def _report_components(declared: list[str]) -> None:
     from episteme.core.components import installed
     from episteme.core.project_config import PLUGIN_ONLY
 
-    typer.echo(f"Components: {', '.join(declared) or '-'}")
-    for name in declared:
-        if name not in PLUGIN_ONLY and not installed(name):
-            typer.echo(f"  {name}: not installed; run `episteme add {name}`")
+    missing = [name for name in declared if name not in PLUGIN_ONLY and not installed(name)]
+    output.fields(
+        f"Components: {', '.join(declared) or '-'}",
+        [(name, f"not installed; run `episteme add {name}`") for name in missing],
+    )
 
 
 def init(vault: VaultOption = None, glob: GlobalOption = False, yes: YesOption = False) -> None:
@@ -97,6 +99,4 @@ def init(vault: VaultOption = None, glob: GlobalOption = False, yes: YesOption =
     root = _ensure_vault(vault)
     if not glob:
         _report_components(link_project(root, yes)[1])
-    typer.echo("Clients:")
-    for client, found in detect_clients():
-        typer.echo(f"  {client}: {found or 'not found'}")
+    output.fields("Clients:", client_rows())

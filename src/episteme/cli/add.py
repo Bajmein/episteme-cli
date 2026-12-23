@@ -9,8 +9,16 @@ from typing import Annotated
 
 import typer
 
+from episteme.cli import output
 from episteme.cli._activate import ClientOption, ScopeOption, Target, activate
-from episteme.cli._common import ALL_COMPONENTS, check_component, existing_vault, fail, interactive
+from episteme.cli._common import (
+    ALL_COMPONENTS,
+    check_component,
+    existing_vault,
+    fail,
+    install,
+    interactive,
+)
 from episteme.cli.init import link_project
 
 SourceOption = Annotated[
@@ -29,7 +37,7 @@ def _url(component: str, source: str | None) -> tuple[str, bool]:
         return tags.repo_url(component, bool(env.receipt and env.receipt.via_ssh)), True
     if not source.startswith(tags.SCHEMES):
         fail(f"--source must be a git URL starting with {', '.join(tags.SCHEMES)}.")
-    typer.echo(f"warning: taking {component} from {source}, not from GitHub (only for tests).")
+    output.warning(f"warning: taking {component} from {source}, not from GitHub (only for tests).")
     return source, False
 
 
@@ -45,13 +53,14 @@ def install_module(component: str, source: str | None) -> bool:
     url, protected = _url(component, source)
     env = manager.environment()
     try:
-        url, tag = tags.module_tag(url, tags.cli_minor(), protected)
-        dist, spec = tags.module_dist(component), f"git+{url}@{tag}"
-        command = manager.add_command(env, dist, spec)
-        if not manager.run_or_print(env, command, manager.fallback(env, "add", dist, spec)):
-            raise typer.Exit(1)
-    except (tags.TagError, manager.InstallError) as exc:
+        with output.working(f"{component}: reading its tags"):
+            url, tag = tags.module_tag(url, tags.cli_minor(), protected)
+    except tags.TagError as exc:
         fail(str(exc))
+    dist, spec = tags.module_dist(component), f"git+{url}@{tag}"
+    command = manager.add_command(env, dist, spec)
+    shown = manager.fallback(env, "add", dist, spec)
+    install(env, [command] if command else [], shown, f"{component}: installing {tag}")
     return True
 
 
@@ -77,10 +86,12 @@ def _messages(vault: Path) -> None:
 
     if _asked("Turn messaging between sessions on?"):
         global_set(vault, Change(("messages", "enabled"), True))
-        typer.echo("messages: enabled = true in the vault's episteme.toml")
+        output.success("messages: enabled = true in the vault's episteme.toml")
     else:
-        typer.echo("messages: [messages] enabled left as it is (default false)")
-    typer.echo("messages: restart the agent sessions already open here; until then they get none")
+        output.info("messages: [messages] enabled left as it is (default false)")
+    output.warning(
+        "messages: restart the agent sessions already open here; until then they get none"
+    )
 
 
 def _names(component: str | None, declared: list[str], root: Path) -> list[str]:

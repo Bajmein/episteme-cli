@@ -1,4 +1,4 @@
-"""Run, or print, the command that puts a module into (or takes it out of) the CLI's environment.
+"""Run, or give back, the command that puts a module into (or out of) the CLI's environment.
 
 The environment is told apart by ``sys.prefix``: a ``uv-receipt.toml`` is uv, a
 ``pipx_metadata.json`` is pipx, anything else (pip, a development ``.venv``) is not touched.
@@ -140,32 +140,36 @@ def servers_running(prefix: Path) -> list[int] | None:
 
 
 def execute(command: list[str]) -> None:
-    """Run ``command``, showing its output; ``InstallError`` when it fails."""
+    """Run ``command``; ``InstallError`` with all it printed when it fails."""
     exe = shutil.which(command[0])
     if exe is None:
         raise InstallError(f"{command[0]} is not in the PATH.")
     # uv or pipx (resolved from PATH), without a shell, with the arguments built above
-    if subprocess.run([exe, *command[1:]], check=False).returncode != 0:  # nosec B603
-        raise InstallError(f"`{shlex.join(command)}` failed.")
+    done = subprocess.run(  # nosec B603
+        [exe, *command[1:]],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if done.returncode != 0:
+        raise InstallError(f"`{shlex.join(command)}` failed.\n{done.stdout}".rstrip())
 
 
-def run_or_print(env: Environment, command: list[str] | None, shown: str) -> bool:
-    """Run ``command`` in the CLI's own environment and return True; or, when this must not
-    (Windows, pip, an unknown receipt), print what to run and return False.
+def run_all(env: Environment, commands: list[list[str]], shown: str) -> str | None:
+    """Run ``commands`` in order in the CLI's own environment and return None; or, when this must
+    not (Windows, pip, an unknown receipt), return what to tell the person to run: them, or
+    ``shown`` when there are none.
 
     It fails with ``InstallError`` when servers of this environment are running.
     """
-    return run_all(env, [command] if command else [], shown)
-
-
-def run_all(env: Environment, commands: list[list[str]], shown: str) -> bool:
-    """``run_or_print`` for several commands, run in order; without any, ``shown`` is printed."""
     if not commands or _never_runs(env):
-        return _print(env, "\n  ".join(map(shlex.join, commands)) if commands else shown)
+        return _manual(env, "\n  ".join(map(shlex.join, commands)) if commands else shown)
     _require_idle(env.prefix)
     for command in commands:
         execute(command)
-    return True
+    return None
 
 
 def is_windows() -> bool:
@@ -183,10 +187,10 @@ def _require_idle(prefix: Path) -> None:
         raise InstallError(f"servers of this environment are running (pid {listed}): close them.")
 
 
-def _print(env: Environment, command: str) -> bool:
+def _manual(env: Environment, command: str) -> str:
+    why = ""
     if env.problem:
-        print(f"The uv receipt {env.problem}; nothing was run.")
+        why = f"The uv receipt {env.problem}; nothing was run.\n"
     elif is_windows():
-        print("episteme does not reinstall itself on Windows.")
-    print(f"Run this yourself:\n  {command}")
-    return False
+        why = "episteme does not reinstall itself on Windows.\n"
+    return f"{why}Run this yourself:\n  {command}"

@@ -2,26 +2,12 @@
 
 from __future__ import annotations
 
-import argparse
 import sys
 
-from episteme.startup import serve_stdio
-
 LEGACY_NOTICE = (
-    "episteme: starting without a command is an alias of `episteme serve memory`: it serves "
+    "starting without a command is an alias of `episteme serve memory`: it serves "
     "neither docs nor messages."
 )
-
-
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="episteme", description="Alias of `episteme serve memory`."
-    )
-    parser.add_argument(
-        "--vault", help="absolute path of the vault (or EPISTEME_VAULT; default ~/.episteme)"
-    )
-    parser.add_argument("--project", help="default project for memory tools, e.g. fabrik")
-    return parser.parse_args(argv)
 
 
 def _print_version() -> None:
@@ -68,13 +54,11 @@ def main(argv: list[str] | None = None) -> None:
         if code := hook_main(argv[1:]):
             sys.exit(code)
         return
-    if _is_legacy(argv):
-        args = parse_args(argv)
-        print(LEGACY_NOTICE, file=sys.stderr)
-        serve_stdio(args.vault, args.project, "memory")
-        return
-    from episteme.cli import app
+    from episteme.cli import app, output
 
+    if _is_legacy(argv):
+        output.plain_error(LEGACY_NOTICE)
+        argv = ["serve", "memory", *argv]
     app(args=argv, prog_name="episteme")
 
 

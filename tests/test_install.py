@@ -305,7 +305,7 @@ def test_the_environment_is_told_apart_by_its_files(tmp_path: Path) -> None:
 
 
 def test_an_unknown_receipt_key_gives_no_command_and_runs_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / "uv-receipt.toml").write_text(RECEIPT + "[future]\nx = 1\n", encoding="utf-8")
     env = manager.environment(tmp_path)
@@ -314,32 +314,33 @@ def test_an_unknown_receipt_key_gives_no_command_and_runs_nothing(
     command = manager.add_command(env, "episteme-mod-docs", "git+https://h/d@v0.42.1")
     assert command is None
     shown = manager.fallback(env, "add", "episteme-mod-docs", "git+https://h/d@v0.42.1")
-    assert manager.run_or_print(env, command, shown) is False
-    out = capsys.readouterr().out
+    out = manager.run_all(env, [], shown)
+    assert out is not None
     assert "nothing was run" in out and "uv tool install" in out
     assert "git+https://h/d@v0.42.1" in out
 
 
 def test_other_environments_only_print_a_pip_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     env = manager.environment(tmp_path)
     monkeypatch.setattr(manager, "execute", lambda command: pytest.fail("ran"))
     shown = manager.fallback(env, "add", "d", "git+https://h/d@v1")
-    assert manager.run_or_print(env, manager.add_command(env, "d", "x"), shown) is False
-    assert "-m pip install git+https://h/d@v1" in capsys.readouterr().out
+    assert manager.add_command(env, "d", "x") is None
+    assert "-m pip install git+https://h/d@v1" in (manager.run_all(env, [], shown) or "")
     assert "pip uninstall d" in manager.fallback(env, "remove", "d", "")
 
 
 def test_on_windows_the_command_is_only_printed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(manager, "execute", lambda command: pytest.fail("ran"))
     env = uv_env(tmp_path)
     command = manager.add_command(env, "episteme-mod-docs", "git+https://h/d@v0.42.1")
-    assert manager.run_or_print(env, command, "") is False
-    out = capsys.readouterr().out
+    assert command is not None
+    out = manager.run_all(env, [command], "")
+    assert out is not None
     assert "does not reinstall itself on Windows" in out and "uv tool install" in out
 
 
@@ -374,7 +375,7 @@ def test_a_running_server_stops_the_reinstall(
     fake_ps(monkeypatch, [(4242, f"{tmp_path}{os.sep}bin{os.sep}python -m episteme serve docs")])
     monkeypatch.setattr(manager, "execute", lambda command: pytest.fail("ran"))
     with pytest.raises(manager.InstallError, match="4242"):
-        manager.run_or_print(uv_env(tmp_path), ["uv"], "")
+        manager.run_all(uv_env(tmp_path), [["uv"]], "")
 
 
 def test_not_being_able_to_check_fails_closed(
@@ -383,7 +384,7 @@ def test_not_being_able_to_check_fails_closed(
     monkeypatch.setattr(manager, "is_windows", lambda: False)  # the POSIX path
     fake_ps(monkeypatch, None)
     with pytest.raises(manager.InstallError, match="unknown"):
-        manager.run_or_print(uv_env(tmp_path), ["uv"], "")
+        manager.run_all(uv_env(tmp_path), [["uv"]], "")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="needs ps")
@@ -399,7 +400,7 @@ def test_free_environments_run_the_command(
     fake_ps(monkeypatch, [])
     ran: list[list[str]] = []
     monkeypatch.setattr(manager, "execute", ran.append)
-    assert manager.run_or_print(uv_env(tmp_path), ["uv", "tool"], "") is True
+    assert manager.run_all(uv_env(tmp_path), [["uv", "tool"]], "") is None
     assert ran == [["uv", "tool"]]
 
 
@@ -410,6 +411,17 @@ def test_execute_reports_a_missing_binary_and_a_failure(monkeypatch: pytest.Monk
     monkeypatch.setattr(shutil, "which", lambda name: sys.executable)
     with pytest.raises(manager.InstallError, match="failed"):
         manager.execute(["python", "-c", "raise SystemExit(3)"])
+
+
+def test_execute_shows_the_output_only_when_it_fails(
+    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: sys.executable)
+    code = "import sys; print('on stdout'); print('on stderr', file=sys.stderr); sys.exit({})"
+    manager.execute(["python", "-c", code.format(0)])
+    assert capfd.readouterr() == ("", "")
+    with pytest.raises(manager.InstallError, match=r"(?s)(?=.*on stdout)(?=.*on stderr)"):
+        manager.execute(["python", "-c", code.format(3)])
 
 
 # the spike, with real uv and local repos -------------------------------------------------

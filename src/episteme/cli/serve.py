@@ -6,6 +6,8 @@ from typing import Annotated
 
 import typer
 
+from episteme.cli import output
+from episteme.core.startup_error import StartupError
 from episteme.startup import serve_stdio
 
 
@@ -20,4 +22,8 @@ def serve(
     ] = None,
 ) -> None:
     """Run the MCP server of COMPONENT over stdio (a server of the episteme.servers group)."""
-    serve_stdio(vault, project, component)
+    try:
+        serve_stdio(vault, project, component)
+    except StartupError as exc:
+        output.plain_error(str(exc))
+        raise typer.Exit(2) from exc

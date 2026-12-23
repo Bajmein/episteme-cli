@@ -7,31 +7,31 @@ from typing import Annotated
 
 import typer
 
-from episteme.cli._common import VaultOption, detect_clients, fail, vault_path
+from episteme.cli import output
+from episteme.cli._common import VaultOption, client_rows, fail, vault_path
+
+Section = tuple[str, list[tuple[str, str]]]  # a title and its rows, for output.fields
 
 
-def _vault_lines(root: Path) -> list[str]:
+def _vault_section(root: Path) -> Section:
     """What the global vault looks like; fails (exit 1) when its episteme.toml is invalid."""
     from episteme.core.errors import StartupError
     from episteme.core.vault import CONFIG_FILE, load_config
 
     if not (root / CONFIG_FILE).is_file():
-        return [f"Vault: {root} (not initialized: run `episteme init`)"]
+        return f"Vault: {root} (not initialized: run `episteme init`)", []
     try:
         config = load_config(root)
     except StartupError as exc:
         fail(f"{root / CONFIG_FILE} is invalid: {exc}")
-    zones = ", ".join(zone.path for zone in config.zones)
-    backup = config.backup.dir or "off"
-    return [
-        f"Vault: {root}",
-        f"  zones: {zones}",
-        f"  backup: {backup}",
-        f"  messages: {'on' if config.messages.enabled else 'off'}",
+    return f"Vault: {root}", [
+        ("zones", ", ".join(zone.path for zone in config.zones)),
+        ("backup", str(config.backup.dir or "off")),
+        ("messages", "on" if config.messages.enabled else "off"),
     ]
 
 
-def _project_lines(root: Path | None, vault: Path) -> list[str]:
+def _project_section(root: Path | None, vault: Path) -> Section:
     from episteme.core.project_config import (
         ProjectConfigError,
         Trust,
@@ -40,25 +40,25 @@ def _project_lines(root: Path | None, vault: Path) -> list[str]:
     )
 
     if root is None:
-        return ["Project: none (no .episteme/config.toml here or above)"]
+        return "Project: none (no .episteme/config.toml here or above)", []
     state = trust_state(vault, root)
-    lines = [f"Project: {root}", f"  config: .episteme/config.toml ({state})"]
+    title, rows = f"Project: {root}", [("config", f".episteme/config.toml ({state})")]
     if state in (Trust.UNKNOWN, Trust.CHANGED):
-        return [*lines, "  not applied: confirm it with `episteme init`"]
+        return title, [*rows, ("not applied", "confirm it with `episteme init`")]
     try:
         config = load_project_config(root)
     except ProjectConfigError as exc:
-        return [*lines, f"  invalid: {exc}"]
+        return title, [*rows, ("invalid", str(exc))]
     if config is None:
-        return lines
-    lines += [
-        f"  project: {config.project or '-'}",
-        f"  components: {', '.join(config.components) or '-'}",
-        f"  clients: {', '.join(config.clients) or '-'}",
+        return title, rows
+    rows += [
+        ("project", config.project or "-"),
+        ("components", ", ".join(config.components) or "-"),
+        ("clients", ", ".join(config.clients) or "-"),
     ]
     if config.ignored:
-        lines.append(f"  ignored keys: {', '.join(config.ignored)}")
-    return lines
+        rows.append(("ignored keys", ", ".join(config.ignored)))
+    return title, rows
 
 
 def status(
@@ -75,13 +75,13 @@ def status(
 
         found = installed(component)
         if not quiet:
-            typer.echo(f"{component}: {'installed' if found else 'not installed'}")
+            say = output.success if found else output.warning
+            say(f"{component}: {'installed' if found else 'not installed'}")
         raise typer.Exit(0 if found else 1)
     from episteme.core.project_config import find_project_root
 
     root = vault_path(vault)
-    lines = _vault_lines(root)
-    lines.append("Clients:")
-    lines += [f"  {client}: {found or 'not found'}" for client, found in detect_clients()]
-    lines += _project_lines(find_project_root(Path.cwd(), root), root)
-    typer.echo("\n".join(lines))
+    vault_section = _vault_section(root)
+    project = _project_section(find_project_root(Path.cwd(), root), root)
+    for title, rows in (vault_section, ("Clients:", client_rows()), project):
+        output.fields(title, rows)

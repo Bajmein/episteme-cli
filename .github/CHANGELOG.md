@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.6] - 2026-12-22
+
 ### Corregido
 
 - `episteme add` y `episteme update` ya no se detienen por un corte puntual de red: si un repo no responde al leer sus tags, lo intentan una vez más. Si vuelve a fallar, el error muestra lo que dijo git (clave rechazada, sin conexión, sin respuesta en 60 s…) en vez de un mensaje igual para todo.
@@ -800,7 +802,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.5...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.6...HEAD
+[0.43.6]: https://github.com/Bajmein/episteme-cli/compare/v0.43.5...v0.43.6
 [0.43.5]: https://github.com/Bajmein/episteme-cli/compare/v0.43.4...v0.43.5
 [0.43.4]: https://github.com/Bajmein/episteme-cli/compare/v0.43.3...v0.43.4
 [0.43.3]: https://github.com/Bajmein/episteme-cli/compare/v0.43.2...v0.43.3

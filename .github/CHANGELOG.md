@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.8] - 2026-12-23
+
 ### Añadido
 
 - Los comandos de `episteme` muestran colores en una terminal y un spinner mientras leen tags, instalan o llaman a `claude`. Por una tubería, desde un agente o con `NO_COLOR`, el texto sale sin colores ni spinner.
@@ -824,7 +826,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.7...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.8...HEAD
+[0.43.8]: https://github.com/Bajmein/episteme-cli/compare/v0.43.7...v0.43.8
 [0.43.7]: https://github.com/Bajmein/episteme-cli/compare/v0.43.6...v0.43.7
 [0.43.6]: https://github.com/Bajmein/episteme-cli/compare/v0.43.5...v0.43.6
 [0.43.5]: https://github.com/Bajmein/episteme-cli/compare/v0.43.4...v0.43.5

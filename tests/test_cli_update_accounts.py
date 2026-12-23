@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib
 import json
 import shutil
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -162,7 +163,7 @@ def test_without_a_list_nothing_changes(world: World) -> None:
     assert code == 0, out
     assert w.acc.installed[w.other][0]["version"] == "0.43.0"
     assert all(env is None for _, env, _ in w.acc.calls)
-    assert "[" not in out.split("episteme-memory@episteme", 1)[1].split(":")[0]
+    assert f"[{w.acc.current}]" not in out
 
 
 def test_the_environment_of_each_account(world: World) -> None:
@@ -271,6 +272,7 @@ def test_config_add_takes_claude_config_dirs(world: World) -> None:
     assert w.env.run("config", "add", "claude.config_dirs", "relative")[0] == 1
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges")
 def test_ordered_compares_resolved_paths(tmp_path: Path, monkeypatch) -> None:
     real = tmp_path / "real"
     real.mkdir()

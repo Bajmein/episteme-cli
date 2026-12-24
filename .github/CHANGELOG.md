@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.13] - 2026-12-24
+
 ### Corregido
 
 - Si el registro de confianza del vault (`trust.json`) está dañado, los comandos que lo usan se detienen con la ruta y el motivo. Antes lo tomaban por vacío y, al reescribirlo, olvidaban los demás proyectos.
@@ -872,7 +874,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.12...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.13...HEAD
+[0.43.13]: https://github.com/Bajmein/episteme-cli/compare/v0.43.12...v0.43.13
 [0.43.12]: https://github.com/Bajmein/episteme-cli/compare/v0.43.11...v0.43.12
 [0.43.11]: https://github.com/Bajmein/episteme-cli/compare/v0.43.10...v0.43.11
 [0.43.10]: https://github.com/Bajmein/episteme-cli/compare/v0.43.9...v0.43.10

@@ -299,7 +299,7 @@ wheels = [
 
 [[package]]
 name = "episteme-cli"
-version = "0.43.12"
+version = "0.43.13"
 source = { editable = "." }
 dependencies = [
     { name = "mcp" },

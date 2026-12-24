@@ -75,6 +75,7 @@ Primero instalas la CLI `episteme`, una vez por máquina. Después, en cada proy
 | `python` | Skills para escribir Python |
 | `rust` | Skills para escribir Rust |
 | `git` | Skills para commits, PR y publicación |
+| `channel` | Una skill para encender o apagar los avisos por Discord de `episteme-channel`, que se instala aparte |
 
 **Necesitas** [uv](https://docs.astral.sh/uv/) (consigue Python si falta) y Git.
 
@@ -89,7 +90,7 @@ En la raíz de tu proyecto:
 
 ```bash
 episteme init          # crea el vault y enlaza el proyecto
-episteme add memory    # y docs, messages, agentic, python, rust o git, si los quieres
+episteme add memory    # y docs, messages, agentic, python, rust, git o channel, si los quieres
 ```
 
 `add` registra el servidor, los hooks y los permisos en Claude Code, agy y Copilot CLI, e instala el plugin. Luego reinicia tu agente. En Windows no instala el componente: te muestra el comando que tienes que correr.

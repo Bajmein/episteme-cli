@@ -29,6 +29,7 @@ CATALOG = {
     "episteme-python": "v0.43.2",
     "episteme-rust": "v0.43.2",
     "episteme-git": "v0.43.2",
+    "episteme-channel": "v0.43.2",
 }
 
 
@@ -148,7 +149,7 @@ def test_only_the_outdated_ones_go_up_each_in_its_scope(world) -> None:
     assert fake.events.count("claude plugin marketplace update episteme") == 1
 
 
-@pytest.mark.parametrize("group", ("python", "rust", "git"))
+@pytest.mark.parametrize("group", ("python", "rust", "git", "channel"))
 def test_a_skill_group_plugin_goes_up_and_is_not_a_python_module(world, group: str) -> None:
     env, box, fake = world
     scopes(env, **{group: "user"})

@@ -132,11 +132,23 @@ def editable_config(vault: Path, root: Path) -> ProjectConfig:
     from episteme.core.project_config import ProjectConfigError, check_writable
 
     config = approved_config(vault, root)
+    check_applied(vault)
     try:
         check_writable(vault, root)
     except ProjectConfigError as exc:
         fail(str(exc))
     return config
+
+
+def check_applied(vault: Path) -> None:
+    """Fail with the reason when the record of what ``add`` wrote is damaged or unreadable."""
+    from episteme.clients.applied import read_applied
+    from episteme.core.project_config import ProjectConfigError
+
+    try:
+        read_applied(vault)
+    except ProjectConfigError as exc:
+        fail(str(exc))
 
 
 def registered(vault: Path) -> list[Path]:

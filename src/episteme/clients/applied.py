@@ -13,14 +13,80 @@ import copy
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from episteme.clients import jsonfile
 from episteme.clients.jsonfile import JsonFile, Record
 from episteme.core.perms import make_private_dir
-from episteme.core.project_config import atomic_write
+from episteme.core.project_config import atomic_write, read_projects
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 APPLIED_FILE = "applied.json"
+
+
+def _applied_path(vault: Path) -> Path:
+    return vault / ".index" / APPLIED_FILE
+
+
+def _is_text(value: object) -> bool:
+    return isinstance(value, str)
+
+
+def _dict_of(value: object, fits: Callable[[object], bool]) -> bool:
+    return isinstance(value, dict) and all(map(fits, value.values()))
+
+
+def _list_of(value: object, fits: Callable[[object], bool]) -> bool:
+    return isinstance(value, list) and all(map(fits, value))
+
+
+def _is_path(value: object) -> bool:
+    return bool(value) and _list_of(value, _is_text)
+
+
+def _is_added(value: object) -> bool:
+    return isinstance(value, dict) and "item" in value and _is_path(value.get("path"))
+
+
+def _is_set(value: object) -> bool:
+    return isinstance(value, dict) and "value" in value and _is_path(value.get("path"))
+
+
+def _is_record(value: object) -> bool:
+    """Whether ``value`` is a record of ``jsonfile.merge``, as ``unmerge`` needs it."""
+    return (
+        isinstance(value, dict)
+        and _list_of(value.get("added"), _is_added)
+        and _list_of(value.get("set"), _is_set)
+    )
+
+
+def _is_entry(value: object) -> bool:
+    """Whether ``value`` is what is kept of one file (``_style`` checks the style)."""
+    return (
+        isinstance(value, dict)
+        and isinstance(value.get("file_created"), bool)
+        and _list_of(value.get("created"), _is_path)
+        and _dict_of(value.get("owners"), _is_record)
+    )
+
+
+def _is_state(value: object) -> bool:
+    """Whether ``value`` has the shape of one project's records."""
+    return (
+        isinstance(value, dict)
+        and _dict_of(value.get("files", {}), _is_entry)
+        and _dict_of(value.get("scopes", {}), _is_text)
+    )
+
+
+def read_applied(vault: Path) -> dict[str, Any]:
+    """The records of every project; raises ``ProjectConfigError`` when the file is damaged or
+    cannot be read."""
+    loss = "`episteme remove` then leaves what earlier `add` runs wrote"
+    return read_projects(_applied_path(vault), _is_state, loss)
 
 
 class Applied:
@@ -29,27 +95,18 @@ class Applied:
     def __init__(self, vault: Path, root: Path) -> None:
         self.vault, self.key = vault, os.path.normcase(str(root.resolve()))
         self.root = root
-        self.projects: dict[str, Any] = {}
-        try:
-            data = json.loads(self._path().read_text(encoding="utf-8"))
-            self.projects = data["projects"]
-        except (OSError, ValueError, KeyError, TypeError):
-            self.projects = {}
-        if not isinstance(self.projects, dict):
-            self.projects = {}
+        self.projects = read_applied(vault)
         state = self.projects.setdefault(self.key, {})
         self.files: dict[str, Any] = state.setdefault("files", {})
         self.scopes: dict[str, str] = state.setdefault("scopes", {})
 
-    def _path(self) -> Path:
-        return self.vault / ".index" / APPLIED_FILE
-
     def save(self) -> None:
         if not self.files and not self.scopes:
             self.projects.pop(self.key, None)
-        make_private_dir(self._path().parent)
+        path = _applied_path(self.vault)
+        make_private_dir(path.parent)
         text = json.dumps({"version": 1, "projects": self.projects}, indent=2, sort_keys=True)
-        atomic_write(self._path(), text + "\n")
+        atomic_write(path, text + "\n")
 
     def apply(
         self, rel: str, owner: str, fragment: dict[str, Any], before: JsonFile | None = None

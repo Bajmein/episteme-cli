@@ -18,7 +18,7 @@ from episteme.core.project_config import (
     Trust,
     record_trust,
     trust_state,
-    trusted_components,
+    trusted_config,
 )
 from episteme.core.vault import load_config
 from episteme.startup import DEFAULT_TOML
@@ -292,12 +292,14 @@ def test_init_does_not_flag_an_installed_component(
     assert "not installed" not in out
 
 
-def test_trusted_components_needs_a_trusted_config(env: Env) -> None:
+def test_trusted_config_needs_a_trusted_file(env: Env) -> None:
     env.run("init")
-    assert trusted_components(env.vault, env.project) == ()
+    config = trusted_config(env.vault, env.project)
+    assert config is not None and config.components == ()
     (env.project / ".episteme" / "config.toml").write_text(
         'components = ["docs"]\n', encoding="utf-8"
     )
-    assert trusted_components(env.vault, env.project) == ()  # changed since it was trusted
+    assert trusted_config(env.vault, env.project) is None  # changed since it was trusted
     record_trust(env.vault, env.project)
-    assert trusted_components(env.vault, env.project) == ("docs",)
+    config = trusted_config(env.vault, env.project)
+    assert config is not None and config.components == ("docs",)

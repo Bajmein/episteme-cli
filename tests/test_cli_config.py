@@ -312,6 +312,39 @@ def test_a_registry_that_cannot_be_read_is_not_overwritten(
     assert registry.read_bytes() == before
 
 
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        b"",
+        b'{"version": 1, "proj',
+        b"\xff",
+        b"[]",
+        b"{}",
+        b'{"projects": []}',
+        b'{"projects": {"/p": 1}}',
+        b"[" * 100000,
+    ],
+    ids=["empty", "cut", "not-utf8", "list", "no-projects", "projects-list", "number", "nested"],
+)
+def test_a_damaged_registry_is_not_overwritten(env: Env, damaged: bytes, tmp_path: Path) -> None:
+    env.run("init")
+    registry = env.vault / ".index" / "trust.json"
+    registry.write_bytes(damaged)
+    other = tmp_path / "other"
+    (other / ".git").mkdir(parents=True)
+    os.chdir(other)
+    code, out = env.run("init")
+    assert code == 1 and f"{registry} is damaged" in out
+    assert not (other / ".episteme" / "config.toml").exists()
+    assert pc.trusted_projects(env.vault) == []  # episteme-messages calls it without a guard
+    os.chdir(env.project)
+    for command in (("init", "--yes"), ("config", "set", "--local", "project", "x")):
+        code, out = env.run(*command)
+        assert code == 1 and f"{registry} is damaged" in out
+    assert f"{registry} is damaged" in env.run("status")[1]
+    assert registry.read_bytes() == damaged
+
+
 @PERMISSIONS
 @pytest.mark.parametrize(
     "case",

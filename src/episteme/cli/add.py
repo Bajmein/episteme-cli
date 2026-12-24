@@ -13,6 +13,7 @@ from episteme.cli import output
 from episteme.cli._activate import ClientOption, ScopeOption, Target, activate
 from episteme.cli._common import (
     ALL_COMPONENTS,
+    check_applied,
     check_component,
     editable_config,
     existing_vault,
@@ -127,6 +128,7 @@ def add(
     if source and not component:
         fail("--source needs the component it is for.")
     vault_dir = existing_vault(None)
+    check_applied(vault_dir)  # before `link_project` writes the project's config
     root, declared = link_project(vault_dir, False)
     editable_config(vault_dir, root)  # before installing the module
     options = ["--root", str(root)]

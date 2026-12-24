@@ -24,10 +24,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeGuard
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
 
     import tomlkit
 
@@ -311,7 +311,7 @@ def read_project_bytes(root: Path) -> bytes | None:
 def _load_toml(root: Path, data: bytes) -> dict:
     try:
         return tomllib.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+    except (ValueError, RecursionError) as exc:  # not UTF-8, not TOML or beyond a parser limit
         raise ProjectConfigError(f"cannot read {config_path(root)}: {exc}.") from exc
 
 
@@ -357,17 +357,39 @@ def _trust_key(root: Path) -> str:
     return os.path.normcase(str(root.resolve()))
 
 
-def _read_trust(vault: Path) -> dict[str, str]:
-    """The registry's ``projects``; a missing or damaged file is an empty registry. One that
-    cannot be read raises: taken for empty, the next write would forget every project."""
-    path = _trust_path(vault)
+def _can_be_root(key: str) -> bool:
+    """Whether ``key`` can be the path of a project: ``stat`` refuses a NUL with a ValueError, and
+    a relative path would mean another folder on every run."""
+    return os.path.isabs(key) and "\0" not in key
+
+
+def _well_formed(projects: object, fits: Callable[[object], bool]) -> TypeGuard[dict]:
+    return isinstance(projects, dict) and all(
+        _can_be_root(key) and fits(value) for key, value in projects.items()
+    )
+
+
+def read_projects(path: Path, fits: Callable[[object], bool], loss: str) -> dict:
+    """The ``projects`` of the registry at ``path``, each value checked with ``fits``; empty when
+    there is no file. One that is damaged or cannot be read raises: taken for empty, the next
+    write would lose what it holds. ``loss`` tells the person what deleting it costs."""
     try:
-        projects = json.loads(path.read_text(encoding="utf-8"))["projects"]
-    except (FileNotFoundError, NotADirectoryError, ValueError, KeyError, TypeError):
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, NotADirectoryError):
         return {}
     except OSError as exc:
         raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.") from exc
-    return projects if isinstance(projects, dict) else {}
+    except (ValueError, RecursionError):  # not JSON, not UTF-8 or nested too deep
+        data = None
+    projects = data.get("projects") if isinstance(data, dict) else None
+    if not _well_formed(projects, fits):
+        raise ProjectConfigError(f"{path} is damaged: restore it, or delete it ({loss}).")
+    return projects
+
+
+def _read_trust(vault: Path) -> dict[str, str]:
+    loss = "each project then has to be confirmed again with `episteme init`"
+    return read_projects(_trust_path(vault), lambda value: isinstance(value, str), loss)
 
 
 def _prepare_registry(vault: Path) -> None:
@@ -447,13 +469,6 @@ def trusted_config(vault: Path, root: Path) -> ProjectConfig | None:
         return parse_project_config(root, data)
     except ProjectConfigError:
         return None
-
-
-def trusted_components(vault: Path, root: Path) -> tuple[str, ...]:
-    """The ``components`` of ``root``'s trusted ``config.toml``; empty when it is absent, not
-    trusted or invalid."""
-    config = trusted_config(vault, root)
-    return config.components if config else ()
 
 
 def trusted_projects(vault: Path) -> list[Path]:

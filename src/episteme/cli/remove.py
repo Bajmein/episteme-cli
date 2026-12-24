@@ -64,24 +64,20 @@ def deactivate(vault: Path, root: Path, component: str) -> None:
     applied.save()
 
 
-def _why_keep(vault: Path, project: Path, component: str) -> str | None:
+def _why_keep(project: Path, component: str) -> str | None:
     """Why ``component`` has to stay installed for ``project``; None when it does not. A config
-    that cannot be read may list it."""
-    from episteme.core.project_config import (
-        ProjectConfigError,
-        read_project_bytes,
-        trusted_components,
-    )
+    that cannot be read may list it, and one edited since it was trusted still counts."""
+    from episteme.core.project_config import ProjectConfigError, load_project_config
 
     try:
-        read_project_bytes(project)
+        config = load_project_config(project)
     except ProjectConfigError as exc:
-        return str(exc).rstrip(".")
-    return f"still active in {project}" if component in trusted_components(vault, project) else None
+        return f"{project}: {str(exc).rstrip('.')}"
+    return f"still active in {project}" if config and component in config.components else None
 
 
 def _reasons_to_keep(vault: Path, component: str) -> list[str]:
-    reasons = [_why_keep(vault, project, component) for project in registered(vault)]
+    reasons = [_why_keep(project, component) for project in registered(vault)]
     return [reason for reason in reasons if reason]
 
 

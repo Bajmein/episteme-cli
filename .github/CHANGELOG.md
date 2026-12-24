@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.12] - 2026-12-24
+
 ### Añadido
 
 - Componente `channel`: `episteme add channel` activa el plugin `episteme-channel@episteme`, con la skill `/episteme-channel:toggle`, que enciende o apaga los avisos y preguntas por Discord. El comando `episteme-channel` se instala aparte.
@@ -864,7 +866,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.11...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.12...HEAD
+[0.43.12]: https://github.com/Bajmein/episteme-cli/compare/v0.43.11...v0.43.12
 [0.43.11]: https://github.com/Bajmein/episteme-cli/compare/v0.43.10...v0.43.11
 [0.43.10]: https://github.com/Bajmein/episteme-cli/compare/v0.43.9...v0.43.10
 [0.43.9]: https://github.com/Bajmein/episteme-cli/compare/v0.43.8...v0.43.9

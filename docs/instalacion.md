@@ -20,7 +20,7 @@ episteme init          # crea el vault (~/.episteme) y enlaza el proyecto: .epis
 episteme add memory    # instala el módulo, registra su MCP y sus hooks y, para Claude Code, instala el plugin
 ```
 
-Con SSH, usa `git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.11` en la primera línea. `episteme add docs`, `episteme add messages`, `episteme add agentic`, `episteme add python`, `episteme add rust` y `episteme add git` suman los demás; sin argumento, `add` instala los que el proyecto ya declara en su `.episteme/config.toml` (pide confirmación en una terminal).
+Con SSH, usa `git+ssh://git@github.com/Bajmein/episteme-cli@v0.43.11` en la primera línea. `episteme add docs`, `episteme add messages`, `episteme add agentic`, `episteme add python`, `episteme add rust`, `episteme add git` y `episteme add channel` suman los demás; sin argumento, `add` instala los que el proyecto ya declara en su `.episteme/config.toml` (pide confirmación en una terminal).
 
 `add` escribe, para cada cliente que encuentra en la máquina (o solo el de `--client claude|agy|copilot`), el servidor `episteme-<componente>` (`.mcp.json`, `.agents/mcp_config.json`, `.github/mcp.json`), los hooks y los permisos; el detalle y cómo se deshace está en [Añadir y quitar componentes](#añadir-y-quitar-componentes). Para Claude Code, además, añade el marketplace `episteme` (`Bajmein/episteme-marketplace`) e instala el plugin `episteme-<componente>@episteme` con scope `local` (o `project`, con `--scope project`). Los archivos de Claude Code quedan en `.claude/settings.local.json` y el `.mcp.json` en la raíz: no los versiones si el proyecto es compartido.
 

@@ -24,7 +24,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeGuard
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -311,7 +311,7 @@ def read_project_bytes(root: Path) -> bytes | None:
 def _load_toml(root: Path, data: bytes) -> dict:
     try:
         return tomllib.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError) as exc:
+    except (ValueError, RecursionError) as exc:  # not UTF-8, not TOML or beyond a parser limit
         raise ProjectConfigError(f"cannot read {config_path(root)}: {exc}.") from exc
 
 
@@ -357,6 +357,18 @@ def _trust_key(root: Path) -> str:
     return os.path.normcase(str(root.resolve()))
 
 
+def _can_be_root(key: str) -> bool:
+    """Whether ``key`` can be the path of a project: ``stat`` refuses a NUL with a ValueError, and
+    a relative path would mean another folder on every run."""
+    return os.path.isabs(key) and "\0" not in key
+
+
+def _well_formed(projects: object, fits: Callable[[object], bool]) -> TypeGuard[dict]:
+    return isinstance(projects, dict) and all(
+        _can_be_root(key) and fits(value) for key, value in projects.items()
+    )
+
+
 def read_projects(path: Path, fits: Callable[[object], bool], loss: str) -> dict:
     """The ``projects`` of the registry at ``path``, each value checked with ``fits``; empty when
     there is no file. One that is damaged or cannot be read raises: taken for empty, the next
@@ -370,7 +382,7 @@ def read_projects(path: Path, fits: Callable[[object], bool], loss: str) -> dict
     except (ValueError, RecursionError):  # not JSON, not UTF-8 or nested too deep
         data = None
     projects = data.get("projects") if isinstance(data, dict) else None
-    if not isinstance(projects, dict) or not all(map(fits, projects.values())):
+    if not _well_formed(projects, fits):
         raise ProjectConfigError(f"{path} is damaged: restore it, or delete it ({loss}).")
     return projects
 

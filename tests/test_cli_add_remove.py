@@ -734,8 +734,9 @@ def test_uninstall_keeps_the_module_when_another_config_cannot_be_read(
         ('components = ["memory"]\nnope = 1\nclients = 3\n', "clients must be"),
         ('components = ["memory"]\n# edited by hand\n', "still active in"),
         ("a = " + "[" * 30000, "cannot read"),
+        ("a = " + "1" * 5000, "cannot read"),  # over int's digit limit: a plain ValueError
     ],
-    ids=["broken", "invalid", "edited", "nested"],
+    ids=["broken", "invalid", "edited", "nested", "digits"],
 )
 def test_uninstall_keeps_the_module_when_another_config_was_changed_by_hand(
     env: Env, machine: Machine, tmp_path: Path, case: tuple[str, str]
@@ -748,6 +749,22 @@ def test_uninstall_keeps_the_module_when_another_config_was_changed_by_hand(
     code, out = env.run("remove", "memory", "--uninstall")
     assert code == 0 and "memory stays installed: " in out and reason in out
     assert machine.ran == []
+
+
+@pytest.mark.parametrize("key", ["", "relative", "/a\0b"])
+def test_uninstall_stops_on_a_registry_with_an_impossible_path(
+    env: Env, machine: Machine, key: str
+) -> None:
+    machine.installed.add("memory")
+    env.run("add", "memory")
+    registry = env.vault / ".index" / "trust.json"
+    data = json.loads(registry.read_text(encoding="utf-8"))
+    data["projects"][key] = "0"
+    registry.write_text(json.dumps(data), encoding="utf-8")
+    before = registry.read_bytes()
+    code, out = env.run("remove", "memory", "--uninstall")
+    assert code == 1 and f"{registry} is damaged" in out
+    assert registry.read_bytes() == before and machine.ran == []
 
 
 def test_uninstall_forgets_projects_that_no_longer_exist_before_counting(

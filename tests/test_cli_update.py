@@ -228,9 +228,10 @@ def test_a_failing_resync_is_reported_and_the_others_still_run(
     assert code == 1 and len(machine.spawned) == 2 and "could not resync" in out
 
 
-def test_a_damaged_applied_json_stops_before_installing(box: tuple[Env, Box]) -> None:
+@pytest.mark.parametrize("name", ["applied.json", "trust.json"])
+def test_a_damaged_registry_stops_before_installing(box: tuple[Env, Box], name: str) -> None:
     env, machine = box
-    path = env.vault / ".index" / "applied.json"
+    path = env.vault / ".index" / name
     path.write_text("{nope", encoding="utf-8")
     (env.project / ".episteme" / "config.toml").unlink()
     code, out = env.run("update")

@@ -13,12 +13,15 @@ import copy
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from episteme.clients import jsonfile
 from episteme.clients.jsonfile import JsonFile, Record
 from episteme.core.perms import make_private_dir
 from episteme.core.project_config import atomic_write, read_projects
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 APPLIED_FILE = "applied.json"
 
@@ -27,10 +30,55 @@ def _applied_path(vault: Path) -> Path:
     return vault / ".index" / APPLIED_FILE
 
 
+def _is_text(value: object) -> bool:
+    return isinstance(value, str)
+
+
+def _dict_of(value: object, fits: Callable[[object], bool]) -> bool:
+    return isinstance(value, dict) and all(map(fits, value.values()))
+
+
+def _list_of(value: object, fits: Callable[[object], bool]) -> bool:
+    return isinstance(value, list) and all(map(fits, value))
+
+
+def _is_path(value: object) -> bool:
+    return bool(value) and _list_of(value, _is_text)
+
+
+def _is_added(value: object) -> bool:
+    return isinstance(value, dict) and "item" in value and _is_path(value.get("path"))
+
+
+def _is_set(value: object) -> bool:
+    return isinstance(value, dict) and "value" in value and _is_path(value.get("path"))
+
+
+def _is_record(value: object) -> bool:
+    """Whether ``value`` is a record of ``jsonfile.merge``, as ``unmerge`` needs it."""
+    return (
+        isinstance(value, dict)
+        and _list_of(value.get("added"), _is_added)
+        and _list_of(value.get("set"), _is_set)
+    )
+
+
+def _is_entry(value: object) -> bool:
+    """Whether ``value`` is what is kept of one file (``_style`` checks the style)."""
+    return (
+        isinstance(value, dict)
+        and isinstance(value.get("file_created"), bool)
+        and _list_of(value.get("created"), _is_path)
+        and _dict_of(value.get("owners"), _is_record)
+    )
+
+
 def _is_state(value: object) -> bool:
     """Whether ``value`` has the shape of one project's records."""
-    return isinstance(value, dict) and all(
-        isinstance(value.get(key, {}), dict) for key in ("files", "scopes")
+    return (
+        isinstance(value, dict)
+        and _dict_of(value.get("files", {}), _is_entry)
+        and _dict_of(value.get("scopes", {}), _is_text)
     )
 
 

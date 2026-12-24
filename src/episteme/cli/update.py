@@ -310,8 +310,8 @@ def update() -> None:
     if not updatable(env):
         install(env, [], manager.fallback(env, "update", "", ""), "")  # always exits
     listed = claude_dirs(vault)
+    check_applied(vault)  # `resync` needs it: say so before anything changes
     projects = registered(vault)
-    check_applied(vault)  # `resync` needs it: say so before anything is installed
     accounts = plugin_accounts(vault, projects, listed)
     wanted = arguments(env)
     found = pieces(wanted)

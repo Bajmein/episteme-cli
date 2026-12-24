@@ -232,8 +232,9 @@ def test_a_damaged_applied_json_stops_before_installing(box: tuple[Env, Box]) ->
     env, machine = box
     path = env.vault / ".index" / "applied.json"
     path.write_text("{nope", encoding="utf-8")
+    (env.project / ".episteme" / "config.toml").unlink()
     code, out = env.run("update")
-    assert code == 1 and f"{path} is damaged" in out
+    assert code == 1 and f"{path} is damaged" in out and "forgot" not in out
     assert machine.ran == [] and machine.spawned == []
     assert path.read_text(encoding="utf-8") == "{nope"
 

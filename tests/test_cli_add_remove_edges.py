@@ -167,6 +167,50 @@ def test_a_damaged_applied_json_stops_before_any_change(
     assert snapshot(env) == before and len(fake.calls) == calls
 
 
+ENTRY = {"file_created": True, "created": [], "owners": {}}
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"scopes": {"memory": 1}},
+        {"files": {".mcp.json": {}}},
+        {"files": {".mcp.json": {**ENTRY, "file_created": None}}},
+        {"files": {".mcp.json": {**ENTRY, "created": None}}},
+        {"files": {".mcp.json": {**ENTRY, "created": [[]]}}},
+        {"files": {".mcp.json": {**ENTRY, "owners": []}}},
+        {"files": {".mcp.json": {**ENTRY, "owners": {"memory": {}}}}},
+        {"files": {".mcp.json": {**ENTRY, "owners": {"memory": {"added": [1], "set": []}}}}},
+        {"files": {".mcp.json": {
+            **ENTRY, "owners": {"memory": {"added": [], "set": [{"path": ["a"]}]}}}}},
+    ],
+)
+def test_an_applied_json_damaged_inside_stops_before_any_change(
+    env: Env, fake: FakeClaude, state: dict
+) -> None:
+    env.run("add", "memory")
+    path = env.vault / ".index" / "applied.json"
+    (key,) = json.loads(path.read_text(encoding="utf-8"))["projects"]
+    path.write_text(json.dumps({"projects": {key: state}}), encoding="utf-8")
+    before, calls = snapshot(env), len(fake.calls)
+    code, out = env.run("remove", "memory")
+    assert code == 1 and f"{path} is damaged" in out
+    assert snapshot(env) == before and len(fake.calls) == calls
+
+
+def test_a_damaged_applied_json_stops_add_before_linking_the_project(
+    env: Env, fake: FakeClaude
+) -> None:
+    config = env.project / ".episteme" / "config.toml"
+    config.unlink()
+    trust = env.vault / ".index" / "trust.json"
+    before = trust.read_bytes()
+    (env.vault / ".index" / "applied.json").write_text("{nope", encoding="utf-8")
+    code, out = env.run("add", "memory")
+    assert code == 1 and "applied.json is damaged" in out
+    assert not config.exists() and trust.read_bytes() == before
+
+
 @PERMISSIONS
 def test_an_applied_json_that_cannot_be_read_is_not_overwritten(
     env: Env, fake: FakeClaude, locked: Callable[[Path, int], None]

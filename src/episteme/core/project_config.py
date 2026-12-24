@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
 
     import tomlkit
 
@@ -357,17 +357,27 @@ def _trust_key(root: Path) -> str:
     return os.path.normcase(str(root.resolve()))
 
 
-def _read_trust(vault: Path) -> dict[str, str]:
-    """The registry's ``projects``; a missing or damaged file is an empty registry. One that
-    cannot be read raises: taken for empty, the next write would forget every project."""
-    path = _trust_path(vault)
+def read_projects(path: Path, fits: Callable[[object], bool], loss: str) -> dict:
+    """The ``projects`` of the registry at ``path``, each value checked with ``fits``; empty when
+    there is no file. One that is damaged or cannot be read raises: taken for empty, the next
+    write would lose what it holds. ``loss`` tells the person what deleting it costs."""
     try:
-        projects = json.loads(path.read_text(encoding="utf-8"))["projects"]
-    except (FileNotFoundError, NotADirectoryError, ValueError, KeyError, TypeError):
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, NotADirectoryError):
         return {}
     except OSError as exc:
         raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.") from exc
-    return projects if isinstance(projects, dict) else {}
+    except ValueError:
+        data = None
+    projects = data.get("projects") if isinstance(data, dict) else None
+    if not isinstance(projects, dict) or not all(map(fits, projects.values())):
+        raise ProjectConfigError(f"{path} is damaged: restore it, or delete it ({loss}).")
+    return projects
+
+
+def _read_trust(vault: Path) -> dict[str, str]:
+    loss = "each project then has to be confirmed again with `episteme init`"
+    return read_projects(_trust_path(vault), lambda value: isinstance(value, str), loss)
 
 
 def _prepare_registry(vault: Path) -> None:
@@ -447,13 +457,6 @@ def trusted_config(vault: Path, root: Path) -> ProjectConfig | None:
         return parse_project_config(root, data)
     except ProjectConfigError:
         return None
-
-
-def trusted_components(vault: Path, root: Path) -> tuple[str, ...]:
-    """The ``components`` of ``root``'s trusted ``config.toml``; empty when it is absent, not
-    trusted or invalid."""
-    config = trusted_config(vault, root)
-    return config.components if config else ()
 
 
 def trusted_projects(vault: Path) -> list[Path]:

@@ -139,11 +139,55 @@ def test_losing_applied_json_never_deletes_anything(env: Env, fake: FakeClaude) 
     assert "mine" in read(env, ".mcp.json")["mcpServers"]
 
 
-def test_a_corrupt_applied_json_is_treated_as_empty(env: Env, fake: FakeClaude) -> None:
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        b"",
+        b'{"version": 1, "proj',
+        b"\xff",
+        b"[]",
+        b"{}",
+        b'{"projects": []}',
+        b'{"projects": {"/p": []}}',
+        b'{"projects": {"/p": {"files": []}}}',
+        b'{"projects": {"/p": {"scopes": null}}}',
+    ],
+)
+def test_a_damaged_applied_json_stops_before_any_change(
+    env: Env, fake: FakeClaude, damaged: bytes
+) -> None:
     env.run("add", "memory")
+    path = env.vault / ".index" / "applied.json"
+    path.write_bytes(damaged)
+    before, calls = snapshot(env), len(fake.calls)
+    for command in (("remove", "memory"), ("add", "docs")):
+        code, out = env.run(*command)
+        assert code == 1 and f"{path} is damaged" in out
+    assert path.read_bytes() == damaged
+    assert snapshot(env) == before and len(fake.calls) == calls
+
+
+@PERMISSIONS
+def test_an_applied_json_that_cannot_be_read_is_not_overwritten(
+    env: Env, fake: FakeClaude, locked: Callable[[Path, int], None]
+) -> None:
+    env.run("add", "memory")
+    path = env.vault / ".index" / "applied.json"
+    before = path.read_bytes()
+    locked(path, 0o000)
+    code, out = env.run("remove", "memory")
+    assert code == 1 and f"cannot read {path}: Permission denied." in out
+    path.chmod(0o600)
+    assert path.read_bytes() == before
+
+
+def test_a_damaged_applied_json_stops_add_before_installing_the_module(
+    env: Env, machine: Machine
+) -> None:
     (env.vault / ".index" / "applied.json").write_text("{nope", encoding="utf-8")
-    assert env.run("remove", "memory")[0] == 0
-    assert env.run("add", "docs")[0] == 0
+    code, out = env.run("add", "memory")
+    assert code == 1 and "applied.json is damaged" in out
+    assert machine.ran == []
 
 
 def test_a_hostile_applied_json_does_not_crash_or_escape(env: Env, fake: FakeClaude) -> None:

@@ -727,6 +727,28 @@ def test_uninstall_keeps_the_module_when_another_config_cannot_be_read(
     assert machine.ran == []
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        ('components = ["memory"\n', "cannot read"),
+        ('components = ["memory"]\nnope = 1\nclients = 3\n', "clients must be"),
+        ('components = ["memory"]\n# edited by hand\n', "still active in"),
+    ],
+    ids=["broken", "invalid", "edited"],
+)
+def test_uninstall_keeps_the_module_when_another_config_was_changed_by_hand(
+    env: Env, machine: Machine, tmp_path: Path, case: tuple[str, str]
+) -> None:
+    text, reason = case
+    machine.installed.add("memory")
+    env.run("add", "memory")
+    other = other_project(env, tmp_path, "memory")
+    project_config.config_path(other).write_text(text, encoding="utf-8")
+    code, out = env.run("remove", "memory", "--uninstall")
+    assert code == 0 and "memory stays installed: " in out and reason in out
+    assert machine.ran == []
+
+
 def test_uninstall_forgets_projects_that_no_longer_exist_before_counting(
     env: Env, machine: Machine, tmp_path: Path
 ) -> None:

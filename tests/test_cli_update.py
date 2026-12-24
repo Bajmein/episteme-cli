@@ -228,6 +228,16 @@ def test_a_failing_resync_is_reported_and_the_others_still_run(
     assert code == 1 and len(machine.spawned) == 2 and "could not resync" in out
 
 
+def test_a_damaged_applied_json_stops_before_installing(box: tuple[Env, Box]) -> None:
+    env, machine = box
+    path = env.vault / ".index" / "applied.json"
+    path.write_text("{nope", encoding="utf-8")
+    code, out = env.run("update")
+    assert code == 1 and f"{path} is damaged" in out
+    assert machine.ran == [] and machine.spawned == []
+    assert path.read_text(encoding="utf-8") == "{nope"
+
+
 def test_projects_that_are_gone_are_forgotten_not_resynced(box: tuple[Env, Box]) -> None:
     env, machine = box
     (env.project / ".episteme" / "config.toml").unlink()

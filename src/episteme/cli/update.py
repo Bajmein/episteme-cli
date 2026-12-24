@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import typer
 
 from episteme.cli import output
-from episteme.cli._common import existing_vault, fail, install, registered
+from episteme.cli._common import check_applied, existing_vault, fail, install, registered
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -311,6 +311,7 @@ def update() -> None:
         install(env, [], manager.fallback(env, "update", "", ""), "")  # always exits
     listed = claude_dirs(vault)
     projects = registered(vault)
+    check_applied(vault)  # `resync` needs it: say so before anything is installed
     accounts = plugin_accounts(vault, projects, listed)
     wanted = arguments(env)
     found = pieces(wanted)

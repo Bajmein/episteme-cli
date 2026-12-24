@@ -4,6 +4,11 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Corregido
+
+- Si el registro de confianza (`trust.json`) o el de lo que escribió `add` (`applied.json`) del vault está dañado, `init`, `add`, `remove`, `update` y `config --local` se detienen con la ruta y el motivo. Antes lo tomaban por vacío y lo reescribían: se olvidaban los demás proyectos, o `remove` ya no podía deshacer lo escrito. Un `applied.json` que no se puede leer, igual.
+- `episteme remove <componente> --uninstall` no desinstala el módulo si otro proyecto registrado que lo usa tiene el `config.toml` roto, o cambiado a mano y sin confirmar.
+
 ## [0.43.12] - 2026-12-24
 
 ### Añadido

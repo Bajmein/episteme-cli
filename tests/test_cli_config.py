@@ -322,7 +322,9 @@ def test_a_registry_that_cannot_be_read_is_not_overwritten(
         b"{}",
         b'{"projects": []}',
         b'{"projects": {"/p": 1}}',
+        b"[" * 100000,
     ],
+    ids=["empty", "cut", "not-utf8", "list", "no-projects", "projects-list", "number", "nested"],
 )
 def test_a_damaged_registry_is_not_overwritten(env: Env, damaged: bytes, tmp_path: Path) -> None:
     env.run("init")

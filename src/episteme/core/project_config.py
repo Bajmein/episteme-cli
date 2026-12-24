@@ -311,7 +311,7 @@ def read_project_bytes(root: Path) -> bytes | None:
 def _load_toml(root: Path, data: bytes) -> dict:
     try:
         return tomllib.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError) as exc:
         raise ProjectConfigError(f"cannot read {config_path(root)}: {exc}.") from exc
 
 
@@ -367,7 +367,7 @@ def read_projects(path: Path, fits: Callable[[object], bool], loss: str) -> dict
         return {}
     except OSError as exc:
         raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.") from exc
-    except ValueError:
+    except (ValueError, RecursionError):  # not JSON, not UTF-8 or nested too deep
         data = None
     projects = data.get("projects") if isinstance(data, dict) else None
     if not isinstance(projects, dict) or not all(map(fits, projects.values())):

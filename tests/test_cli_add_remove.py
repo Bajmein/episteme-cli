@@ -733,8 +733,9 @@ def test_uninstall_keeps_the_module_when_another_config_cannot_be_read(
         ('components = ["memory"\n', "cannot read"),
         ('components = ["memory"]\nnope = 1\nclients = 3\n', "clients must be"),
         ('components = ["memory"]\n# edited by hand\n', "still active in"),
+        ("a = " + "[" * 30000, "cannot read"),
     ],
-    ids=["broken", "invalid", "edited"],
+    ids=["broken", "invalid", "edited", "nested"],
 )
 def test_uninstall_keeps_the_module_when_another_config_was_changed_by_hand(
     env: Env, machine: Machine, tmp_path: Path, case: tuple[str, str]

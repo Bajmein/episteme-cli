@@ -34,7 +34,8 @@ if TYPE_CHECKING:
 PROJECT_DIR = ".episteme"
 PROJECT_FILE = "config.toml"
 TRUST_FILE = "trust.json"
-PLUGIN_ONLY = ("agentic", "python", "rust", "git")  # no package: only a Claude Code plugin
+# No package: only a Claude Code plugin.
+PLUGIN_ONLY = ("agentic", "python", "rust", "git", "channel")
 COMPONENTS = ("memory", "docs", "messages", *PLUGIN_ONLY)
 CLIENTS = ("claude", "agy", "copilot")
 MAX_BYTES = 65536

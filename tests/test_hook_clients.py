@@ -90,7 +90,7 @@ def test_startup_names_an_active_component_that_is_not_installed(
 ) -> None:
     _tag(monkeypatch, None)
     assert dispatch._startup_notices(("docs",)) == ["falta el componente docs: episteme add docs"]
-    groups = ("agentic", "python", "rust", "git")  # plugins only: no package to miss
+    groups = ("agentic", "python", "rust", "git", "channel")  # plugins only: no package to miss
     assert dispatch._startup_notices(groups) == []
 
 

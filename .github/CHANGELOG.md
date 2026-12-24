@@ -4,6 +4,10 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Añadido
+
+- Componente `channel`: `episteme add channel` activa el plugin `episteme-channel@episteme`, con la skill `/episteme-channel:toggle`, que enciende o apaga los avisos y preguntas por Discord. El comando `episteme-channel` se instala aparte.
+
 ## [0.43.11] - 2026-12-23
 
 ### Cambiado

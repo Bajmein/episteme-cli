@@ -439,3 +439,21 @@ def test_a_corrupt_index_in_a_closed_folder_fails_naming_the_path_and_the_mode(
     with pytest.raises(EpistemeError) as err:
         Index(Vault(vault))
     assert err.value.code == "read_only_zone" and "0500" in str(err.value)
+
+
+def test_a_busy_index_in_a_closed_folder_is_waited_for(vault: Path, monkeypatch) -> None:
+    """A lock is another process at work, even when the folder is closed: wait, do not fail."""
+    ix = Index(Vault(vault))
+    ix.conn.close()
+    real, tries = ix._connect_open, []
+
+    def busy_once() -> sqlite3.Connection:
+        tries.append(1)
+        if len(tries) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real()
+
+    monkeypatch.setattr(ix, "_connect_open", busy_once)
+    monkeypatch.setattr(os, "access", lambda *_: False)
+    ix._open().close()
+    assert len(tries) == 2

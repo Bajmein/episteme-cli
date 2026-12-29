@@ -128,7 +128,8 @@ class Index:
         try:
             return self._connect_open()
         except sqlite3.OperationalError as exc:
-            self._fail_if_closed(exc)
+            if not _is_lock(exc):  # a busy index is waited for in _open
+                self._fail_if_closed(exc)
             raise
 
     def _fail_if_closed(self, exc: Exception) -> None:

@@ -9,7 +9,7 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 - `episteme add` y `episteme update` en Windows encuentran el plugin local aunque el registro de Claude Code escriba la carpeta del proyecto con otras mayúsculas.
 - `episteme update`: lo que dijo `claude` en el aviso de un plugin que no sube se muestra sin caracteres de control y recortado a 300 caracteres.
 - `episteme update` en Windows: un `git ls-remote` que agota su plazo o se interrumpe con Ctrl-C se termina con todo su árbol de procesos (`taskkill /T /F`), y ya no deja `ssh` ni `git-remote-https` colgados.
-- Con `.index` cerrada (p. ej. `0500`), el servidor responde con un error de una línea que nombra la ruta y el permiso, en vez de `unable to open database file`.
+- En Linux y macOS, con `.index` cerrada (p. ej. `0500`), el servidor responde con un error de una línea que nombra la ruta y el permiso, en vez de `unable to open database file`.
 
 ## [0.43.15] - 2026-12-29
 

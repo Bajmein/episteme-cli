@@ -156,6 +156,9 @@ def _kill_tree(child: subprocess.Popen[str]) -> None:
         )
     except (OSError, subprocess.TimeoutExpired):
         child.kill()
+    except BaseException:  # a second Ctrl-C while taskkill runs: git still has to go
+        child.kill()
+        raise
     else:
         if done.returncode != 0:
             child.kill()

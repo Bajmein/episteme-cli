@@ -312,6 +312,18 @@ def test_on_windows_a_failing_taskkill_falls_back_to_killing_git(monkeypatch, fa
     assert child.killed
 
 
+def test_on_windows_a_second_ctrl_c_during_taskkill_still_kills_git(monkeypatch) -> None:
+    def fake_run(argv, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(update.subprocess, "run", fake_run)
+    child = _Child()
+    with pytest.raises(KeyboardInterrupt):
+        update._signal(cast(subprocess.Popen[str], child), hard=True)
+    assert child.killed
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX: signals the process group")
 def test_on_posix_a_stopped_git_gets_a_signal_to_its_group_not_taskkill(monkeypatch) -> None:
     sent: list[tuple[int, int]] = []

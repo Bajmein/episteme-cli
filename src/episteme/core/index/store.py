@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from episteme.core.errors import INDEX_UNAVAILABLE, EpistemeError
+from episteme.core.errors import READ_ONLY_ZONE, EpistemeError
 from episteme.core.index.ingest import build_resolver, insert_note, relink
 from episteme.core.index.query import Built, build_where, extra_filters
 from episteme.core.index.schema import (
@@ -136,7 +136,7 @@ class Index:
         if os.access(self.dir, os.W_OK):
             return
         raise EpistemeError(
-            INDEX_UNAVAILABLE,
+            READ_ONLY_ZONE,
             f"cannot open {self.db_path}: {exc} ({self.dir} is not writable, "
             f"mode {self.dir.stat().st_mode & 0o777:04o}). "
             f"Make it writable by its owner (chmod u+w {self.dir}).",
@@ -191,7 +191,7 @@ class Index:
                 os.unlink(f"{self.db_path}{suffix}")
             except FileNotFoundError:
                 pass
-            except PermissionError as exc:
+            except OSError as exc:  # PermissionError, or EROFS on a read-only mount
                 self._fail_if_closed(exc)
                 raise
 

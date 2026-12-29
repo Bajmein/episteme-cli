@@ -423,7 +423,7 @@ def test_an_index_folder_closed_by_the_person_fails_naming_the_path_and_the_mode
         Index(Vault(vault))
     text = str(err.value)
     assert str(folder / "index.db") in text and "0500" in text and "\n" not in text
-    assert err.value.code == "index_unavailable"
+    assert err.value.code == "read_only_zone"
 
 
 @pytest.mark.skipif(
@@ -438,4 +438,4 @@ def test_a_corrupt_index_in_a_closed_folder_fails_naming_the_path_and_the_mode(
     locked(folder, 0o500)
     with pytest.raises(EpistemeError) as err:
         Index(Vault(vault))
-    assert err.value.code == "index_unavailable" and "0500" in str(err.value)
+    assert err.value.code == "read_only_zone" and "0500" in str(err.value)

@@ -143,10 +143,12 @@ def _signal(child: subprocess.Popen[str], hard: bool) -> None:
 def _kill_tree(child: subprocess.Popen[str]) -> None:
     """``taskkill /T /F`` on ``child``; just ``child.kill()`` when taskkill is not there, fails or
     hangs."""
+    # By its full path (a bare name would be looked up in the working folder first), without a
+    # shell and with an integer pid
+    taskkill = os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
     try:
-        # taskkill from System32, without a shell and with an integer pid
-        done = subprocess.run(  # nosec B603 B607
-            ["taskkill", "/T", "/F", "/PID", str(child.pid)],
+        done = subprocess.run(  # nosec B603
+            [taskkill, "/T", "/F", "/PID", str(child.pid)],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             check=False,

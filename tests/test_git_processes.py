@@ -288,15 +288,22 @@ def test_on_windows_a_stopped_git_takes_its_whole_tree_with_taskkill(monkeypatch
         return subprocess.CompletedProcess(argv, 0)
 
     monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Win")
     monkeypatch.setattr(update.subprocess, "run", fake_run)
     child = _Child()
     update._signal(cast(subprocess.Popen[str], child), hard=True)
-    assert calls == [["taskkill", "/T", "/F", "/PID", "4242"]] and not child.killed
+    taskkill = os.path.join(r"C:\Win", "System32", "taskkill.exe")  # never from the working folder
+    assert calls == [[taskkill, "/T", "/F", "/PID", "4242"]] and not child.killed
 
 
-def test_on_windows_a_failing_taskkill_falls_back_to_killing_git(monkeypatch) -> None:
+@pytest.mark.parametrize("failure", ["timeout", "missing", "refused"])
+def test_on_windows_a_failing_taskkill_falls_back_to_killing_git(monkeypatch, failure) -> None:
     def fake_run(argv, **kwargs):
-        raise subprocess.TimeoutExpired(argv, 5)
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(argv, 5)
+        if failure == "missing":
+            raise FileNotFoundError(argv[0])
+        return subprocess.CompletedProcess(argv, 128)
 
     monkeypatch.setattr(update.sys, "platform", "win32")
     monkeypatch.setattr(update.subprocess, "run", fake_run)

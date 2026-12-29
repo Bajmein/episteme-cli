@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.16] - 2026-12-29
+
 ### Corregido
 
 - `episteme add` y `episteme update` en Windows encuentran el plugin local aunque el registro de Claude Code escriba la carpeta del proyecto con otras mayúsculas.
@@ -907,7 +909,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.15...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.16...HEAD
+[0.43.16]: https://github.com/Bajmein/episteme-cli/compare/v0.43.15...v0.43.16
 [0.43.15]: https://github.com/Bajmein/episteme-cli/compare/v0.43.14...v0.43.15
 [0.43.14]: https://github.com/Bajmein/episteme-cli/compare/v0.43.13...v0.43.14
 [0.43.13]: https://github.com/Bajmein/episteme-cli/compare/v0.43.12...v0.43.13

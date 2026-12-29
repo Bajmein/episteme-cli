@@ -483,16 +483,16 @@ def trusted_projects(vault: Path) -> list[Path]:
         return []
 
 
-def prune_trust(vault: Path) -> list[Path]:
-    """Forget the projects whose ``config.toml`` no longer exists; the ones forgotten. One that
-    this user has no access to is kept."""
+def prune_trust(vault: Path) -> tuple[list[Path], list[Path]]:
+    """Forget the projects whose ``config.toml`` no longer exists; ``(forgotten, kept)``. One
+    that this user has no access to is kept."""
     projects = _read_trust(vault)
     gone = [key for key in projects if _has_config(Path(key)) is False]
     if gone:
         for key in gone:
             del projects[key]
         _write_trust(vault, projects)
-    return [Path(key) for key in gone]
+    return [Path(key) for key in gone], [Path(key) for key in projects]
 
 
 def new_project_text(root: Path) -> str:

@@ -22,6 +22,7 @@ UPDATE_REPOS = (
     "git@github.com:Bajmein/episteme-cli.git",
 )
 UPDATE_TIMEOUT = 5  # seconds per git ls-remote of the notice, which runs in a hook
+TASKKILL_TIMEOUT = 5  # seconds taskkill may take to end the tree of a git (Windows)
 UPDATE_TTL = 24 * 3600  # seconds a check, or a failed one, is cached
 GIT_SAFE = ("git", "-c", "core.fsmonitor=false")  # never a repo's fsmonitor command
 GIT_PROTOCOLS = (  # only the transports of UPDATE_REPOS
@@ -128,14 +129,34 @@ def is_stale() -> bool:
 
 
 def _signal(child: subprocess.Popen[str], hard: bool) -> None:
-    """Stop ``child`` and, where it leads a session (POSIX), the ssh or helper it started."""
+    """Stop ``child`` and the ssh or helper it started: its session (POSIX) or its tree
+    (Windows, where ``kill`` reaches only git and the helpers would hold the pipes open)."""
     if child.returncode is not None:  # reaped: its pid may be somebody else's
         return
     with contextlib.suppress(OSError):  # already gone
         if sys.platform == "win32":
-            child.kill()
+            _kill_tree(child)
         else:
             os.killpg(child.pid, signal.SIGKILL if hard else signal.SIGTERM)
+
+
+def _kill_tree(child: subprocess.Popen[str]) -> None:
+    """``taskkill /T /F`` on ``child``; just ``child.kill()`` when taskkill is not there, fails or
+    hangs."""
+    try:
+        # taskkill from System32, without a shell and with an integer pid
+        done = subprocess.run(  # nosec B603 B607
+            ["taskkill", "/T", "/F", "/PID", str(child.pid)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            check=False,
+            timeout=TASKKILL_TIMEOUT,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        child.kill()
+    else:
+        if done.returncode != 0:
+            child.kill()
 
 
 def stop_running() -> None:

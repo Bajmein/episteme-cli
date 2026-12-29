@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import cast
 
 import pytest
 from test_install import make_repo
@@ -263,3 +264,53 @@ def test_the_output_of_git_is_utf_8_even_when_python_is_not_in_utf_8_mode() -> N
         env=env, capture_output=True, check=False, timeout=60,
     )
     assert done.stdout.decode("utf-8").strip() == "\u2714", done.stderr
+
+
+class _Child:
+    """What ``_signal`` reads of a ``Popen``: ``returncode``, ``pid`` and ``kill``."""
+
+    returncode = None
+    pid = 4242
+
+    def __init__(self) -> None:
+        self.killed = False
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+def test_on_windows_a_stopped_git_takes_its_whole_tree_with_taskkill(monkeypatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        assert kwargs["timeout"] == update.TASKKILL_TIMEOUT and not kwargs.get("shell")
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(update.subprocess, "run", fake_run)
+    child = _Child()
+    update._signal(cast(subprocess.Popen[str], child), hard=True)
+    assert calls == [["taskkill", "/T", "/F", "/PID", "4242"]] and not child.killed
+
+
+def test_on_windows_a_failing_taskkill_falls_back_to_killing_git(monkeypatch) -> None:
+    def fake_run(argv, **kwargs):
+        raise subprocess.TimeoutExpired(argv, 5)
+
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(update.subprocess, "run", fake_run)
+    child = _Child()
+    update._signal(cast(subprocess.Popen[str], child), hard=True)
+    assert child.killed
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX: signals the process group")
+def test_on_posix_a_stopped_git_gets_a_signal_to_its_group_not_taskkill(monkeypatch) -> None:
+    sent: list[tuple[int, int]] = []
+    monkeypatch.setattr(update.os, "killpg", lambda pid, sig: sent.append((pid, sig)))
+    monkeypatch.setattr(update.subprocess, "run", lambda *a, **k: pytest.fail("taskkill"))
+    child = _Child()
+    update._signal(cast(subprocess.Popen[str], child), hard=True)
+    update._signal(cast(subprocess.Popen[str], child), hard=False)
+    assert sent == [(4242, signal.SIGKILL), (4242, signal.SIGTERM)] and not child.killed

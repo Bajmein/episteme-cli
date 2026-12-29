@@ -73,7 +73,11 @@ def test_update_notice_names_both_versions(monkeypatch: pytest.MonkeyPatch) -> N
 
 @pytest.mark.parametrize(
     ("kind", "hint"),
-    [("uv", "episteme update"), ("pipx", "episteme update"), ("other", update.INSTALL_HINT)],
+    [
+        ("uv", "episteme update"),
+        ("pipx", "episteme update"),
+        ("other", f"{update.INSTALL_HINT}@v9.0.0"),
+    ],
 )
 def test_update_notice_hint_follows_the_install(
     monkeypatch: pytest.MonkeyPatch, kind: str, hint: str
@@ -84,6 +88,11 @@ def test_update_notice_hint_follows_the_install(
     monkeypatch.delenv("EPISTEME_UPDATE_HINT", raising=False)
     monkeypatch.setattr(manager, "environment", lambda: manager.Environment(Path("x"), kind))
     assert update.update_notice("0.1.0") == f"episteme v9.0.0 disponible (tienes v0.1.0): {hint}"
+
+
+def test_install_hint_pins_the_tag() -> None:
+    assert update.install_hint("v0.43.13") == f"uv tool install {update.GIT_URL}@v0.43.13"
+    assert update.install_hint(None) == update.INSTALL_HINT
 
 
 def test_git_env_blanks_every_askpass(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -214,11 +214,15 @@ def _startup_notices(active: tuple[str, ...]) -> list[str]:
 
     from episteme.core.components import installed
     from episteme.core.project_config import COMPONENTS, PLUGIN_ONLY
-    from episteme.hooks.update import INSTALL_HINT, update_notice
+    from episteme.hooks.update import install_hint, latest_tag, update_notice
 
     notices = []
     if shutil.which("episteme") is None:
-        notices.append(f"episteme no está en el PATH: instálalo con {INSTALL_HINT}")
+        try:
+            tag = latest_tag()  # cached: the notice below asks the same
+        except OSError:
+            tag = None
+        notices.append(f"episteme no está en el PATH: instálalo con {install_hint(tag)}")
     notices.extend(
         f"falta el componente {name}: episteme add {name}"
         for name in COMPONENTS  # known names, not the trust file's bytes

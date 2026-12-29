@@ -1,0 +1,220 @@
+"""``git ls-remote`` as a process: an interrupt, a stop and a timeout must leave none running.
+
+The git stand-ins are shell scripts (``update.GIT_SAFE``); ``ssh`` is real.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import shutil
+import signal
+import socket
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+from test_install import make_repo
+
+from episteme.hooks import update
+from episteme.install import tags
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the git stand-in is a shell script")
+def test_an_interrupt_terminates_the_git_processes_in_flight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SIGINT reaches only this process: its ``git ls-remote`` must not run on until the timeout."""
+    pid_file = tmp_path / "pid"
+    script = tmp_path / "git"
+    script.write_text(f"#!/bin/sh\necho $$ > {pid_file}\nexec sleep 60\n", encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setattr(update, "GIT_SAFE", (str(script),))
+    monkeypatch.setattr(tags, "RETRY_PAUSE", 60)  # the thread must not ask again after the kill
+
+    def interrupted(_answers: object, timeout: float) -> None:
+        deadline = time.monotonic() + 10
+        while not pid_file.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(tags, "wait", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        tags.published_all(["https://example.invalid/Bajmein/x"])
+    pid = int(pid_file.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.05)
+    os.kill(pid, 9)
+    pytest.fail("git was left running after the interrupt")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the git stand-in is a shell script")
+def test_no_git_is_launched_after_an_interrupt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The killed git must not send the thread on to the ssh twin or to the retry."""
+    log = tmp_path / "pids"
+    script = tmp_path / "git"
+    script.write_text(f"#!/bin/sh\necho $$ >> {log}\nexec sleep 30\n", encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setattr(update, "GIT_SAFE", (str(script),))
+    monkeypatch.setattr(tags, "RETRY_PAUSE", 0)
+
+    def interrupted(_answers: object, timeout: float) -> None:
+        deadline = time.monotonic() + 10
+        while not log.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(tags, "wait", interrupted)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            tags.published_all([tags.repo_url("cli")])  # https, then its ssh twin, twice
+        time.sleep(1)  # long enough for the thread to launch any further git
+        assert len(log.read_text(encoding="utf-8").split()) == 1
+    finally:
+        for pid in log.read_text(encoding="utf-8").split():
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(int(pid), 9)
+
+
+def test_a_batch_after_an_interrupt_works(tmp_path: Path) -> None:
+    update.stop_running()
+    url = make_repo(tmp_path, "m", "m", ("0.42.0",))
+    assert tags.published_all([url]) == [(url, ["v0.42.0"])]
+
+
+def fake_git(tmp_path: Path, body: str) -> Path:
+    """A shell script that stands in for git (``update.GIT_SAFE``)."""
+    script = tmp_path / "git"
+    script.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    script.chmod(0o755)
+    return script
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def wait_for_text(path: Path) -> None:
+    """Wait (up to 10 s) until the stand-in wrote something into ``path``."""
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if path.exists() and path.read_text(encoding="utf-8"):
+            return
+        time.sleep(0.01)
+
+
+def wait_gone(pid: int) -> bool:
+    deadline = time.monotonic() + 10
+    while alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return not alive(pid)
+
+
+@pytest.mark.skipif(shutil.which("ssh") is None, reason="needs ssh")
+@pytest.mark.skipif(sys.platform == "win32", reason="a silent local socket, as on POSIX")
+def test_an_ssh_connect_timeout_is_a_timeout_not_a_lack_of_access(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ssh gives up (exit 128, "timed out") before git's own timeout: still a timeout."""
+    monkeypatch.setattr(tags, "TIMEOUT", 3)
+    monkeypatch.setattr(tags, "RETRY_PAUSE", 0)
+    with socket.socket() as silent:  # accepts the connection (the backlog) and says nothing
+        silent.bind(("127.0.0.1", 0))
+        silent.listen(1)
+        url = f"ssh://git@127.0.0.1:{silent.getsockname()[1]}/o/r"
+        with pytest.raises(update.GitTimeoutError):
+            update.read_tags(url, timeout=3)
+        with pytest.raises(tags.TagError, match="did not answer in time"):
+            tags.published(url)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the git stand-in is a shell script")
+def test_a_direct_interrupt_kills_the_git_of_the_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``add`` calls ``module_tag`` in the main thread: Ctrl-C there must not leave git running."""
+    pid_file = tmp_path / "pid"
+    script = fake_git(tmp_path, f"echo $$ > {pid_file}\nexec sleep 60")
+    monkeypatch.setattr(update, "GIT_SAFE", (str(script),))
+
+    def interrupt() -> None:
+        while not pid_file.exists():
+            time.sleep(0.01)
+        os.kill(os.getpid(), signal.SIGINT)
+
+    threading.Thread(target=interrupt, daemon=True).start()
+    with pytest.raises(KeyboardInterrupt):
+        tags.module_tag("https://example.invalid/x", (0, 42))
+    assert wait_gone(int(pid_file.read_text(encoding="utf-8")))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the git stand-in is a shell script")
+@pytest.mark.parametrize("how", ["stop_running", "interrupt"])
+def test_the_children_of_git_die_with_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    """ssh and the remote helpers are git's children: the whole session must go."""
+    child_file = tmp_path / "childpid"
+    script = fake_git(tmp_path, f"sleep 60 &\necho $! > {child_file}\nwait")
+    monkeypatch.setattr(update, "GIT_SAFE", (str(script),))
+    monkeypatch.setattr(tags, "RETRY_PAUSE", 60)
+
+    def child_started() -> None:
+        wait_for_text(child_file)
+
+    if how == "stop_running":
+        threading.Thread(
+            target=lambda: (child_started(), update.stop_running()), daemon=True
+        ).start()
+        with pytest.raises(tags.TagError):
+            tags.published_all(["https://example.invalid/x"])
+    else:
+        def interrupted(_answers: object, timeout: float) -> None:
+            child_started()
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(tags, "wait", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            tags.published_all(["https://example.invalid/x"])
+    assert wait_gone(int(child_file.read_text(encoding="utf-8")))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the git stand-in is a shell script")
+def test_the_threads_of_an_interrupted_batch_stay_stopped_when_a_new_one_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = tmp_path / "asked"
+    script = fake_git(  # ignores TERM and fails after 0.3 s, so the stale threads wake later
+        tmp_path, f"echo \"$@\" >> {log}\ntrap '' TERM\nsleep 0.3\necho no >&2\nexit 1"
+    )
+    monkeypatch.setattr(update, "GIT_SAFE", (str(script),))
+    monkeypatch.setattr(tags, "RETRY_PAUSE", 0)
+    real_wait = tags.wait
+
+    def interrupted(_answers: object, timeout: float) -> None:
+        while not log.exists() or len(log.read_text("utf-8").splitlines()) < 2:
+            time.sleep(0.01)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(tags, "wait", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        tags.published_all(["https://example.invalid/a", "https://example.invalid/b"])
+    monkeypatch.setattr(tags, "wait", real_wait)
+    with pytest.raises(tags.TagError):  # a new batch right away: the old threads wake after it
+        tags.published_all(["https://example.invalid/z"])
+    time.sleep(1)
+    asked = log.read_text(encoding="utf-8")
+    assert asked.count("/a") == 1 and asked.count("/b") == 1

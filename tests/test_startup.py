@@ -8,9 +8,13 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
+import pytest
+from cli_env import PERMISSIONS
+
 import episteme
+from episteme.core.startup_error import StartupError
 from episteme.core.vault import Session, load_config
-from episteme.startup import DEFAULT_TOML
+from episteme.startup import DEFAULT_TOML, resolve_vault
 
 
 def _start(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -78,6 +82,37 @@ def test_default_vault_that_is_a_file_fails_cleanly(fake_component: Path, tmp_pa
     proc = _start("serve", "fake", env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
     assert proc.returncode != 0
     assert "does not exist or is not a directory" in proc.stderr
+    assert "Traceback" not in proc.stderr
+
+
+@PERMISSIONS
+def test_a_default_vault_folder_the_person_closed_is_a_startup_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / ".episteme"
+    folder.mkdir()
+    folder.chmod(0o500)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("EPISTEME_VAULT", raising=False)
+    try:
+        with pytest.raises(StartupError, match=r"cannot write .*episteme\.toml: Permission denied"):
+            resolve_vault(None)
+    finally:
+        folder.chmod(0o700)
+
+
+@PERMISSIONS
+def test_serve_in_a_closed_default_vault_fails_in_one_line(
+    fake_component: Path, tmp_path: Path
+) -> None:
+    folder = tmp_path / ".episteme"
+    folder.mkdir()
+    folder.chmod(0o500)
+    try:
+        proc = _start("serve", "fake", env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+    finally:
+        folder.chmod(0o700)
+    assert proc.returncode != 0 and "cannot write" in proc.stderr
     assert "Traceback" not in proc.stderr
 
 

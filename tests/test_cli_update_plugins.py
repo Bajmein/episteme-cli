@@ -419,3 +419,16 @@ def test_the_output_of_claude_is_utf_8_even_when_python_is_not_in_utf_8_mode(tmp
         env=env, capture_output=True, check=False, timeout=60,
     )
     assert done.stdout.decode("utf-8").strip() == "\u2714", done.stderr
+
+
+def test_what_claude_said_is_shown_without_control_characters_and_cut(world) -> None:
+    env, _, fake = world
+    scopes(env, memory="local")
+    fake.have("memory", "0.1.0", "local")
+    fake.lands = {"episteme-memory@episteme": "0.1.0"}
+    fake.says = "\x1b[2Jbad\x07 " + "x" * 1000 + "\n"
+    code, out = env.run("update")
+    assert code == 1
+    assert "\x1b" not in out and "\x07" not in out
+    said = out.partition("claude said: ")[2]
+    assert "[2Jbad" in said and "\u2026" in said and "x" * 400 not in said

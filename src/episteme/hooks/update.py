@@ -177,18 +177,21 @@ def _launch(command: list[str], timeout: int) -> subprocess.Popen[str]:
 
 
 def _communicate(child: subprocess.Popen[str], timeout: int) -> tuple[str, str]:
-    """What ``child`` printed; it is stopped, with its children, when it takes too long (a
-    ``GitTimeoutError``) or this thread is interrupted (Ctrl-C), and always unregistered."""
+    """What ``child`` printed; it is stopped when it takes too long (a ``GitTimeoutError``) or
+    this thread is interrupted (Ctrl-C), and always unregistered. After a stop the pipes are
+    closed, not read to the end: a child of git that outlives it (where only git can be killed)
+    holds them open."""
     try:
-        return child.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        _signal(child, hard=True)
-        child.communicate()
-        raise GitTimeoutError(f"no answer in {timeout} s") from None
-    except BaseException:  # Ctrl-C and the like: git must not outlive the call
-        _signal(child, hard=True)
-        child.wait()
-        raise
+        with child:  # closes the pipes and waits
+            try:
+                return child.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                _signal(child, hard=True)
+                raise GitTimeoutError(f"no answer in {timeout} s") from None
+            except BaseException:  # Ctrl-C and the like: git must not outlive the call
+                _signal(child, hard=True)
+                child.wait()  # ``with`` skips its own wait on a KeyboardInterrupt
+                raise
     finally:
         with _running_lock:
             _running.discard(child)

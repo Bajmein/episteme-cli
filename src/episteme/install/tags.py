@@ -122,8 +122,14 @@ def _publish(url: str, answer: Future[tuple[str, list[str]]], generation: int) -
         answer.set_exception(exc)
 
 
-def _wait_for(answers: list[Future[tuple[str, list[str]]]]) -> None:
+def _start_and_wait(
+    answers: list[Future[tuple[str, list[str]]]], urls: list[str], generation: int
+) -> None:
+    """Start a thread per URL and wait for all the answers; on Ctrl-C (also while starting
+    them) stop the git processes."""
     try:
+        for url, answer in zip(urls, answers, strict=True):
+            threading.Thread(target=_publish, args=(url, answer, generation), daemon=True).start()
         while wait(answers, timeout=0.2).not_done:
             pass  # in short waits: on Windows, Ctrl-C does not interrupt one without a timeout
     except BaseException:  # Ctrl-C: the git processes would outlive us until their timeout
@@ -141,9 +147,7 @@ def published_all(urls: list[str]) -> list[tuple[str, list[str]]]:
     """
     generation = current_generation()  # an interrupt of this batch makes its threads stale
     answers: list[Future[tuple[str, list[str]]]] = [Future() for _ in urls]
-    for url, answer in zip(urls, answers, strict=True):
-        threading.Thread(target=_publish, args=(url, answer, generation), daemon=True).start()
-    _wait_for(answers)
+    _start_and_wait(answers, urls, generation)
     found, failed = [], []
     for answer in answers:
         try:

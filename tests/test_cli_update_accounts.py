@@ -67,7 +67,7 @@ class Accounts:
             if entry["id"] == plugin and entry["scope"] == scope:
                 entry["version"] = CATALOG[plugin.split("@")[0]][1:]
 
-    def run(self, args: list[str], root: Path, env: dict | None = None) -> str:
+    def run(self, args: list[str], root: Path, env: dict | None = None, **_: bool) -> str:
         who = self.whose(env)
         self.calls.append((who, env, args))
         self.events.append(f"{who.name}: " + " ".join(args))
@@ -310,7 +310,7 @@ def test_an_unexpected_claude_answer_fails_one_account_not_the_rest(
     w.configure(w.other)
     run = w.acc.run
 
-    def odd(args: list[str], root: Path, env: dict | None = None) -> str:
+    def odd(args: list[str], root: Path, env: dict | None = None, **_: bool) -> str:
         if env is None and args[:3] == ["plugin", "marketplace", "list"]:
             return listing
         return run(args, root, env)

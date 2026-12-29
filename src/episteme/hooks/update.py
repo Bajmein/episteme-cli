@@ -165,7 +165,8 @@ def _launch(command: list[str], timeout: int) -> subprocess.Popen[str]:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                text=True,
+                encoding="utf-8",  # git's, not the locale's code page (cp1252 on Windows)
+                errors="replace",
                 env=git_env(timeout),
                 cwd=tempfile.gettempdir(),
                 start_new_session=sys.platform != "win32",

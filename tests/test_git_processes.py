@@ -239,3 +239,9 @@ def test_a_timeout_does_not_wait_for_a_child_that_holds_the_pipes(
     finally:
         wait_for_text(child_file)
         os.kill(int(child_file.read_text(encoding="utf-8")), signal.SIGKILL)
+
+
+def test_the_output_of_git_is_read_as_utf_8_whatever_the_locale() -> None:
+    """A byte that is not UTF-8 is replaced, not a crash of the reader (issue #306)."""
+    script = "import sys; sys.stdout.buffer.write(bytes([0xe2, 0x9c, 0x94, 0x20, 0xff]))"
+    assert update._git_output([sys.executable, "-c", script], 10) == "\u2714 \ufffd"

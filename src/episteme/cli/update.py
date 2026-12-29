@@ -189,28 +189,29 @@ def _where(item: Outdated) -> str:
     return item.id if item.scope == "user" else f"{item.id} in {item.root}"
 
 
-def _try_update(item: Outdated, env: Mapping[str, str] | None, tag: str) -> bool:
+def _try_update(item: Outdated, env: Mapping[str, str] | None, tag: str) -> str | None:
+    """What ``claude`` said while updating ``item``; None when it failed."""
     from episteme.clients import claude
 
     try:
         with output.working(f"{tag}{_where(item)}: updating"):
-            claude.update_plugin(item, env)
+            return claude.update_plugin(item, env)
     except claude.ClaudeError as exc:
         output.error(f"{tag}could not update {_where(item)}: {exc}")
-        return False
-    return True
+        return None
 
 
-def _report(now: dict[Outdated, str], tag: str) -> tuple[bool, bool]:
-    """Say what each plugin went to; a version that is not the catalog's is a failure. Returns
-    whether all went well and whether a version really changed."""
+def _report(now: dict[Outdated, str], said: dict[Outdated, str], tag: str) -> tuple[bool, bool]:
+    """Say what each plugin went to; a version that is not the catalog's is a failure, shown with
+    what ``claude`` said. Returns whether all went well and whether a version really changed."""
     ok = True
     for item, version in now.items():
         if version != item.want:
             ok = False
+            words = " ".join(said.get(item, "").split())
             output.error(
                 f"{tag}{_where(item)} is at {version} after the update, but the catalog "
-                f"asks for {item.want}"
+                f"asks for {item.want}" + (f"; claude said: {words}" if words else "")
             )
         if version != item.have:
             output.success(f"{tag}{_where(item)}: {item.have} -> {version} (--scope {item.scope})")
@@ -249,14 +250,16 @@ def update_plugins(
     except unusable as exc:
         output.error(f"{tag}plugins not updated: {exc}")
         return False, False
-    ran = [item for item in stale if _try_update(item, env, tag)]
+    tried = {item: _try_update(item, env, tag) for item in stale}
+    said = {item: text for item, text in tried.items() if text is not None}
+    ran = list(said)
     try:
         with output.working(f"{tag}checking the new plugin versions"):
             now = claude.versions(ran, root, env) if ran else {}
     except unusable as exc:
         output.error(f"{tag}could not check the plugin versions: {exc}")
         return False, False
-    ok, changed = _report(now, tag)
+    ok, changed = _report(now, said, tag)
     return ok and len(ran) == len(stale), changed
 
 

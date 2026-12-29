@@ -4,6 +4,12 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Corregido
+
+- `episteme update` en Windows: la salida de `claude` y de `git` se lee como UTF-8 y no con la página de códigos del sistema, que cortaba la lectura (`UnicodeDecodeError`) o dañaba los mensajes (#306).
+- `episteme update` en Windows sube los plugins de alcance local o de proyecto: `claude plugin update` corre desde la carpeta del proyecto tal como la escribió Claude Code, no en las minúsculas del registro de episteme, con las que Claude Code no encontraba la instalación (#306). Los avisos muestran esa misma ruta.
+- Si un plugin no llega a la versión del catálogo, el aviso añade lo que respondió `claude` (#306).
+
 ## [0.43.14] - 2026-12-29
 
 ### Cambiado

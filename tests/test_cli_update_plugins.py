@@ -345,12 +345,12 @@ def test_update_plugin_keeps_what_claude_wrote_to_stderr(tmp_path, monkeypatch) 
     """``claude`` may explain on stderr why nothing changed, and still exit with 0."""
     fake = tmp_path / "bin" / "claude"
     fake.parent.mkdir()
-    fake.write_bytes(b"#!/bin/sh\necho out\necho 'not installed at scope local' >&2\n")
+    fake.write_bytes(b"#!/bin/sh\nprintf out\necho 'not installed at scope local' >&2\n")
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
     item = claude.Outdated(claude.plugin_id("memory"), "local", tmp_path, "0.1.0", "0.43.1")
     assert claude.update_plugin(item) == "out\nnot installed at scope local\n"
-    assert claude.run(["plugin"], tmp_path) == "out\n"
+    assert claude.run(["plugin"], tmp_path) == "out"
 
 
 def test_an_account_without_the_marketplace_has_nothing_to_update(world) -> None:

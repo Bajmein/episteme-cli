@@ -69,7 +69,7 @@ def run(
     if done.returncode != 0:
         why = done.stderr.strip() or done.stdout.strip()
         raise ClaudeError(f"`claude {' '.join(args)}` failed: {why}")
-    return done.stdout + done.stderr if both else done.stdout
+    return "\n".join(filter(None, (done.stdout, done.stderr))) if both else done.stdout
 
 
 def ensure_marketplace(root: Path) -> None:

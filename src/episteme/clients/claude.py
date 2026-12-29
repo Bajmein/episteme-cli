@@ -46,9 +46,12 @@ def plugin_id(component: str) -> str:
     return f"episteme-{component}@{MARKETPLACE}"
 
 
-def run(args: list[str], root: Path, env: Mapping[str, str] | None = None) -> str:
-    """``claude <args>`` in the project folder (a local-scope plugin belongs to it); its stdout.
-    ``env`` is the whole environment of the child (another account's); None inherits ours.
+def run(
+    args: list[str], root: Path, env: Mapping[str, str] | None = None, *, both: bool = False
+) -> str:
+    """``claude <args>`` in the project folder (a local-scope plugin belongs to it); its stdout,
+    and its stderr after it with ``both``. ``env`` is the whole environment of the child
+    (another account's); None inherits ours.
     Read as UTF-8, what ``claude`` writes, not in the locale's code page (cp1252 on Windows)."""
     try:
         # claude from PATH, without a shell and with arguments this module builds
@@ -66,7 +69,7 @@ def run(args: list[str], root: Path, env: Mapping[str, str] | None = None) -> st
     if done.returncode != 0:
         why = done.stderr.strip() or done.stdout.strip()
         raise ClaudeError(f"`claude {' '.join(args)}` failed: {why}")
-    return done.stdout
+    return done.stdout + done.stderr if both else done.stdout
 
 
 def ensure_marketplace(root: Path) -> None:
@@ -165,8 +168,9 @@ def update_marketplace(root: Path, env: Mapping[str, str] | None = None) -> None
 
 
 def update_plugin(item: Outdated, env: Mapping[str, str] | None = None) -> str:
-    """What ``claude plugin update`` printed: a version that stays put is reported with it."""
-    return run(["plugin", "update", item.id, "--scope", item.scope], item.root, env)
+    """What ``claude plugin update`` printed, stderr too: a version that stays put is reported
+    with it."""
+    return run(["plugin", "update", item.id, "--scope", item.scope], item.root, env, both=True)
 
 
 def settings_file(scope: str) -> str:

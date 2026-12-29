@@ -60,7 +60,9 @@ class FakeClaude:
                 if scope == "user" or Path(entry["projectPath"]) == root:
                     entry["version"] = self.lands.get(pid, CATALOG[pid.split("@")[0]][1:])
 
-    def run(self, args: list[str], root: Path, env: dict[str, str] | None = None) -> str:
+    def run(
+        self, args: list[str], root: Path, env: dict[str, str] | None = None, *, both: bool = False
+    ) -> str:
         self.events.append("claude " + " ".join(args))
         if args[:3] == ["plugin", "marketplace", "list"]:
             found = [{"name": "episteme", "installLocation": str(self.place)}]
@@ -318,7 +320,7 @@ def test_a_local_plugin_goes_up_from_the_folder_claude_code_wrote(monkeypatch) -
     entry = {"id": pid, "version": "0.43.0", "scope": "local", "projectPath": r"C:\Users\B\Proj"}
     monkeypatch.setattr(claude, "Path", PureWindowsPath)
     monkeypatch.setattr(claude, "catalog_versions", lambda root, env=None: {pid: "0.43.1"})
-    monkeypatch.setattr(claude, "run", lambda args, root, env=None: json.dumps([entry]))
+    monkeypatch.setattr(claude, "run", lambda args, root, env=None, **_: json.dumps([entry]))
     registered = cast(Path, PureWindowsPath(r"c:\users\b\proj"))
     [item] = claude.outdated([(registered, "memory", "local")], registered)
     assert str(item.root) == r"C:\Users\B\Proj"
@@ -336,6 +338,19 @@ def test_the_output_of_claude_is_read_as_utf_8_whatever_the_locale(tmp_path, mon
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
     assert claude.run(["plugin"], tmp_path) == "\u2714 \ufffdok"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake claude is a POSIX shell script")
+def test_update_plugin_keeps_what_claude_wrote_to_stderr(tmp_path, monkeypatch) -> None:
+    """``claude`` may explain on stderr why nothing changed, and still exit with 0."""
+    fake = tmp_path / "bin" / "claude"
+    fake.parent.mkdir()
+    fake.write_bytes(b"#!/bin/sh\necho out\necho 'not installed at scope local' >&2\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
+    item = claude.Outdated(claude.plugin_id("memory"), "local", tmp_path, "0.1.0", "0.43.1")
+    assert claude.update_plugin(item) == "out\nnot installed at scope local\n"
+    assert claude.run(["plugin"], tmp_path) == "out\n"
 
 
 def test_an_account_without_the_marketplace_has_nothing_to_update(world) -> None:

@@ -76,7 +76,7 @@ Son comportamientos de esos clientes tal como los anotó la 0.42; no se vuelven 
 
 ## Añadir y quitar componentes
 
-`episteme add <componente>` instala el módulo en el entorno de la CLI y lo activa en el proyecto; `episteme remove <componente> [--uninstall]` lo desactiva.
+`episteme add <componente>` instala el módulo en el entorno de la CLI y lo activa en el proyecto; `episteme remove <componente> [--uninstall]` lo desactiva. Con `--uninstall`, además desinstala el módulo, salvo que otro proyecto registrado lo siga activando en su `config.toml`, no se pueda leer su config, o conserve lo que `add` escribió en sus clientes (según `applied.json`, aunque su config ya no lo nombre): entonces avisa y lo deja instalado.
 
 - **Gestor.** Se detecta por `sys.prefix`: con `uv-receipt.toml`, uv (se repiten la fuente de la CLI, `--python`, las opciones y todos los `--with`; una clave desconocida del receipt hace que solo se imprima el comando); con `pipx_metadata.json`, `pipx inject`/`uninject`; en otro caso (pip, un `.venv`) y en Windows, solo se imprime el comando. No reinstala si hay servidores vivos del mismo entorno.
 - **Versión.** El tag más alto `vX.Y.Z` (solo finales) del minor de la CLI, en `https://github.com/Bajmein/episteme-<c>` (por SSH si la CLI vino por SSH o si HTTPS no responde). `--source <url-git>` cambia el repo y solo sirve para pruebas; es la única forma de usar `file://`.

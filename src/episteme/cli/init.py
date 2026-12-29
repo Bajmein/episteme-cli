@@ -26,12 +26,17 @@ GlobalOption = Annotated[
 
 def _ensure_vault(vault: str | None) -> Path:
     """The vault, created or completed when needed; fails on a path that is not a folder."""
+    from episteme.core.startup_error import StartupError
     from episteme.startup import ensure_vault
 
     root = vault_path(vault)
     if os.path.lexists(root) and not root.is_dir():  # a broken link too
         fail(f'"{root}" exists and is not a directory.')
-    if ensure_vault(root):
+    try:
+        created = ensure_vault(root)
+    except StartupError as exc:
+        fail(str(exc))
+    if created:
         output.success(f"Vault created: {root}")
     else:
         output.info(f"Vault already set up: {root}")

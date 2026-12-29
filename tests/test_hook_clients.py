@@ -80,6 +80,13 @@ def test_startup_says_when_episteme_is_not_on_the_path(monkeypatch: pytest.Monke
     assert any("no está en el PATH" in n for n in dispatch._startup_notices(()))
 
 
+def test_the_missing_path_notice_pins_the_newest_tag(monkeypatch: pytest.MonkeyPatch) -> None:
+    _tag(monkeypatch, "v999.0.0")
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    notices = dispatch._startup_notices(())
+    assert f"{update.INSTALL_HINT}@v999.0.0" in notices[0]
+
+
 def test_startup_is_quiet_when_everything_is_there(monkeypatch: pytest.MonkeyPatch) -> None:
     _tag(monkeypatch, None)
     assert dispatch._startup_notices(()) == []

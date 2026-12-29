@@ -85,15 +85,19 @@ def ensure_vault(path: Path) -> bool:
     """Make ``path`` a vault: create the folder and its ``episteme.toml`` when missing.
 
     An existing folder without ``episteme.toml`` is completed; an existing ``episteme.toml`` is
-    never touched. Returns True when the file was written.
+    never touched. Returns True when the file was written; ``StartupError`` when it cannot be.
     """
     from episteme.core.perms import FILE_MODE, make_private_dir
+    from episteme.core.startup_error import StartupError
 
-    make_private_dir(path)
     try:
-        fd = os.open(path / CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
-    except FileExistsError:
-        return False
+        make_private_dir(path)  # a file or a broken link in the way is an error, not a vault
+        try:
+            fd = os.open(path / CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
+        except FileExistsError:
+            return False
+    except OSError as exc:  # a folder the person closed (say 0500) is not reopened
+        raise StartupError(f"cannot write {exc.filename or path}: {exc.strerror or exc}.") from exc
     with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
         fh.write(DEFAULT_TOML)
     return True

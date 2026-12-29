@@ -6,10 +6,14 @@ person's or the repo's config, and with only the https and ssh transports.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import signal
 import subprocess  # nosec B404
+import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -26,6 +30,12 @@ GIT_PROTOCOLS = (  # only the transports of UPDATE_REPOS
 )
 GIT_URL = "git+https://github.com/Bajmein/episteme-cli"
 INSTALL_HINT = f"uv tool install {GIT_URL}"
+
+
+def install_hint(tag: str | None) -> str:
+    """``INSTALL_HINT`` pinned to ``tag`` (a ``vX.Y.Z``), as ``episteme update`` and ``add`` pin
+    their git sources; without a tag, the repo's default branch."""
+    return f"{INSTALL_HINT}@{tag}" if tag else INSTALL_HINT
 
 
 class GitError(Exception):
@@ -56,11 +66,18 @@ def git_env(timeout: int = UPDATE_TIMEOUT) -> dict[str, str]:
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_ASKPASS": "",  # empty, not unset: git would fall back to SSH_ASKPASS, a window
         "SSH_ASKPASS": "",  # and on Windows an empty variable may count as unset
+        "LC_ALL": "C",  # git and ssh say it in English: ``TIMEOUT_MESSAGES`` reads it
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_DIR": os.devnull,  # no repo: its .git/config (insteadOf, helpers) is never read
-        "GIT_SSH_COMMAND": f"ssh -o BatchMode=yes -o ConnectTimeout={timeout}",
+        # ssh gives up before the subprocess timeout, so a slow connect is a timeout, not "denied"
+        "GIT_SSH_COMMAND": f"ssh -o BatchMode=yes -o ConnectTimeout={connect_timeout(timeout)}",
     }
+
+
+def connect_timeout(timeout: int) -> int:
+    """Seconds ssh waits to connect: two thirds of ``timeout``, so that it ends first."""
+    return max(1, timeout * 2 // 3)
 
 
 def ls_tags(repo: str, protected: bool = True) -> list[str] | None:
@@ -85,27 +102,111 @@ def read_tags(repo: str, protected: bool = True, timeout: int = UPDATE_TIMEOUT) 
     return [line.rpartition("refs/tags/")[2] for line in listed.splitlines() if line]
 
 
+_running: set[subprocess.Popen[str]] = set()  # the git processes in flight, for ``stop_running``
+_running_lock = threading.Lock()  # guards ``_running`` and ``_generation``
+_generation = 0  # raised by ``stop_running``
+_local = threading.local()  # ``generation`` of a thread of a batch (``bind_generation``)
+TIMEOUT_MESSAGES = (  # what ssh says when ConnectTimeout ends it before git's own timeout
+    "Connection timed out", "timed out during banner exchange", "Operation timed out",
+)
+
+
+def current_generation() -> int:
+    return _generation
+
+
+def bind_generation(generation: int) -> None:
+    """Tie the reads of this thread to ``generation``: after a ``stop_running`` they are stale."""
+    _local.generation = generation
+
+
+def is_stale() -> bool:
+    """Whether ``stop_running`` was called since this thread's ``bind_generation`` (never, for a
+    thread that did not bind one)."""
+    bound = getattr(_local, "generation", None)
+    return bound is not None and bound != _generation
+
+
+def _signal(child: subprocess.Popen[str], hard: bool) -> None:
+    """Stop ``child`` and, where it leads a session (POSIX), the ssh or helper it started."""
+    if child.returncode is not None:  # reaped: its pid may be somebody else's
+        return
+    with contextlib.suppress(OSError):  # already gone
+        if sys.platform == "win32":
+            child.kill()
+        else:
+            os.killpg(child.pid, signal.SIGKILL if hard else signal.SIGTERM)
+
+
+def stop_running() -> None:
+    """Terminate every ``git`` still running and make the reads of the threads started before
+    stale, so none launches another: an interrupt (SIGINT) reaches only this process, and the
+    children would go on until their timeout. The count and the registry share a lock, so no
+    git slips in between."""
+    global _generation
+    with _running_lock:
+        _generation += 1
+        children = list(_running)
+    for child in children:
+        _signal(child, hard=False)
+
+
+def _launch(command: list[str], timeout: int) -> subprocess.Popen[str]:
+    """Start ``command`` in a session of its own and register it, unless this thread's reads are
+    stale (``GitError`` then). The session lets ``_signal`` reach git's children, and means a
+    terminal's SIGINT no longer reaches git: ``_git_output`` and ``stop_running`` end it."""
+    with _running_lock:
+        if is_stale():
+            raise GitError("interrupted")
+        try:
+            # git from PATH, without a shell and with a fixed list of arguments
+            child = subprocess.Popen(  # nosec B603
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=git_env(timeout),
+                cwd=tempfile.gettempdir(),
+                start_new_session=sys.platform != "win32",
+            )
+        except OSError as exc:
+            raise GitError(f"could not run git: {exc}") from exc
+        _running.add(child)
+    return child
+
+
+def _communicate(child: subprocess.Popen[str], timeout: int) -> tuple[str, str]:
+    """What ``child`` printed; it is stopped when it takes too long (a ``GitTimeoutError``) or
+    this thread is interrupted (Ctrl-C), and always unregistered. After a stop the pipes are
+    closed, not read to the end: a child of git that outlives it (where only git can be killed)
+    holds them open."""
+    try:
+        with child:  # closes the pipes and waits
+            try:
+                return child.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                _signal(child, hard=True)
+                raise GitTimeoutError(f"no answer in {timeout} s") from None
+            except BaseException:  # Ctrl-C and the like: git must not outlive the call
+                _signal(child, hard=True)
+                child.wait()  # ``with`` skips its own wait on a KeyboardInterrupt
+                raise
+    finally:
+        with _running_lock:
+            _running.discard(child)
+
+
 def _git_output(command: list[str], timeout: int) -> str:
     """What ``command`` (a git one) prints; ``GitError`` when it fails or takes too long."""
-    try:
-        # git from PATH, without a shell and with a fixed list of arguments
-        run = subprocess.run(  # nosec B603
-            command,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            env=git_env(timeout),
-            cwd=tempfile.gettempdir(),
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        raise GitTimeoutError(f"no answer in {timeout} s") from None
-    except OSError as exc:
-        raise GitError(f"could not run git: {exc}") from exc
-    if run.returncode != 0:
-        raise GitError(" ".join(run.stderr.split()) or f"git exited with code {run.returncode}")
-    return run.stdout
+    child = _launch(command, timeout)
+    stdout, stderr = _communicate(child, timeout)
+    if child.returncode != 0:
+        said = " ".join(stderr.split())
+        if any(message in said for message in TIMEOUT_MESSAGES):
+            raise GitTimeoutError(said)
+        raise GitError(said or f"git exited with code {child.returncode}")
+    return stdout
 
 
 def cache_path() -> Path:
@@ -140,16 +241,16 @@ def _numbers(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.removeprefix("v").split("."))
 
 
-def _update_command() -> str:
+def _update_command(latest: str) -> str:
     """The command the notice suggests.
 
     ``episteme update`` where it can rebuild the install (uv, pipx). Elsewhere (pip, uvx) it only
-    prints a pip line that does not apply, so the notice gives ``INSTALL_HINT``. Never suggest
-    ``uv tool install --force`` for uv: it drops the installed modules.
+    prints a pip line that does not apply, so the notice gives ``INSTALL_HINT`` at
+    ``latest``. Never suggest ``uv tool install --force`` for uv: it drops the installed modules.
     """
     from episteme.install.manager import environment
 
-    return "episteme update" if environment().kind != "other" else INSTALL_HINT
+    return "episteme update" if environment().kind != "other" else install_hint(latest)
 
 
 def update_notice(installed: str) -> str:
@@ -160,5 +261,5 @@ def update_notice(installed: str) -> str:
         return ""
     if not latest or not newer(installed, latest):
         return ""
-    hint = os.environ.get("EPISTEME_UPDATE_HINT") or _update_command()
+    hint = os.environ.get("EPISTEME_UPDATE_HINT") or _update_command(latest)
     return f"episteme {latest} disponible (tienes v{installed.removeprefix('v')}): {hint}"

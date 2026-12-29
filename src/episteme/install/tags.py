@@ -8,7 +8,15 @@ import time
 from concurrent.futures import Future, wait
 from importlib.metadata import version
 
-from episteme.hooks.update import GitError, GitTimeoutError, read_tags
+from episteme.hooks.update import (
+    GitError,
+    GitTimeoutError,
+    bind_generation,
+    current_generation,
+    is_stale,
+    read_tags,
+    stop_running,
+)
 
 OWNER = "Bajmein"
 _FINAL = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)", re.ASCII)
@@ -59,11 +67,23 @@ def _first_answer(
 ) -> tuple[str, list[str]] | None:
     """The first URL that answers and its tags; None, with each failure in ``errors``, if none."""
     for place in places:
+        if is_stale():
+            break
         try:
-            return place, read_tags(place, protected, TIMEOUT)
+            return place, read_tags(place, protected, timeout=TIMEOUT)
         except GitError as exc:
             errors[place] = exc
     return None
+
+
+def _retry(
+    places: list[str], protected: bool, errors: dict[str, GitError]
+) -> tuple[str, list[str]] | None:
+    """``_first_answer`` once more after a pause, unless the reads were stopped."""
+    if is_stale():
+        return None
+    time.sleep(RETRY_PAUSE)
+    return _first_answer(places, protected, errors)
 
 
 def _hint(errors: dict[str, GitError]) -> str:
@@ -83,23 +103,38 @@ def published(url: str, protected: bool = True) -> tuple[str, list[str]]:
     """
     places = [place for place in (url, ssh_twin(url)) if place]
     errors: dict[str, GitError] = {}
-    answer = _first_answer(places, protected, errors)
-    if answer is None:
-        time.sleep(RETRY_PAUSE)
-        answer = _first_answer(places, protected, errors)
+    answer = _first_answer(places, protected, errors) or _retry(places, protected, errors)
     if answer is not None:
         return answer
+    if is_stale():  # nothing was asked, or it was cut short: there is no hint to give
+        raise TagError(f"interrupted while listing the tags of {url}")
     said = "".join(f"\n  {place}: {error}" for place, error in errors.items())
     raise TagError(
         f"could not list the tags of {url} (asked twice): {_hint(errors)} git said:{said}"
     )
 
 
-def _publish(url: str, answer: Future[tuple[str, list[str]]]) -> None:
+def _publish(url: str, answer: Future[tuple[str, list[str]]], generation: int) -> None:
+    bind_generation(generation)
     try:
         answer.set_result(published(url, protected=not url.startswith("file://")))
     except BaseException as exc:  # raised again by result(), in the thread that waits
         answer.set_exception(exc)
+
+
+def _start_and_wait(
+    answers: list[Future[tuple[str, list[str]]]], urls: list[str], generation: int
+) -> None:
+    """Start a thread per URL and wait for all the answers; on Ctrl-C (also while starting
+    them) stop the git processes."""
+    try:
+        for url, answer in zip(urls, answers, strict=True):
+            threading.Thread(target=_publish, args=(url, answer, generation), daemon=True).start()
+        while wait(answers, timeout=0.2).not_done:
+            pass  # in short waits: on Windows, Ctrl-C does not interrupt one without a timeout
+    except BaseException:  # Ctrl-C: the git processes would outlive us until their timeout
+        stop_running()
+        raise
 
 
 def published_all(urls: list[str]) -> list[tuple[str, list[str]]]:
@@ -110,11 +145,9 @@ def published_all(urls: list[str]) -> list[tuple[str, list[str]]]:
     Daemon threads, not an executor: Python waits for an executor's threads before it exits, so
     Ctrl-C would last until git gives up.
     """
+    generation = current_generation()  # an interrupt of this batch makes its threads stale
     answers: list[Future[tuple[str, list[str]]]] = [Future() for _ in urls]
-    for url, answer in zip(urls, answers, strict=True):
-        threading.Thread(target=_publish, args=(url, answer), daemon=True).start()
-    while wait(answers, timeout=0.2).not_done:
-        pass  # in short waits: on Windows, Ctrl-C does not interrupt one without a timeout
+    _start_and_wait(answers, urls, generation)
     found, failed = [], []
     for answer in answers:
         try:
@@ -122,7 +155,7 @@ def published_all(urls: list[str]) -> list[tuple[str, list[str]]]:
         except TagError as exc:
             failed.append(str(exc))
     if failed:
-        raise TagError("\n".join(failed))
+        raise TagError("\n\n".join(failed))
     return found
 
 

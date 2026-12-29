@@ -153,14 +153,15 @@ def check_applied(vault: Path) -> None:
 
 def registered(vault: Path) -> list[Path]:
     """The projects in the trust registry, after forgetting the ones whose config is gone."""
-    from episteme.core.project_config import ProjectConfigError, prune_trust, trusted_projects
+    from episteme.core.project_config import ProjectConfigError, prune_trust
 
     try:
-        for gone in prune_trust(vault):
-            output.info(f"forgot {gone}: its .episteme/config.toml is gone")
+        gone, kept = prune_trust(vault)
     except ProjectConfigError as exc:
         fail(str(exc))
-    return trusted_projects(vault)
+    for project in gone:
+        output.info(f"forgot {project}: its .episteme/config.toml is gone")
+    return kept
 
 
 def confirm_trust(vault: Path, root: Path, judged: tuple[str, bytes | None], yes: bool) -> None:

@@ -8,11 +8,12 @@ import json
 import shutil
 import sys
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from cli_env import Env
+from cli_env import PERMISSIONS, Env
 from test_cli_update import Box, build
 from test_cli_update_plugins import CATALOG, scopes
 
@@ -210,6 +211,23 @@ def test_installs_of_a_deleted_project_are_skipped_and_user_scope_is_one(world: 
         "plugin update episteme-agentic@episteme --scope user",
         "plugin update episteme-docs@episteme --scope project",
     ]
+
+
+@PERMISSIONS
+def test_installs_of_a_project_folder_that_cannot_be_entered_are_skipped(
+    world: World, locked: Callable[[Path, int], None]
+) -> None:
+    """``claude`` runs from the project's folder: with one at 000 it has nowhere to run."""
+    w = world
+    closed = w.env.home / "closed"
+    closed.mkdir()
+    w.acc.install(
+        w.acc.current,
+        [("memory", "0.43.0", "local", closed), ("docs", "0.42.0", "project", project(w))],
+    )
+    locked(closed, 0o000)
+    uses = accounts.read_uses(w.acc.current)
+    assert [(component, scope) for _, component, scope in uses] == [("docs", "project")]
 
 
 @pytest.mark.parametrize("state", ("missing folder", "no file", "broken file"))

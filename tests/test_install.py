@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -139,21 +139,49 @@ def test_module_tag_fails_when_the_minor_has_no_tag_or_git_fails(tmp_path: Path)
         tags.module_tag((tmp_path / "nope").as_uri(), (0, 42), protected=False)
 
 
+class FakeGit:
+    """Stands in for the ``Popen`` of ``update``: records the timeout and the ssh options."""
+
+    waits: ClassVar[list[tuple[float, int]]] = []
+
+    def __init__(self, command: list[str], **options: Any) -> None:
+        self.command, self.env = command, options["env"]
+        self.returncode = 0  # "reaped": _signal leaves it alone (a fake pid must never be killed)
+
+    def __enter__(self) -> FakeGit:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        pass
+
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+        ssh = self.env["GIT_SSH_COMMAND"].split()
+        connect = next(word for word in ssh if word.startswith("ConnectTimeout="))
+        self.waits.append((timeout or 0, int(connect.partition("=")[2])))
+        return "0\trefs/tags/v0.42.0\n", ""
+
+
 def test_an_install_waits_longer_for_the_tags_than_the_notice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A slow SSH handshake must not look like a repo out of reach."""
-    waits = []
-
-    def run(command: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
-        waits.append((options["timeout"], options["env"]["GIT_SSH_COMMAND"].rpartition("=")[2]))
-        return subprocess.CompletedProcess(command, 0, "0\trefs/tags/v0.42.0\n", "")
-
-    monkeypatch.setattr(update.subprocess, "run", run)
+    FakeGit.waits = []
+    monkeypatch.setattr(update.subprocess, "Popen", FakeGit)
+    monkeypatch.delenv("EPISTEME_UPDATE_REPO", raising=False)
     url = "ssh://git@github.com/o/r"
     assert tags.module_tag(url, (0, 42)) == (url, "v0.42.0")
-    assert update.ls_tags("ssh://git@github.com/o/r") == ["v0.42.0"]
-    assert waits == [(60, "60"), (5, "5")]
+    assert update.remote_tag() == "v0.42.0"
+    (long_wait, _), (short_wait, _) = FakeGit.waits
+    assert (long_wait, short_wait) == (tags.TIMEOUT, update.UPDATE_TIMEOUT)
+    assert long_wait > short_wait
+
+
+def test_ssh_gives_up_connecting_before_the_subprocess_times_out() -> None:
+    """Equal timeouts could kill git first and report a lack of access instead of a timeout."""
+    for timeout in (1, 5, tags.TIMEOUT):
+        assert 1 <= update.connect_timeout(timeout) <= timeout
+    assert update.connect_timeout(5) < 5 and update.connect_timeout(tags.TIMEOUT) < tags.TIMEOUT
+    assert "ConnectTimeout=3" in update.git_env(5)["GIT_SSH_COMMAND"]
 
 
 def test_the_default_url_is_not_reachable_over_file(tmp_path: Path) -> None:
@@ -168,7 +196,7 @@ def test_a_private_repo_of_ours_is_asked_over_ssh_when_https_fails(
 ) -> None:
     asked = []
 
-    def read_tags(repo: str, protected: bool = True, timeout: int = 5) -> list[str]:
+    def read_tags(repo: str, protected: bool = True, *, timeout: int = 5) -> list[str]:
         asked.append((repo, protected))
         if not repo.startswith("ssh://"):
             raise tags.GitError("no username")
@@ -195,7 +223,7 @@ def failing_reads(monkeypatch: pytest.MonkeyPatch, failures: int) -> list[str]:
     """The first ``failures`` reads of the tags fail ("failure 1", ...); returns the URLs asked."""
     asked: list[str] = []
 
-    def read_tags(repo: str, *_args: object) -> list[str]:
+    def read_tags(repo: str, *_args: object, **_options: object) -> list[str]:
         asked.append(repo)
         if len(asked) <= failures:
             raise tags.GitError(f"failure {len(asked)}")
@@ -226,7 +254,7 @@ def test_the_error_has_what_git_said_of_each_url(monkeypatch: pytest.MonkeyPatch
 def test_the_error_tells_a_timeout_from_a_lack_of_access(
     monkeypatch: pytest.MonkeyPatch, slow: str, hint: str
 ) -> None:
-    def read_tags(repo: str, *_args: object) -> list[str]:
+    def read_tags(repo: str, *_args: object, **_options: object) -> list[str]:
         if slow and repo.startswith(slow):
             raise update.GitTimeoutError("no answer in 60 s")
         raise tags.GitError("denied")
@@ -243,7 +271,7 @@ def test_every_repo_is_asked_at_once_and_answers_in_order(
 ) -> None:
     together = threading.Barrier(3, timeout=10)  # broken unless the three reads overlap
 
-    def read_tags(repo: str, *_args: object) -> list[str]:
+    def read_tags(repo: str, *_args: object, **_options: object) -> list[str]:
         together.wait()
         return [repo[-1]]
 
@@ -254,7 +282,7 @@ def test_every_repo_is_asked_at_once_and_answers_in_order(
 
 
 def test_every_repo_that_fails_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
-    def read_tags(repo: str, *_args: object) -> list[str]:
+    def read_tags(repo: str, *_args: object, **_options: object) -> list[str]:
         if repo.endswith("ok"):
             return []
         raise tags.GitError("denied")
@@ -270,10 +298,13 @@ def test_a_failed_read_says_why(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     with pytest.raises(update.GitError, match="nope"):
         update.read_tags((tmp_path / "nope").as_uri(), protected=False)
 
-    def run(command: list[str], **options: Any) -> None:
-        raise subprocess.TimeoutExpired(command, options["timeout"])
+    class Hung(FakeGit):
+        def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+            if timeout is not None:
+                raise subprocess.TimeoutExpired(self.command, timeout)
+            return "", ""
 
-    monkeypatch.setattr(update.subprocess, "run", run)
+    monkeypatch.setattr(update.subprocess, "Popen", Hung)
     with pytest.raises(update.GitTimeoutError, match="no answer in 60 s"):
         update.read_tags("ssh://git@github.com/o/r", timeout=60)
     assert update.ls_tags("ssh://git@github.com/o/r") is None
@@ -281,7 +312,9 @@ def test_a_failed_read_says_why(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
 
 def test_https_that_answers_is_not_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
     asked = []
-    monkeypatch.setattr(tags, "read_tags", lambda repo, *_args: asked.append(repo) or [])
+    monkeypatch.setattr(
+        tags, "read_tags", lambda repo, *_args, **_options: asked.append(repo) or []
+    )
     url = tags.repo_url("cli")
     assert tags.published(url) == (url, []) and asked == [url]
 

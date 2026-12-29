@@ -4,6 +4,22 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Cambiado
+
+- El comando de instalación que sugieren los avisos fija el tag publicado más reciente.
+- Los permisos de las carpetas del vault que ya existían solo se restringen: lo que la persona cerró de más (p. ej. `0500` en `.index`) ya no se vuelve a abrir a `0700`.
+- `docs/instalacion.md` avisa de que, con pipx, `pipx upgrade` no sube una CLI fijada a un tag: hay que reinstalarla con el tag nuevo.
+
+### Corregido
+
+- `episteme update`: una conexión ssh lenta se informa como timeout y no como falta de acceso; los errores de varios repos se separan con una línea en blanco, y Ctrl-C termina los `git ls-remote` en curso con sus procesos hijos (`ssh`, `git-remote-https`), también en `episteme add`.
+- `episteme init` y `episteme serve` con la carpeta del vault cerrada (p. ej. `0500`) fallan con un error de una línea en vez de un traceback.
+- `episteme update` con `[claude] config_dirs` descarta los proyectos cuya carpeta no se puede abrir, como ya hacía sin esa lista.
+- `status` y `config get --local` avisan cuando `.episteme/config.toml` es una carpeta, un enlace roto o un FIFO, en vez de decir que no hay config; `status` distingue un `trust.json` ilegible de un problema del propio `config.toml`.
+- Un `config.toml` o un `trust.json` inmutables (`chattr +i`) se detectan antes de escribir: el comando falla con un error legible sin tocar nada.
+- `episteme remove --uninstall` no desinstala el módulo si otro proyecto registrado conserva lo que escribió `add`, aunque ya no lo nombre en su `config.toml`; y el aviso no repite la ruta del proyecto.
+- La descripción del tool `search` de docs ya no nombra el filtro `project`, que ese perfil no tiene.
+
 ## [0.43.13] - 2026-12-24
 
 ### Corregido

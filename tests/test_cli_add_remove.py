@@ -569,7 +569,7 @@ def test_the_module_is_installed_from_the_url_that_answered(
 ) -> None:
     ssh = tags.repo_url("docs", ssh=True)
 
-    def read_tags(repo: str, *_args: object) -> list[str]:
+    def read_tags(repo: str, *_args: object, **_options: object) -> list[str]:
         if repo != ssh:
             raise tags.GitError("no username")
         return ["v0.42.9"]
@@ -749,6 +749,36 @@ def test_uninstall_keeps_the_module_when_another_config_was_changed_by_hand(
     code, out = env.run("remove", "memory", "--uninstall")
     assert code == 0 and "memory stays installed: " in out and reason in out
     assert machine.ran == []
+
+
+def test_uninstall_keeps_the_module_while_another_project_still_has_what_add_wrote(
+    env: Env, machine: Machine, tmp_path: Path
+) -> None:
+    """Another project dropped the component from its config.toml by hand: its clients still
+    hold what ``add`` wrote."""
+    machine.installed.add("memory")
+    other = other_project(env, tmp_path, None)
+    os.chdir(other)
+    assert env.run("add", "memory", "--client", "claude")[0] == 0
+    project_config.config_path(other).write_text("components = []\n", encoding="utf-8")
+    project_config.record_trust(env.vault, other)
+    os.chdir(env.project)
+    assert env.run("add", "memory", "--client", "claude")[0] == 0
+    code, out = env.run("remove", "memory", "--uninstall")
+    assert code == 0 and "memory stays installed: still applied in " in out
+    assert os.path.normcase(str(other)) in os.path.normcase(out) and machine.ran == []
+
+
+def test_uninstall_says_the_path_of_a_config_that_cannot_be_read_once(
+    env: Env, machine: Machine, tmp_path: Path
+) -> None:
+    machine.installed.add("memory")
+    env.run("add", "memory")
+    other = other_project(env, tmp_path, "memory")
+    project_config.config_path(other).write_bytes(b"#" * (project_config.MAX_BYTES + 1))
+    out = env.run("remove", "memory", "--uninstall")[1]
+    registered = os.path.normcase(str(other.resolve()))  # how the registry keeps it
+    assert os.path.normcase(out).count(registered) == 1
 
 
 @pytest.mark.parametrize("key", ["", "relative", "/a\0b"])

@@ -839,3 +839,26 @@ def test_remove_without_uninstall_leaves_the_module(env: Env, machine: Machine) 
     env.run("add", "memory")
     assert env.run("remove", "memory")[0] == 0
     assert machine.ran == []
+
+
+def test_the_reason_to_keep_names_the_project_unless_the_error_names_its_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whether the error already names the config file is what it says (``path``), not a
+    substring: a message that merely contains the path still gets the project."""
+    remove = importlib.import_module("episteme.cli.remove")
+    config = project_config.config_path(tmp_path)
+
+    def failing(error: project_config.ProjectConfigError):
+        def load(root: Path, component: str | None = None) -> None:
+            raise error
+
+        return load
+
+    named = project_config.ProjectConfigError(f"cannot read {config}: nope.", config)
+    monkeypatch.setattr(project_config, "load_project_config", failing(named))
+    assert remove._why_keep(tmp_path, tmp_path, "memory") == f"cannot read {config}: nope"
+    mentioned = project_config.ProjectConfigError(f"clients must be a list (see {config}).")
+    monkeypatch.setattr(project_config, "load_project_config", failing(mentioned))
+    why = remove._why_keep(tmp_path, tmp_path, "memory")
+    assert why == f"{tmp_path}: clients must be a list (see {config})"

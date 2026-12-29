@@ -7,6 +7,7 @@ import importlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -377,3 +378,71 @@ def test_a_catalog_source_that_is_a_path_is_not_a_ref(world) -> None:
     code, out = env.run("update")
     assert code == 0, out
     assert "episteme-docs@episteme in" in out and "episteme-memory@episteme in" not in out
+
+
+def test_a_local_plugin_is_found_whatever_the_spelling_of_the_project_on_windows(
+    tmp_path, monkeypatch
+) -> None:
+    """The registry may spell the project folder apart (case, on Windows): ``plugin_path``
+    compares paths, not strings."""
+    pid = claude.plugin_id("memory")
+    entry = {"projectPath": r"C:\Users\B\Proj", "installPath": r"C:\cache\memory"}
+    (tmp_path / "plugins").mkdir()
+    (tmp_path / "plugins" / "installed_plugins.json").write_text(
+        json.dumps({"plugins": {pid: [entry]}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(claude, "config_dir", lambda: tmp_path)
+    monkeypatch.setattr(claude, "Path", PureWindowsPath)
+    root = cast(Path, PureWindowsPath(r"c:\users\b\proj"))
+    assert str(claude.plugin_path("memory", root)) == r"C:\cache\memory"
+
+
+@pytest.mark.parametrize("odd", [5, [], {}, True])
+def test_a_project_that_is_not_text_is_not_this_one(tmp_path, monkeypatch, odd: object) -> None:
+    pid = claude.plugin_id("memory")
+    entry = {"projectPath": odd, "installPath": "/cache/memory"}
+    (tmp_path / "plugins").mkdir()
+    (tmp_path / "plugins" / "installed_plugins.json").write_text(
+        json.dumps({"plugins": {pid: [entry]}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(claude, "config_dir", lambda: tmp_path)
+    with pytest.raises(claude.ClaudeError, match="not installed for"):
+        claude.plugin_path("memory", tmp_path / "proj")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake claude is a POSIX shell script")
+def test_the_output_of_claude_is_utf_8_even_when_python_is_not_in_utf_8_mode(tmp_path) -> None:
+    """Without ``encoding="utf-8"`` the reader would use the locale's (ASCII here): a ``✔``
+    from ``claude`` must survive. Run in a Python started without UTF-8 mode (issue #306)."""
+    fake = tmp_path / "bin" / "claude"
+    fake.parent.mkdir()
+    fake.write_bytes(b"#!/bin/sh\nprintf '\\342\\234\\224'\n")
+    fake.chmod(0o755)
+    code = (
+        "from pathlib import Path; from episteme.clients import claude; "
+        "import sys; sys.stdout.buffer.write("
+        f"claude.run(['plugin'], Path({str(tmp_path)!r})).encode())"
+    )
+    env = {
+        **os.environ, "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "LC_ALL": "C",
+        "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}",
+    }
+    done = subprocess.run(  # nosec B603
+        [sys.executable, "-X", "utf8=0", "-c", code],
+        env=env, capture_output=True, check=False, timeout=60,
+    )
+    assert done.stdout.decode("utf-8").strip() == "\u2714", done.stderr
+
+
+def test_what_claude_said_is_shown_without_control_characters_and_cut(world) -> None:
+    env, _, fake = world
+    scopes(env, memory="local")
+    fake.have("memory", "0.1.0", "local")
+    fake.lands = {"episteme-memory@episteme": "0.1.0"}
+    fake.says = "\x1b[2Jbad\x07 " + "x" * 1000 + "\n"
+    code, out = env.run("update")
+    assert code == 1
+    assert "\x1b" not in out and "\x07" not in out
+    said = out.partition("claude said: ")[2].splitlines()[0]
+    assert said.startswith("[2Jbad x") and said.endswith("\u2026")
+    assert len(said) == update_cli.SAID_LIMIT

@@ -10,10 +10,12 @@ import os
 import shutil
 import signal
 import socket
+import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
+from typing import cast
 
 import pytest
 from test_install import make_repo
@@ -245,3 +247,89 @@ def test_the_output_of_git_is_read_as_utf_8_whatever_the_locale() -> None:
     """A byte that is not UTF-8 is replaced, not a crash of the reader (issue #306)."""
     script = "import sys; sys.stdout.buffer.write(bytes([0xe2, 0x9c, 0x94, 0x20, 0xff]))"
     assert update._git_output([sys.executable, "-c", script], 10) == "\u2714 \ufffd"
+
+
+def test_the_output_of_git_is_utf_8_even_when_python_is_not_in_utf_8_mode() -> None:
+    """Without ``encoding="utf-8"`` the reader would use the locale's (ASCII here): a ``✔``
+    from the child must survive. Run in a Python started without UTF-8 mode (issue #306)."""
+    child = "import sys; sys.stdout.buffer.write('\\u2714'.encode())"
+    code = (
+        "from episteme.hooks import update; import sys; "
+        "sys.stdout.buffer.write("
+        f"update._git_output([sys.executable, '-c', {child!r}], 10).encode())"
+    )
+    env = {**os.environ, "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "LC_ALL": "C"}
+    done = subprocess.run(  # nosec B603
+        [sys.executable, "-X", "utf8=0", "-c", code],
+        env=env, capture_output=True, check=False, timeout=60,
+    )
+    assert done.stdout.decode("utf-8").strip() == "\u2714", done.stderr
+
+
+class _Child:
+    """What ``_signal`` reads of a ``Popen``: ``returncode``, ``pid`` and ``kill``."""
+
+    returncode = None
+    pid = 4242
+
+    def __init__(self) -> None:
+        self.killed = False
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+def test_on_windows_a_stopped_git_takes_its_whole_tree_with_taskkill(monkeypatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        assert kwargs["timeout"] == update.TASKKILL_TIMEOUT and not kwargs.get("shell")
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Win")
+    monkeypatch.setattr(update.subprocess, "run", fake_run)
+    child = _Child()
+    update._signal(cast(subprocess.Popen[str], child), hard=True)
+    taskkill = os.path.join(r"C:\Win", "System32", "taskkill.exe")  # never from the working folder
+    assert calls == [[taskkill, "/T", "/F", "/PID", "4242"]] and not child.killed
+
+
+@pytest.mark.parametrize("failure", ["timeout", "missing", "refused"])
+def test_on_windows_a_failing_taskkill_falls_back_to_killing_git(monkeypatch, failure) -> None:
+    def fake_run(argv, **kwargs):
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(argv, 5)
+        if failure == "missing":
+            raise FileNotFoundError(argv[0])
+        return subprocess.CompletedProcess(argv, 128)
+
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(update.subprocess, "run", fake_run)
+    child = _Child()
+    update._signal(cast(subprocess.Popen[str], child), hard=True)
+    assert child.killed
+
+
+def test_on_windows_a_second_ctrl_c_during_taskkill_still_kills_git(monkeypatch) -> None:
+    def fake_run(argv, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(update.subprocess, "run", fake_run)
+    child = _Child()
+    with pytest.raises(KeyboardInterrupt):
+        update._signal(cast(subprocess.Popen[str], child), hard=True)
+    assert child.killed
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX: signals the process group")
+def test_on_posix_a_stopped_git_gets_a_signal_to_its_group_not_taskkill(monkeypatch) -> None:
+    sent: list[tuple[int, int]] = []
+    monkeypatch.setattr(update.os, "killpg", lambda pid, sig: sent.append((pid, sig)))
+    monkeypatch.setattr(update.subprocess, "run", lambda *a, **k: pytest.fail("taskkill"))
+    child = _Child()
+    update._signal(cast(subprocess.Popen[str], child), hard=True)
+    update._signal(cast(subprocess.Popen[str], child), hard=False)
+    assert sent == [(4242, signal.SIGKILL), (4242, signal.SIGTERM)] and not child.killed

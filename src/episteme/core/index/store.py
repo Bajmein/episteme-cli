@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from episteme.core.errors import EpistemeError
+from episteme.core.errors import READ_ONLY_ZONE, EpistemeError
 from episteme.core.index.ingest import build_resolver, insert_note, relink
 from episteme.core.index.query import Built, build_where, extra_filters
 from episteme.core.index.schema import (
@@ -125,6 +125,25 @@ class Index:
 
     def _connect(self) -> sqlite3.Connection:
         make_private_dir(self.dir)
+        try:
+            return self._connect_open()
+        except sqlite3.OperationalError as exc:
+            if not _is_lock(exc):  # a busy index is waited for in _open
+                self._fail_if_closed(exc)
+            raise
+
+    def _fail_if_closed(self, exc: Exception) -> None:
+        """When the person closed the ``.index`` folder, say so in one line."""
+        if os.access(self.dir, os.W_OK):
+            return
+        raise EpistemeError(
+            READ_ONLY_ZONE,
+            f"cannot open {self.db_path}: {exc} ({self.dir} is not writable, "
+            f"mode {self.dir.stat().st_mode & 0o777:04o}). "
+            f"Make it writable by its owner (chmod u+w {self.dir}).",
+        ) from exc
+
+    def _connect_open(self) -> sqlite3.Connection:
         conn = sqlite3.connect(
             self.db_path, timeout=5.0, isolation_level=None, check_same_thread=False
         )
@@ -173,6 +192,9 @@ class Index:
                 os.unlink(f"{self.db_path}{suffix}")
             except FileNotFoundError:
                 pass
+            except OSError as exc:  # PermissionError, or EROFS on a read-only mount
+                self._fail_if_closed(exc)
+                raise
 
     def _create(self, conn: sqlite3.Connection) -> None:
         upgrading = False

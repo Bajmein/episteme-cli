@@ -201,6 +201,17 @@ def _try_update(item: Outdated, env: Mapping[str, str] | None, tag: str) -> str 
         return None
 
 
+SAID_LIMIT = 300  # characters of what ``claude`` said that are shown
+
+
+def _said(text: str) -> str:
+    """``text`` on one line, without control characters (an ESC would drive the terminal) and cut
+    at ``SAID_LIMIT``."""
+    clean = "".join(c for c in text if c.isspace() or c.isprintable())
+    words = " ".join(clean.split())
+    return words if len(words) <= SAID_LIMIT else words[: SAID_LIMIT - 1] + "\u2026"
+
+
 def _report(now: dict[Outdated, str], said: dict[Outdated, str], tag: str) -> tuple[bool, bool]:
     """Say what each plugin went to; a version that is not the catalog's is a failure, shown with
     what ``claude`` said. Returns whether all went well and whether a version really changed."""
@@ -208,7 +219,7 @@ def _report(now: dict[Outdated, str], said: dict[Outdated, str], tag: str) -> tu
     for item, version in now.items():
         if version != item.want:
             ok = False
-            words = " ".join(said.get(item, "").split())
+            words = _said(said.get(item, ""))
             output.error(
                 f"{tag}{_where(item)} is at {version} after the update, but the catalog "
                 f"asks for {item.want}" + (f"; claude said: {words}" if words else "")

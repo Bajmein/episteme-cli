@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from episteme.core.errors import EpistemeError
 from episteme.core.index import Index, locate, query_terms
 from episteme.core.index.schema import fts_schema
 from episteme.core.vault import Vault
@@ -407,3 +408,52 @@ def test_reindex_skips_a_cached_symlink_repointed_outside_the_vault(
 
     rows = ix.conn.execute("select path from notes where search_text like '%zorbleflux%'")
     assert rows.fetchall() == []
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="POSIX permissions, not as root"
+)
+def test_an_index_folder_closed_by_the_person_fails_naming_the_path_and_the_mode(
+    vault: Path, locked
+) -> None:
+    folder = vault / ".index"
+    folder.mkdir(exist_ok=True)
+    locked(folder, 0o500)
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    text = str(err.value)
+    assert str(folder / "index.db") in text and "0500" in text and "\n" not in text
+    assert err.value.code == "read_only_zone"
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="POSIX permissions, not as root"
+)
+def test_a_corrupt_index_in_a_closed_folder_fails_naming_the_path_and_the_mode(
+    vault: Path, locked
+) -> None:
+    folder = vault / ".index"
+    folder.mkdir(exist_ok=True)
+    (folder / "index.db").write_bytes(b"not a database" * 250)
+    locked(folder, 0o500)
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    assert err.value.code == "read_only_zone" and "0500" in str(err.value)
+
+
+def test_a_busy_index_in_a_closed_folder_is_waited_for(vault: Path, monkeypatch) -> None:
+    """A lock is another process at work, even when the folder is closed: wait, do not fail."""
+    ix = Index(Vault(vault))
+    ix.conn.close()
+    real, tries = ix._connect_open, []
+
+    def busy_once() -> sqlite3.Connection:
+        tries.append(1)
+        if len(tries) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real()
+
+    monkeypatch.setattr(ix, "_connect_open", busy_once)
+    monkeypatch.setattr(os, "access", lambda *_: False)
+    ix._open().close()
+    assert len(tries) == 2

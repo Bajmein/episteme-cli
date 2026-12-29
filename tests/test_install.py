@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import subprocess
@@ -585,3 +586,41 @@ def test_an_interrupt_terminates_the_git_processes_in_flight(
         time.sleep(0.05)
     os.kill(pid, 9)
     pytest.fail("git was left running after the interrupt")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the git stand-in is a shell script")
+def test_no_git_is_launched_after_an_interrupt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The killed git must not send the thread on to the ssh twin or to the retry."""
+    log = tmp_path / "pids"
+    script = tmp_path / "git"
+    script.write_text(f"#!/bin/sh\necho $$ >> {log}\nexec sleep 30\n", encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setattr(update, "GIT_SAFE", (str(script),))
+    monkeypatch.setattr(tags, "RETRY_PAUSE", 0)
+
+    def interrupted(_answers: object, timeout: float) -> None:
+        deadline = time.monotonic() + 10
+        while not log.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(tags, "wait", interrupted)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            tags.published_all([tags.repo_url("cli")])  # https, then its ssh twin, twice
+        time.sleep(1)  # long enough for the thread to launch any further git
+        assert len(log.read_text(encoding="utf-8").split()) == 1
+        with pytest.raises(update.GitError, match="interrupted"):
+            update.read_tags("https://example.invalid/x")
+    finally:
+        for pid in log.read_text(encoding="utf-8").split():
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(int(pid), 9)
+
+
+def test_a_batch_after_an_interrupt_works(tmp_path: Path) -> None:
+    update.stop_running()
+    url = make_repo(tmp_path, "m", "m", ("0.42.0",))
+    assert tags.published_all([url]) == [(url, ["v0.42.0"])]

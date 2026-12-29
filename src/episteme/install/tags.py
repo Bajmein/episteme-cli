@@ -8,7 +8,7 @@ import time
 from concurrent.futures import Future, wait
 from importlib.metadata import version
 
-from episteme.hooks.update import GitError, GitTimeoutError, read_tags
+from episteme.hooks.update import GitError, GitTimeoutError, read_tags, stop_running
 
 OWNER = "Bajmein"
 _FINAL = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)", re.ASCII)
@@ -60,7 +60,7 @@ def _first_answer(
     """The first URL that answers and its tags; None, with each failure in ``errors``, if none."""
     for place in places:
         try:
-            return place, read_tags(place, protected, TIMEOUT)
+            return place, read_tags(place, protected, timeout=TIMEOUT)
         except GitError as exc:
             errors[place] = exc
     return None
@@ -102,6 +102,15 @@ def _publish(url: str, answer: Future[tuple[str, list[str]]]) -> None:
         answer.set_exception(exc)
 
 
+def _wait_for(answers: list[Future[tuple[str, list[str]]]]) -> None:
+    try:
+        while wait(answers, timeout=0.2).not_done:
+            pass  # in short waits: on Windows, Ctrl-C does not interrupt one without a timeout
+    except BaseException:  # Ctrl-C: the git processes would outlive us until their timeout
+        stop_running()
+        raise
+
+
 def published_all(urls: list[str]) -> list[tuple[str, list[str]]]:
     """``published`` of every URL at once, in the order of ``urls``; one ``TagError`` with all
     the repos that failed. Only a ``file://`` URL, which comes from ``--source``, may use a
@@ -113,8 +122,7 @@ def published_all(urls: list[str]) -> list[tuple[str, list[str]]]:
     answers: list[Future[tuple[str, list[str]]]] = [Future() for _ in urls]
     for url, answer in zip(urls, answers, strict=True):
         threading.Thread(target=_publish, args=(url, answer), daemon=True).start()
-    while wait(answers, timeout=0.2).not_done:
-        pass  # in short waits: on Windows, Ctrl-C does not interrupt one without a timeout
+    _wait_for(answers)
     found, failed = [], []
     for answer in answers:
         try:
@@ -122,7 +130,7 @@ def published_all(urls: list[str]) -> list[tuple[str, list[str]]]:
         except TagError as exc:
             failed.append(str(exc))
     if failed:
-        raise TagError("\n".join(failed))
+        raise TagError("\n\n".join(failed))
     return found
 
 

@@ -569,7 +569,7 @@ def test_the_module_is_installed_from_the_url_that_answered(
 ) -> None:
     ssh = tags.repo_url("docs", ssh=True)
 
-    def read_tags(repo: str, *_args: object) -> list[str]:
+    def read_tags(repo: str, *_args: object, **_options: object) -> list[str]:
         if repo != ssh:
             raise tags.GitError("no username")
         return ["v0.42.9"]

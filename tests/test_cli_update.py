@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -155,6 +156,24 @@ def test_an_unreachable_repo_stops_before_installing(box: tuple[Env, Box]) -> No
     assert code == 1 and "could not list" in out and machine.ran == []
 
 
+def test_every_unreachable_repo_is_named_with_a_blank_line_between(
+    box: tuple[Env, Box], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env, machine = box
+    monkeypatch.setattr(tags, "RETRY_PAUSE", 0)
+    text = (machine.prefix / "uv-receipt.toml").read_text(encoding="utf-8")
+    gone = {machine.cli: (machine.prefix / "no-cli").as_uri(),
+            machine.memory: (machine.prefix / "no-memory").as_uri()}
+    for here, there in gone.items():
+        text = text.replace(here, there)
+    (machine.prefix / "uv-receipt.toml").write_text(text, encoding="utf-8")
+    code, out = env.run("update")
+    assert code == 1 and machine.ran == []
+    assert out.count("could not list the tags of") == 2
+    assert "no-cli" in out and "no-memory" in out
+    assert re.search(r"\n[ \t]*\n[^\n]*could not list the tags of", out)
+
+
 def test_running_servers_stop_the_install(box: tuple[Env, Box], monkeypatch) -> None:
     env, machine = box
     running = f"{machine.prefix}{os.sep}bin{os.sep}python x"
@@ -202,7 +221,7 @@ def test_a_private_module_is_updated_from_its_ssh_url(box: tuple[Env, Box], monk
     machine.cli, machine.memory = tags.repo_url("cli"), tags.repo_url("memory")
     machine.receipt("v0.42.0", "v0.42.0")
 
-    def read_tags(repo: str, *_args: object) -> list[str]:
+    def read_tags(repo: str, *_args: object, **_options: object) -> list[str]:
         if repo == machine.memory:
             raise tags.GitError("no username")
         return ["v0.42.1", "v0.42.0"]

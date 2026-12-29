@@ -9,7 +9,9 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import signal
 import subprocess  # nosec B404
+import sys
 import tempfile
 import threading
 import time
@@ -64,6 +66,7 @@ def git_env(timeout: int = UPDATE_TIMEOUT) -> dict[str, str]:
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_ASKPASS": "",  # empty, not unset: git would fall back to SSH_ASKPASS, a window
         "SSH_ASKPASS": "",  # and on Windows an empty variable may count as unset
+        "LC_ALL": "C",  # git and ssh say it in English: ``TIMEOUT_MESSAGES`` reads it
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_DIR": os.devnull,  # no repo: its .git/config (insteadOf, helpers) is never read
@@ -100,35 +103,60 @@ def read_tags(repo: str, protected: bool = True, timeout: int = UPDATE_TIMEOUT) 
 
 
 _running: set[subprocess.Popen[str]] = set()  # the git processes in flight, for ``stop_running``
-_running_lock = threading.Lock()
-_stopped = threading.Event()  # set by ``stop_running``: no git is launched until ``resume``
+_running_lock = threading.Lock()  # guards ``_running`` and ``_generation``
+_generation = 0  # raised by ``stop_running``
+_local = threading.local()  # ``generation`` of a thread of a batch (``bind_generation``)
+TIMEOUT_MESSAGES = (  # what ssh says when ConnectTimeout ends it before git's own timeout
+    "Connection timed out", "timed out during banner exchange", "Operation timed out",
+)
+
+
+def current_generation() -> int:
+    return _generation
+
+
+def bind_generation(generation: int) -> None:
+    """Tie the reads of this thread to ``generation``: after a ``stop_running`` they are stale."""
+    _local.generation = generation
+
+
+def is_stale() -> bool:
+    """Whether ``stop_running`` was called since this thread's ``bind_generation`` (never, for a
+    thread that did not bind one)."""
+    bound = getattr(_local, "generation", None)
+    return bound is not None and bound != _generation
+
+
+def _signal(child: subprocess.Popen[str], hard: bool) -> None:
+    """Stop ``child`` and, where it leads a session (POSIX), the ssh or helper it started."""
+    if child.returncode is not None:  # reaped: its pid may be somebody else's
+        return
+    with contextlib.suppress(OSError):  # already gone
+        if sys.platform == "win32":
+            child.kill()
+        else:
+            os.killpg(child.pid, signal.SIGKILL if hard else signal.SIGTERM)
 
 
 def stop_running() -> None:
-    """Terminate every ``git`` still running and refuse to launch another: an interrupt (SIGINT)
-    reaches only this process, and its children would go on until their timeout. The flag and
-    the registry share a lock, so no git slips in between."""
+    """Terminate every ``git`` still running and make the reads of the threads started before
+    stale, so none launches another: an interrupt (SIGINT) reaches only this process, and the
+    children would go on until their timeout. The count and the registry share a lock, so no
+    git slips in between."""
+    global _generation
     with _running_lock:
-        _stopped.set()
+        _generation += 1
         children = list(_running)
     for child in children:
-        with contextlib.suppress(OSError):  # already gone
-            child.terminate()
-
-
-def resume() -> None:
-    """Allow ``git`` again (a new batch of reads after ``stop_running``)."""
-    _stopped.clear()
-
-
-def is_stopped() -> bool:
-    return _stopped.is_set()
+        _signal(child, hard=False)
 
 
 def _launch(command: list[str], timeout: int) -> subprocess.Popen[str]:
-    """Start ``command`` and register it, unless ``stop_running`` was called; ``GitError`` then."""
+    """Start ``command`` in a session of its own and register it, unless this thread's reads are
+    stale (``GitError`` then). The session lets ``_signal`` reach git's children, and means a
+    terminal's SIGINT no longer reaches git: ``_git_output`` and ``stop_running`` end it."""
     with _running_lock:
-        if _stopped.is_set():
+        if is_stale():
             raise GitError("interrupted")
         try:
             # git from PATH, without a shell and with a fixed list of arguments
@@ -140,6 +168,7 @@ def _launch(command: list[str], timeout: int) -> subprocess.Popen[str]:
                 text=True,
                 env=git_env(timeout),
                 cwd=tempfile.gettempdir(),
+                start_new_session=sys.platform != "win32",
             )
         except OSError as exc:
             raise GitError(f"could not run git: {exc}") from exc
@@ -147,20 +176,33 @@ def _launch(command: list[str], timeout: int) -> subprocess.Popen[str]:
     return child
 
 
-def _git_output(command: list[str], timeout: int) -> str:
-    """What ``command`` (a git one) prints; ``GitError`` when it fails or takes too long."""
-    child = _launch(command, timeout)
+def _communicate(child: subprocess.Popen[str], timeout: int) -> tuple[str, str]:
+    """What ``child`` printed; it is stopped, with its children, when it takes too long (a
+    ``GitTimeoutError``) or this thread is interrupted (Ctrl-C), and always unregistered."""
     try:
-        stdout, stderr = child.communicate(timeout=timeout)
+        return child.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        child.kill()
+        _signal(child, hard=True)
         child.communicate()
         raise GitTimeoutError(f"no answer in {timeout} s") from None
+    except BaseException:  # Ctrl-C and the like: git must not outlive the call
+        _signal(child, hard=True)
+        child.wait()
+        raise
     finally:
         with _running_lock:
             _running.discard(child)
+
+
+def _git_output(command: list[str], timeout: int) -> str:
+    """What ``command`` (a git one) prints; ``GitError`` when it fails or takes too long."""
+    child = _launch(command, timeout)
+    stdout, stderr = _communicate(child, timeout)
     if child.returncode != 0:
-        raise GitError(" ".join(stderr.split()) or f"git exited with code {child.returncode}")
+        said = " ".join(stderr.split())
+        if any(message in said for message in TIMEOUT_MESSAGES):
+            raise GitTimeoutError(said)
+        raise GitError(said or f"git exited with code {child.returncode}")
     return stdout
 
 

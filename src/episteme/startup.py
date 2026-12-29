@@ -91,10 +91,11 @@ def ensure_vault(path: Path) -> bool:
     from episteme.core.startup_error import StartupError
 
     try:
-        make_private_dir(path)
-        fd = os.open(path / CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
-    except FileExistsError:
-        return False
+        make_private_dir(path)  # a file or a broken link in the way is an error, not a vault
+        try:
+            fd = os.open(path / CONFIG_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
+        except FileExistsError:
+            return False
     except OSError as exc:  # a folder the person closed (say 0500) is not reopened
         raise StartupError(f"cannot write {exc.filename or path}: {exc.strerror or exc}.") from exc
     with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:

@@ -14,7 +14,7 @@ from cli_env import PERMISSIONS
 import episteme
 from episteme.core.startup_error import StartupError
 from episteme.core.vault import Session, load_config
-from episteme.startup import DEFAULT_TOML, resolve_vault
+from episteme.startup import DEFAULT_TOML, ensure_vault, resolve_vault
 
 
 def _start(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -83,6 +83,21 @@ def test_default_vault_that_is_a_file_fails_cleanly(fake_component: Path, tmp_pa
     assert proc.returncode != 0
     assert "does not exist or is not a directory" in proc.stderr
     assert "Traceback" not in proc.stderr
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+@pytest.mark.parametrize("make", ["file", "broken link"])
+def test_something_in_the_way_of_the_vault_is_not_an_existing_vault(
+    tmp_path: Path, make: str
+) -> None:
+    in_the_way = tmp_path / "in_the_way"
+    if make == "file":
+        in_the_way.write_text("x", encoding="utf-8")
+    else:
+        in_the_way.symlink_to(tmp_path / "missing")
+    for path in (in_the_way, in_the_way / "vault"):
+        with pytest.raises(StartupError, match="cannot write"):
+            ensure_vault(path)
 
 
 @PERMISSIONS

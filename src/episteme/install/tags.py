@@ -11,9 +11,10 @@ from importlib.metadata import version
 from episteme.hooks.update import (
     GitError,
     GitTimeoutError,
-    is_stopped,
+    bind_generation,
+    current_generation,
+    is_stale,
     read_tags,
-    resume,
     stop_running,
 )
 
@@ -66,7 +67,7 @@ def _first_answer(
 ) -> tuple[str, list[str]] | None:
     """The first URL that answers and its tags; None, with each failure in ``errors``, if none."""
     for place in places:
-        if is_stopped():
+        if is_stale():
             break
         try:
             return place, read_tags(place, protected, timeout=TIMEOUT)
@@ -79,7 +80,7 @@ def _retry(
     places: list[str], protected: bool, errors: dict[str, GitError]
 ) -> tuple[str, list[str]] | None:
     """``_first_answer`` once more after a pause, unless the reads were stopped."""
-    if is_stopped():
+    if is_stale():
         return None
     time.sleep(RETRY_PAUSE)
     return _first_answer(places, protected, errors)
@@ -105,7 +106,7 @@ def published(url: str, protected: bool = True) -> tuple[str, list[str]]:
     answer = _first_answer(places, protected, errors) or _retry(places, protected, errors)
     if answer is not None:
         return answer
-    if is_stopped():  # nothing was asked, or it was cut short: there is no hint to give
+    if is_stale():  # nothing was asked, or it was cut short: there is no hint to give
         raise TagError(f"interrupted while listing the tags of {url}")
     said = "".join(f"\n  {place}: {error}" for place, error in errors.items())
     raise TagError(
@@ -113,7 +114,8 @@ def published(url: str, protected: bool = True) -> tuple[str, list[str]]:
     )
 
 
-def _publish(url: str, answer: Future[tuple[str, list[str]]]) -> None:
+def _publish(url: str, answer: Future[tuple[str, list[str]]], generation: int) -> None:
+    bind_generation(generation)
     try:
         answer.set_result(published(url, protected=not url.startswith("file://")))
     except BaseException as exc:  # raised again by result(), in the thread that waits
@@ -137,10 +139,10 @@ def published_all(urls: list[str]) -> list[tuple[str, list[str]]]:
     Daemon threads, not an executor: Python waits for an executor's threads before it exits, so
     Ctrl-C would last until git gives up.
     """
-    resume()  # an earlier interrupt must not block this batch
+    generation = current_generation()  # an interrupt of this batch makes its threads stale
     answers: list[Future[tuple[str, list[str]]]] = [Future() for _ in urls]
     for url, answer in zip(urls, answers, strict=True):
-        threading.Thread(target=_publish, args=(url, answer), daemon=True).start()
+        threading.Thread(target=_publish, args=(url, answer, generation), daemon=True).start()
     _wait_for(answers)
     found, failed = [], []
     for answer in answers:

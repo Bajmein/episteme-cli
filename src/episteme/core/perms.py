@@ -23,7 +23,8 @@ def make_private_dir(path: Path) -> None:
 
     A ``path`` that already existed loses its group and other bits and keeps the owner's ``w``
     as it is (closing it, say 0500, is on purpose); ``r`` and ``x`` are guaranteed, since
-    without them the folder cannot be used."""
+    without them the folder cannot be used. ``chmod`` follows a symlink at ``path`` and the
+    0700 mask also clears setgid."""
     existed = path.exists()
     created = list(takewhile(lambda p: not p.exists(), path.parents))
     path.mkdir(parents=True, exist_ok=True)

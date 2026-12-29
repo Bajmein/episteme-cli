@@ -101,35 +101,55 @@ def read_tags(repo: str, protected: bool = True, timeout: int = UPDATE_TIMEOUT) 
 
 _running: set[subprocess.Popen[str]] = set()  # the git processes in flight, for ``stop_running``
 _running_lock = threading.Lock()
+_stopped = threading.Event()  # set by ``stop_running``: no git is launched until ``resume``
 
 
 def stop_running() -> None:
-    """Terminate every ``git`` still running: an interrupt (SIGINT) reaches only this process,
-    and its children would go on until their timeout."""
+    """Terminate every ``git`` still running and refuse to launch another: an interrupt (SIGINT)
+    reaches only this process, and its children would go on until their timeout. The flag and
+    the registry share a lock, so no git slips in between."""
     with _running_lock:
+        _stopped.set()
         children = list(_running)
     for child in children:
         with contextlib.suppress(OSError):  # already gone
             child.terminate()
 
 
+def resume() -> None:
+    """Allow ``git`` again (a new batch of reads after ``stop_running``)."""
+    _stopped.clear()
+
+
+def is_stopped() -> bool:
+    return _stopped.is_set()
+
+
+def _launch(command: list[str], timeout: int) -> subprocess.Popen[str]:
+    """Start ``command`` and register it, unless ``stop_running`` was called; ``GitError`` then."""
+    with _running_lock:
+        if _stopped.is_set():
+            raise GitError("interrupted")
+        try:
+            # git from PATH, without a shell and with a fixed list of arguments
+            child = subprocess.Popen(  # nosec B603
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=git_env(timeout),
+                cwd=tempfile.gettempdir(),
+            )
+        except OSError as exc:
+            raise GitError(f"could not run git: {exc}") from exc
+        _running.add(child)
+    return child
+
+
 def _git_output(command: list[str], timeout: int) -> str:
     """What ``command`` (a git one) prints; ``GitError`` when it fails or takes too long."""
-    try:
-        # git from PATH, without a shell and with a fixed list of arguments
-        child = subprocess.Popen(  # nosec B603
-            command,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            env=git_env(timeout),
-            cwd=tempfile.gettempdir(),
-        )
-    except OSError as exc:
-        raise GitError(f"could not run git: {exc}") from exc
-    with _running_lock:
-        _running.add(child)
+    child = _launch(command, timeout)
     try:
         stdout, stderr = child.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:

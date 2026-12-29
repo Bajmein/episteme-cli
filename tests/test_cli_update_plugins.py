@@ -7,9 +7,11 @@ import importlib
 import json
 import os
 import shutil
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from typing import cast
 
 import pytest
 from cli_env import PERMISSIONS, Env
@@ -43,6 +45,7 @@ class FakeClaude:
     lands: dict[str, str] = field(default_factory=dict)  # a version `plugin update` leaves
     added: bool = True
     cwds: list[Path] = field(default_factory=list)  # where each `plugin update` ran
+    says: str = ""  # what `plugin update` prints
 
     def have(self, component: str, version: str, scope: str, project: Path | None = None) -> None:
         entry = {"id": claude.plugin_id(component), "version": version, "scope": scope}
@@ -69,6 +72,7 @@ class FakeClaude:
             raise claude.ClaudeError(f"`claude {' '.join(args)}` failed: boom")
         if args[1] == "update":
             self._update(args[2], args[4], root)
+            return self.says
         return ""
 
     def updates(self) -> list[str]:
@@ -91,11 +95,6 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Env, Box, Fa
     return env, box, fake
 
 
-def shown(project: Path) -> str:
-    """``project`` as the trust registry keeps it (lower case on Windows, unlike Claude Code)."""
-    return os.path.normcase(str(project))
-
-
 def scopes(env: Env, project: Path | None = None, **by_component: str) -> None:
     applied = Applied(env.vault, (project or env.project).resolve())
     applied.scopes.update(by_component)
@@ -108,7 +107,7 @@ def test_plugins_are_updated_before_the_projects_are_resynced(world) -> None:
     fake.have("memory", "0.43.0", "local")
     code, out = env.run("update")
     assert code == 0, out
-    where = shown(fake.project)
+    where = fake.project
     assert f"episteme-memory@episteme in {where}: 0.43.0 -> 0.43.1 (--scope local)" in out
     assert "restart Claude Code" in out
     assert fake.events.index("resync") > fake.events.index(
@@ -171,7 +170,7 @@ def test_a_failed_plugin_does_not_stop_the_others_or_the_resync(world) -> None:
     code, out = env.run("update")
     assert code == 1
     assert "could not update episteme-memory@episteme" in out
-    assert f"episteme-docs@episteme in {shown(fake.project)}: 0.42.0 -> 0.43.0" in out
+    assert f"episteme-docs@episteme in {fake.project}: 0.42.0 -> 0.43.0" in out
     assert "restart Claude Code" in out  # one did go up
     assert "resync" in fake.events
 
@@ -242,8 +241,8 @@ def test_two_projects_each_outdated_plugin_goes_up_from_its_own_folder(world, tm
     code, out = env.run("update")
     assert code == 0, out
     assert sorted(fake.cwds) == sorted([fake.project, other])
-    assert f"episteme-memory@episteme in {shown(fake.project)}: 0.43.0 -> 0.43.1" in out
-    assert f"episteme-memory@episteme in {shown(other)}: 0.43.0 -> 0.43.1" in out
+    assert f"episteme-memory@episteme in {fake.project}: 0.43.0 -> 0.43.1" in out
+    assert f"episteme-memory@episteme in {other}: 0.43.0 -> 0.43.1" in out
 
 
 def test_two_projects_only_the_outdated_one_goes_up(world, tmp_path) -> None:
@@ -290,6 +289,50 @@ def test_a_plugin_that_stays_put_asks_for_no_restart(world) -> None:
     code, out = env.run("update")
     assert code == 1 and "is at 0.1.0 after the update" in out
     assert "(--scope local)" not in out and "restart" not in out
+
+
+def test_a_plugin_that_stays_put_shows_what_claude_said(world) -> None:
+    env, _, fake = world
+    scopes(env, memory="local")
+    fake.have("memory", "0.1.0", "local")
+    fake.lands = {"episteme-memory@episteme": "0.1.0"}
+    fake.says = "Plugin not installed at scope local\n"
+    code, out = env.run("update")
+    assert code == 1
+    assert "claude said: Plugin not installed at scope local" in " ".join(out.split())
+
+
+def test_a_plugin_that_stays_put_without_a_word_from_claude_says_nothing_more(world) -> None:
+    env, _, fake = world
+    scopes(env, memory="local")
+    fake.have("memory", "0.1.0", "local")
+    fake.lands = {"episteme-memory@episteme": "0.1.0"}
+    code, out = env.run("update")
+    assert code == 1 and "claude said" not in out
+
+
+def test_a_local_plugin_goes_up_from_the_folder_claude_code_wrote(monkeypatch) -> None:
+    """On Windows the trust registry keeps the project in lower case; Claude Code matches its
+    own spelling, so ``plugin update`` runs from that one (issue #306)."""
+    pid = claude.plugin_id("memory")
+    entry = {"id": pid, "version": "0.43.0", "scope": "local", "projectPath": r"C:\Users\B\Proj"}
+    monkeypatch.setattr(claude, "Path", PureWindowsPath)
+    monkeypatch.setattr(claude, "catalog_versions", lambda root, env=None: {pid: "0.43.1"})
+    monkeypatch.setattr(claude, "run", lambda args, root, env=None: json.dumps([entry]))
+    registered = cast(Path, PureWindowsPath(r"c:\users\b\proj"))
+    [item] = claude.outdated([(registered, "memory", "local")], registered)
+    assert str(item.root) == r"C:\Users\B\Proj"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake claude is a POSIX shell script")
+def test_the_output_of_claude_is_read_as_utf_8_whatever_the_locale(tmp_path, monkeypatch) -> None:
+    """A byte that is not UTF-8 is replaced, not a crash of the reader (issue #306)."""
+    fake = tmp_path / "bin" / "claude"
+    fake.parent.mkdir()
+    fake.write_bytes(b"#!/bin/sh\nprintf '\\342\\234\\224 \\377ok'\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
+    assert claude.run(["plugin"], tmp_path) == "\u2714 \ufffdok"
 
 
 def test_an_account_without_the_marketplace_has_nothing_to_update(world) -> None:

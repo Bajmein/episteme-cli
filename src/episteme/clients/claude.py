@@ -48,11 +48,18 @@ def plugin_id(component: str) -> str:
 
 def run(args: list[str], root: Path, env: Mapping[str, str] | None = None) -> str:
     """``claude <args>`` in the project folder (a local-scope plugin belongs to it); its stdout.
-    ``env`` is the whole environment of the child (another account's); None inherits ours."""
+    ``env`` is the whole environment of the child (another account's); None inherits ours.
+    Read as UTF-8, what ``claude`` writes, not in the locale's code page (cp1252 on Windows)."""
     try:
         # claude from PATH, without a shell and with arguments this module builds
         done = subprocess.run(  # nosec B603 B607
-            ["claude", *args], cwd=root, capture_output=True, text=True, check=False, env=env
+            ["claude", *args],
+            cwd=root,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            env=env,
         )
     except OSError as exc:
         raise ClaudeError(f"cannot run claude: {exc}") from exc
@@ -134,7 +141,10 @@ def outdated(
         if entry is None or entry.get("version") == want.get(pid, entry.get("version")):
             continue
         key = (pid, scope, "" if scope == "user" else str(project))
-        found.setdefault(key, Outdated(pid, scope, project, str(entry.get("version")), want[pid]))
+        # ``plugin update`` runs from the folder as Claude Code wrote it: the registry's may
+        # differ in case (lower on Windows), and Claude Code then misses its local install
+        where = project if scope == "user" else Path(entry["projectPath"])
+        found.setdefault(key, Outdated(pid, scope, where, str(entry.get("version")), want[pid]))
     return list(found.values())
 
 
@@ -154,8 +164,9 @@ def update_marketplace(root: Path, env: Mapping[str, str] | None = None) -> None
     run(["plugin", "marketplace", "update", MARKETPLACE], root, env)
 
 
-def update_plugin(item: Outdated, env: Mapping[str, str] | None = None) -> None:
-    run(["plugin", "update", item.id, "--scope", item.scope], item.root, env)
+def update_plugin(item: Outdated, env: Mapping[str, str] | None = None) -> str:
+    """What ``claude plugin update`` printed: a version that stays put is reported with it."""
+    return run(["plugin", "update", item.id, "--scope", item.scope], item.root, env)
 
 
 def settings_file(scope: str) -> str:

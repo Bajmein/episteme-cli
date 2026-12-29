@@ -377,3 +377,20 @@ def test_a_catalog_source_that_is_a_path_is_not_a_ref(world) -> None:
     code, out = env.run("update")
     assert code == 0, out
     assert "episteme-docs@episteme in" in out and "episteme-memory@episteme in" not in out
+
+
+def test_a_local_plugin_is_found_whatever_the_spelling_of_the_project_on_windows(
+    tmp_path, monkeypatch
+) -> None:
+    """The registry may spell the project folder apart (case, on Windows): ``plugin_path``
+    compares paths, not strings."""
+    pid = claude.plugin_id("memory")
+    entry = {"projectPath": r"C:\Users\B\Proj", "installPath": r"C:\cache\memory"}
+    (tmp_path / "plugins").mkdir()
+    (tmp_path / "plugins" / "installed_plugins.json").write_text(
+        json.dumps({"plugins": {pid: [entry]}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(claude, "config_dir", lambda: tmp_path)
+    monkeypatch.setattr(claude, "Path", PureWindowsPath)
+    root = cast(Path, PureWindowsPath(r"c:\users\b\proj"))
+    assert str(claude.plugin_path("memory", root)) == r"C:\cache\memory"

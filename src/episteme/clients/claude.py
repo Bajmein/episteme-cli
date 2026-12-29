@@ -191,6 +191,12 @@ def config_dir() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
+def _is_here(project_path: str | None, root: Path) -> bool:
+    """A registry entry without a project, or whose project is ``root`` (as paths: on Windows
+    the spelling may differ in case)."""
+    return project_path is None or Path(project_path) == root
+
+
 def plugin_path(component: str, root: Path) -> Path:
     """The folder Claude Code installed ``episteme-<c>`` into (this project's, if local)."""
     try:
@@ -198,7 +204,7 @@ def plugin_path(component: str, root: Path) -> Path:
         entries = data["plugins"][plugin_id(component)]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise ClaudeError(f"{plugin_id(component)} is not an installed plugin.") from exc
-    mine = [e for e in entries if e.get("projectPath") in (None, str(root))]
+    mine = [e for e in entries if _is_here(e.get("projectPath"), root)]
     if not mine:
         raise ClaudeError(f"{plugin_id(component)} is not installed for {root}.")
     return Path(mine[-1]["installPath"])

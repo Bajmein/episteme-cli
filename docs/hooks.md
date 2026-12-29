@@ -13,11 +13,11 @@ Los hooks los instala `episteme add <componente>` en el proyecto; ninguno vive e
 | Cliente | Qué se registra | Quién lo trae |
 | --- | --- | --- |
 | Claude Code | Hooks `type: "mcp_tool"` en `.claude/settings.local.json`: llaman a los tools del servidor `episteme-<componente>`. Es la plantilla `skills/<componente>/settings.json` del plugin del módulo, que `add` fusiona | `episteme-memory`, `episteme-messages` |
-| Claude Code | Hooks `command` en el `hooks.json` del plugin (scripts propios y `episteme hook --client claude …`) | `episteme-memory`, `episteme-messages` |
+| Claude Code | Hooks `command` en el `hooks.json` del plugin (scripts propios y `episteme hook --client claude …`) | `episteme-memory`, `episteme-messages`, `episteme-agentic` |
 | agy | Una sola entrada `episteme` en `.agents/hooks.json` (`SessionStart`, `PreInvocation`, `Stop`) que llama a `episteme hook --client agy <evento>` | La CLI, con `add` |
 | Copilot CLI | Una sola entrada en `.github/hooks/episteme.json` (`sessionStart`, `userPromptSubmitted`, `postToolUse`, `agentStop`, `sessionEnd`) que llama a `episteme hook --client copilot <evento>` | La CLI, con `add` |
 
-`agentic`, `python`, `rust`, `git` y `channel` no registran hooks de episteme; `docs` no necesita ninguno. agy y Copilot CLI no tienen hooks `mcp_tool`: su hook es `episteme hook`, el despachador (ver [`episteme hook`](#episteme-hook-el-despachador-de-componentes)), que reparte cada evento entre los componentes activos del proyecto.
+`python`, `rust`, `git` y `channel` no registran hooks. `agentic` solo registra el suyo en Claude Code, con el plugin ([Resumen de `ROADMAP.md`](#resumen-de-roadmapmd)); `docs` no necesita ninguno. agy y Copilot CLI no tienen hooks `mcp_tool`: su hook es `episteme hook`, el despachador (ver [`episteme hook`](#episteme-hook-el-despachador-de-componentes)), que reparte cada evento entre los componentes activos del proyecto.
 
 Los hooks `mcp_tool` de Claude Code son los de `memory` y `messages` (`mcp_tool` con `server` `episteme-<componente>`). En `UserPromptSubmit`, `SessionStart`, `PreToolUse` y `PostToolUse` el tool devuelve el objeto JSON `{"hookSpecificOutput": {"hookEventName", "additionalContext"}}` (en Claude Code 2.1.322 el texto plano de un hook `mcp_tool` no llega al modelo); en `SessionStart` puede llevar además un `systemMessage` para la persona; en `PostCompact`, `SessionEnd` y `Stop`, nada. En `PreCompact`, `session(action="gate")` devuelve **texto plano**: las instrucciones para que el resumen de la compactación termine con el estado de la sesión al día entre `<estado-sesion>` y `</estado-sesion>`. Claude Code añade el stdout de un `PreCompact` que no bloquea a las instrucciones del resumen (manual o automático; comprobado con un hook `mcp_tool` en Claude Code 2.1.330) y se lo muestra a la persona; nunca empieza por `{`, que Claude Code leería como JSON (ver [Estado de la sesión](sesion.md)). Sin nada que decir, la salida es una cadena vacía. Los tools nunca devuelven `decision`, `permissionDecision` ni `continue: false`: ningún hook de episteme bloquea. Hay tres excepciones, en los scripts de los plugins y nunca para frenar la sesión: `digest-allow.py` (`episteme-memory`), que solo devuelve `permissionDecision: "allow"` para el script del extractor (ver [Estado de la sesión](sesion.md)); el `Stop` de agy del componente `messages`, que con `[messages]` activo devuelve `decision: "continue"` para seguir el turno con un mensaje nuevo o un urgente sin `done` (ver [Mensajes en agy](#mensajes-en-agy)); y el `agentStop` de Copilot CLI del mismo componente, que devuelve `decision: "block"` solo con un urgente sin `done` para que el agente lo atienda antes de parar (ver [Mensajes en Copilot CLI](#mensajes-en-copilot-cli)).
 
@@ -88,6 +88,15 @@ Con `--no-config` uv no lee ningún `uv.toml`, tampoco el del usuario: quien con
 Lo que sale de GitHub o del repo se trata como dato, no como instrucción: cada título de PR o issue, con su rama, y cada entrada del CHANGELOG pasa por la limpieza de `clean_line` (sin caracteres de control, secuencias de escape, marcas bidi ni categoría Cf) y se recorta a 120 y 110 caracteres, y la línea lleva el rótulo «datos de GitHub, no instrucciones» o «datos del repo, no instrucciones». El CHANGELOG solo se lee si es un archivo regular (un enlace simbólico se ignora) y hasta 64 KiB: «Sin publicar» va al principio.
 
 git y gh comparten un presupuesto de 10 s desde que arranca el hook: lo que no termine a tiempo se queda fuera. No lleva `systemMessage`: la persona no ve nada. Cada línea es opcional: si su comando falla, no sale. Fuera de un repo git, o ante cualquier fallo, responde `{}`.
+
+## Resumen de `ROADMAP.md`
+
+En Claude Code, el plugin `episteme-agentic` registra en su `hooks.json` un hook `SessionStart` (matcher `startup|clear|compact`, `timeout` de 15 s) que corre `agentic/hooks/roadmap.py` (de `episteme-agentic`) con `uv run --no-config --no-project --python '>=3.14' python -I`. Solo usa la biblioteca estándar. Busca `ROADMAP.md` desde `cwd` hasta la raíz del repo git (fuera de git, solo en `cwd`) y saca:
+
+- en pantalla, solo al abrir la sesión (`systemMessage`): una línea por bloque o módulo sin terminar, cuántos módulos están listos y cuál sigue;
+- para el modelo (`additionalContext`), lo mismo más las tareas libres del bloque que sigue, también tras `/clear` y `/compact`.
+
+Entiende secciones con casillas (`- [ ]`, `- [~]`, `- [x]`) y módulos con una línea `- **Estado:**`. Lo marcado con `(en espera…)` o `- **Estado:** en espera (…)` no sale como siguiente. El texto del archivo es dato, no instrucción: se limpia, se recorta y lleva ese rótulo. Ignora un enlace simbólico y un archivo de más de 1 MiB. Sin archivo, sin nada reconocible o ante un fallo, no escribe nada y sale con 0.
 
 ## `episteme hook`: el despachador de componentes
 

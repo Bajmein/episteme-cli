@@ -140,10 +140,10 @@ def outdated(
         # not installed, at the catalog's version, or not in the catalog: nothing to do
         if entry is None or entry.get("version") == want.get(pid, entry.get("version")):
             continue
-        key = (pid, scope, "" if scope == "user" else str(project))
         # ``plugin update`` runs from the folder as Claude Code wrote it: the registry's may
         # differ in case (lower on Windows), and Claude Code then misses its local install
-        where = project if scope == "user" else Path(entry["projectPath"])
+        where = project if scope == "user" else Path(entry.get("projectPath", ""))
+        key = (pid, scope, "" if scope == "user" else str(where))
         found.setdefault(key, Outdated(pid, scope, where, str(entry.get("version")), want[pid]))
     return list(found.values())
 

@@ -322,6 +322,9 @@ def test_a_local_plugin_goes_up_from_the_folder_claude_code_wrote(monkeypatch) -
     registered = cast(Path, PureWindowsPath(r"c:\users\b\proj"))
     [item] = claude.outdated([(registered, "memory", "local")], registered)
     assert str(item.root) == r"C:\Users\B\Proj"
+    other = cast(Path, PureWindowsPath(r"C:\USERS\B\PROJ"))  # the same folder, spelled apart
+    both = [(registered, "memory", "local"), (other, "memory", "local")]
+    assert len(claude.outdated(both, other)) == 1
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the fake claude is a POSIX shell script")

@@ -128,14 +128,19 @@ class Index:
         try:
             return self._connect_open()
         except sqlite3.OperationalError as exc:
-            if os.access(self.dir, os.W_OK):
-                raise
-            raise EpistemeError(
-                INDEX_UNAVAILABLE,
-                f"cannot open {self.db_path}: {exc} ({self.dir} is not writable, "
-                f"mode {self.dir.stat().st_mode & 0o777:04o}). "
-                f"Make it writable by its owner (chmod u+w {self.dir}).",
-            ) from exc
+            self._fail_if_closed(exc)
+            raise
+
+    def _fail_if_closed(self, exc: Exception) -> None:
+        """When the person closed the ``.index`` folder, say so in one line."""
+        if os.access(self.dir, os.W_OK):
+            return
+        raise EpistemeError(
+            INDEX_UNAVAILABLE,
+            f"cannot open {self.db_path}: {exc} ({self.dir} is not writable, "
+            f"mode {self.dir.stat().st_mode & 0o777:04o}). "
+            f"Make it writable by its owner (chmod u+w {self.dir}).",
+        ) from exc
 
     def _connect_open(self) -> sqlite3.Connection:
         conn = sqlite3.connect(
@@ -186,6 +191,9 @@ class Index:
                 os.unlink(f"{self.db_path}{suffix}")
             except FileNotFoundError:
                 pass
+            except PermissionError as exc:
+                self._fail_if_closed(exc)
+                raise
 
     def _create(self, conn: sqlite3.Connection) -> None:
         upgrading = False

@@ -424,3 +424,18 @@ def test_an_index_folder_closed_by_the_person_fails_naming_the_path_and_the_mode
     text = str(err.value)
     assert str(folder / "index.db") in text and "0500" in text and "\n" not in text
     assert err.value.code == "index_unavailable"
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="POSIX permissions, not as root"
+)
+def test_a_corrupt_index_in_a_closed_folder_fails_naming_the_path_and_the_mode(
+    vault: Path, locked
+) -> None:
+    folder = vault / ".index"
+    folder.mkdir(exist_ok=True)
+    (folder / "index.db").write_bytes(b"not a database" * 250)
+    locked(folder, 0o500)
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    assert err.value.code == "index_unavailable" and "0500" in str(err.value)

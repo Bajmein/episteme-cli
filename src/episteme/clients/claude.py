@@ -191,10 +191,12 @@ def config_dir() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
-def _is_here(project_path: str | None, root: Path) -> bool:
+def _is_here(project_path: object, root: Path) -> bool:
     """A registry entry without a project, or whose project is ``root`` (as paths: on Windows
-    the spelling may differ in case)."""
-    return project_path is None or Path(project_path) == root
+    the spelling may differ in case). A project that is not text is someone else's."""
+    if project_path is None:
+        return True
+    return isinstance(project_path, str) and Path(project_path) == root
 
 
 def plugin_path(component: str, root: Path) -> Path:

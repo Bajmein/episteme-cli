@@ -397,6 +397,19 @@ def test_a_local_plugin_is_found_whatever_the_spelling_of_the_project_on_windows
     assert str(claude.plugin_path("memory", root)) == r"C:\cache\memory"
 
 
+@pytest.mark.parametrize("odd", [5, [], {}, True])
+def test_a_project_that_is_not_text_is_not_this_one(tmp_path, monkeypatch, odd: object) -> None:
+    pid = claude.plugin_id("memory")
+    entry = {"projectPath": odd, "installPath": "/cache/memory"}
+    (tmp_path / "plugins").mkdir()
+    (tmp_path / "plugins" / "installed_plugins.json").write_text(
+        json.dumps({"plugins": {pid: [entry]}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(claude, "config_dir", lambda: tmp_path)
+    with pytest.raises(claude.ClaudeError, match="not installed for"):
+        claude.plugin_path("memory", tmp_path / "proj")
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="the fake claude is a POSIX shell script")
 def test_the_output_of_claude_is_utf_8_even_when_python_is_not_in_utf_8_mode(tmp_path) -> None:
     """Without ``encoding="utf-8"`` the reader would use the locale's (ASCII here): a ``✔``

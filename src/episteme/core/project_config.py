@@ -13,6 +13,7 @@ key it sets and keeps the rest of the file (comments included).
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -538,11 +539,26 @@ def _writing(path: Path) -> Generator[None]:
         raise ProjectConfigError(f"cannot write {path}: {exc.strerror or exc}.") from exc
 
 
+def _locked(path: Path) -> bool:
+    """Whether the kernel refuses writes to ``path`` though its owner is us and its mode allows
+    them (``chattr +i``, ``chflags uchg``): ``os.replace`` then fails with ``EPERM``."""
+    if os.name == "nt":
+        return False
+    try:
+        found = path.stat()
+    except FileNotFoundError:
+        return False
+    owned = found.st_uid == os.geteuid() and found.st_mode & stat.S_IWUSR
+    return bool(owned) and not os.access(path, os.W_OK)
+
+
 def _probe(path: Path) -> None:
     """Raise ``OSError`` unless ``atomic_write`` can replace ``path`` (mode bits do not tell): its
     folder takes a new file and ``path`` is not a folder or, on Windows, a read-only file."""
     with tempfile.TemporaryFile(dir=path.parent):
         pass
+    if _locked(path):
+        raise PermissionError(errno.EPERM, os.strerror(errno.EPERM))
     replaceable = os.name != "nt" or not path.exists()
     if path.is_dir() or not replaceable:
         path.open("r+b").close()

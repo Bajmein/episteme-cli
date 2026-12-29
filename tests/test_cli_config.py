@@ -291,6 +291,24 @@ def test_a_read_only_file_is_not_writable_on_windows(
         pc.check_writable(env.vault, env.project)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX owner and mode bits")
+@pytest.mark.parametrize("name", ["config", "registry"])
+def test_an_immutable_file_is_refused_before_anything_is_changed(
+    env: Env, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """``chattr +i`` needs root: its effect is ``os.access`` saying no to a 0600 file we own."""
+    env.run("init")
+    path = {"config": _local(env), "registry": env.vault / ".index" / "trust.json"}[name]
+    before = _local(env).read_bytes()
+    real = os.access
+    monkeypatch.setattr(os, "access", lambda p, mode: False if Path(p) == path else real(p, mode))
+    with pytest.raises(pc.ProjectConfigError, match=f"cannot write {path}: Operation not perm"):
+        pc.check_writable(env.vault, env.project)
+    code, out = env.run("remove", "memory")
+    assert code == 1 and f"cannot write {path}: Operation not permitted." in out
+    assert "Traceback" not in out and _local(env).read_bytes() == before
+
+
 @PERMISSIONS
 def test_a_registry_that_cannot_be_read_is_not_overwritten(
     env: Env, locked: Callable[[Path, int], None], tmp_path: Path

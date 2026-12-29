@@ -13,6 +13,7 @@ key it sets and keeps the rest of the file (comments included).
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -138,12 +139,13 @@ def _stat_config(root: Path) -> os.stat_result | None:
 
 
 def _has_config(root: Path) -> bool | None:
-    """Whether ``root`` has a ``config.toml`` file; None when it cannot be told."""
+    """Whether ``root`` has a ``config.toml`` entry, usable or not (a link, a folder or a pipe
+    is one: reading it then says what is wrong); None when it cannot be told."""
     try:
         found = _stat_config(root)
     except ProjectConfigError:
         return None
-    return found is not None and stat.S_ISREG(found.st_mode)
+    return found is not None or os.path.lexists(config_path(root))  # a broken link
 
 
 def _is_project(folder: Path, start: Path) -> bool:
@@ -297,10 +299,11 @@ def read_project_bytes(root: Path) -> bytes | None:
     path = config_path(root)
     if _is_link(path):
         raise ProjectConfigError(f"{path} must be a regular file, not a link.")
-    if _stat_config(root) is None:
+    found = _stat_config(root)
+    if found is None:
         return None
-    if not path.is_file():
-        kind = ", not a folder" if path.is_dir() else ""
+    if not stat.S_ISREG(found.st_mode):
+        kind = ", not a folder" if stat.S_ISDIR(found.st_mode) else ""
         raise ProjectConfigError(f"{path} must be a regular file{kind}.")
     data = _read_capped(path)
     if len(data) > MAX_BYTES:
@@ -480,16 +483,16 @@ def trusted_projects(vault: Path) -> list[Path]:
         return []
 
 
-def prune_trust(vault: Path) -> list[Path]:
-    """Forget the projects whose ``config.toml`` no longer exists; the ones forgotten. One that
-    this user has no access to is kept."""
+def prune_trust(vault: Path) -> tuple[list[Path], list[Path]]:
+    """Forget the projects whose ``config.toml`` no longer exists; ``(forgotten, kept)``. One
+    that this user has no access to is kept."""
     projects = _read_trust(vault)
     gone = [key for key in projects if _has_config(Path(key)) is False]
     if gone:
         for key in gone:
             del projects[key]
         _write_trust(vault, projects)
-    return [Path(key) for key in gone]
+    return [Path(key) for key in gone], [Path(key) for key in projects]
 
 
 def new_project_text(root: Path) -> str:
@@ -536,11 +539,26 @@ def _writing(path: Path) -> Generator[None]:
         raise ProjectConfigError(f"cannot write {path}: {exc.strerror or exc}.") from exc
 
 
+def _locked(path: Path) -> bool:
+    """Whether the kernel refuses writes to ``path`` though its owner is us and its mode allows
+    them (``chattr +i``, ``chflags uchg``): ``os.replace`` then fails with ``EPERM``."""
+    if os.name == "nt":
+        return False
+    try:
+        found = path.stat()
+    except FileNotFoundError:
+        return False
+    owned = found.st_uid == os.geteuid() and found.st_mode & stat.S_IWUSR
+    return bool(owned) and not os.access(path, os.W_OK)
+
+
 def _probe(path: Path) -> None:
     """Raise ``OSError`` unless ``atomic_write`` can replace ``path`` (mode bits do not tell): its
     folder takes a new file and ``path`` is not a folder or, on Windows, a read-only file."""
     with tempfile.TemporaryFile(dir=path.parent):
         pass
+    if _locked(path):
+        raise PermissionError(errno.EPERM, os.strerror(errno.EPERM))
     replaceable = os.name != "nt" or not path.exists()
     if path.is_dir() or not replaceable:
         path.open("r+b").close()

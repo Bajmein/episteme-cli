@@ -64,20 +64,33 @@ def deactivate(vault: Path, root: Path, component: str) -> None:
     applied.save()
 
 
-def _why_keep(project: Path, component: str) -> str | None:
+def _why_keep(vault: Path, project: Path, component: str) -> str | None:
     """Why ``component`` has to stay installed for ``project``; None when it does not. A config
-    that cannot be read may list it, and one edited since it was trusted still counts."""
-    from episteme.core.project_config import ProjectConfigError, load_project_config
+    that cannot be read may list it, one edited since it was trusted still counts, and so does
+    what ``add`` wrote in its clients (the config may have lost the name by hand)."""
+    from episteme.clients.applied import Applied
+    from episteme.core.project_config import ProjectConfigError, config_path, load_project_config
 
     try:
         config = load_project_config(project)
     except ProjectConfigError as exc:
-        return f"{project}: {str(exc).rstrip('.')}"
-    return f"still active in {project}" if config and component in config.components else None
+        reason = str(exc).rstrip(".")
+        return reason if str(config_path(project)) in reason else f"{project}: {reason}"
+    if config and component in config.components:
+        return f"still active in {project}"
+    applied = Applied(vault, project)  # a damaged applied.json raises: it may hold the answer
+    if component in applied.components() | set(applied.scopes):
+        return f"still applied in {project} (its config no longer lists it)"
+    return None
 
 
 def _reasons_to_keep(vault: Path, component: str) -> list[str]:
-    reasons = [_why_keep(project, component) for project in registered(vault)]
+    from episteme.core.project_config import ProjectConfigError
+
+    try:
+        reasons = [_why_keep(vault, project, component) for project in registered(vault)]
+    except ProjectConfigError as exc:
+        fail(str(exc))
     return [reason for reason in reasons if reason]
 
 

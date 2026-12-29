@@ -71,6 +71,13 @@ _FacetsArg = Annotated[
         "alone, it lists what the vault has."
     ),
 ]
+_DocsFacetsArg = Annotated[
+    bool,
+    Field(
+        description="Also return counts by zone, type, status and tag; "
+        "alone, it lists what the vault has."
+    ),
+]
 _MatchArg = Annotated[
     str,
     Field(
@@ -177,7 +184,7 @@ def _register_docs_search(server: MCPServer, engine: Engine) -> None:
         status: _DocsStatusArg = None,
         limit: _LimitArg = 20,
         zone: _DocsZoneArg = None,
-        facets: _FacetsArg = False,
+        facets: _DocsFacetsArg = False,
         match: _MatchArg = "all",
         linked_to: _LinkedToArg = None,
     ) -> str:

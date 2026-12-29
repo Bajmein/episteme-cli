@@ -53,6 +53,12 @@ async def test_docs_profile_hides_memory_filters_and_wording(vault: Path) -> Non
         assert tool.annotations.read_only_hint is True
 
 
+async def test_docs_search_does_not_name_the_project_filter(vault: Path) -> None:
+    schema = (await _tools(vault, "docs"))["search"].input_schema
+
+    assert not [text for text in _texts(schema) if "project" in text.lower()]
+
+
 async def test_memory_profile_keeps_every_filter(vault: Path) -> None:
     props = (await _tools(vault, "memory"))["search"].input_schema["properties"]
 

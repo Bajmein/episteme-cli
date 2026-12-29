@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -81,3 +83,47 @@ def test_status_flags_a_trusted_file_that_changed(env: Env) -> None:
     code, out = env.run("status")
     assert code == 0
     assert "(changed)" in out
+
+
+def _odd_config(env: Env, kind: str) -> Path:
+    """A ``config.toml`` that is not a regular file; reading a pipe would hang."""
+    file = env.project / ".episteme" / "config.toml"
+    file.parent.mkdir()
+    if kind == "dir":
+        file.mkdir()
+    elif kind == "broken":
+        file.symlink_to("nowhere")
+    elif sys.platform == "win32":
+        pytest.skip("no named pipes on Windows")
+    else:
+        os.mkfifo(file)
+    return file
+
+
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [("dir", "not a folder"), ("broken", "not a link"), ("fifo", "must be a regular file.")],
+)
+def test_status_and_config_get_say_a_config_that_is_not_a_file(
+    env: Env, kind: str, said: str
+) -> None:
+    if kind == "broken" and sys.platform == "win32":
+        pytest.skip("symlinks need privileges on Windows")
+    env.run("init", "--global")
+    file = _odd_config(env, kind)
+    code, out = env.run("status")
+    assert code == 0 and "not applied" in out and "none (no" not in out
+    assert f"{file} must be a regular file" in out and said in out
+    code, out = env.run("config", "get", "--local", "project")
+    assert code == 1 and f"{file} must be a regular file" in out
+
+
+def test_status_says_when_the_trust_registry_cannot_be_read(env: Env) -> None:
+    env.run("init", "--global")
+    env.run("config", "set", "--local", "project", "demo")
+    registry = env.vault / ".index" / "trust.json"
+    registry.write_text("{bad", encoding="utf-8")
+    code, out = env.run("status")
+    assert code == 0
+    assert "(trust unknown)" in out and "cannot tell if it is trusted" in out
+    assert f"{registry} is damaged" in out

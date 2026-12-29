@@ -249,12 +249,52 @@ def test_a_locked_folder_above_the_repo_is_not_its_project(
 
 
 @PERMISSIONS
+def test_a_registry_folder_the_person_closed_is_not_opened_again(
+    env: Env, locked: Callable[[Path, int], None]
+) -> None:
+    env.run("init")
+    index = env.vault / ".index"
+    locked(index, 0o500)
+    with pytest.raises(pc.ProjectConfigError, match="cannot write"):
+        pc.check_writable(env.vault, env.project)
+    assert stat.S_IMODE(index.stat().st_mode) == 0o500
+
+
+@PERMISSIONS
+@pytest.mark.parametrize(("before", "after"), [(0o755, 0o700), (0o750, 0o700), (0o500, 0o500)])
+def test_an_existing_private_dir_only_loses_bits(
+    tmp_path: Path, locked: Callable[[Path, int], None], before: int, after: int
+) -> None:
+    from episteme.core.perms import make_private_dir
+
+    folder = tmp_path / "d"
+    folder.mkdir()
+    locked(folder, before)
+    make_private_dir(folder)
+    assert stat.S_IMODE(folder.stat().st_mode) == after
+    fresh = tmp_path / "a" / "b"
+    make_private_dir(fresh)
+    assert stat.S_IMODE(fresh.stat().st_mode) == 0o700
+
+
+def test_registered_reads_the_registry_once(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env.run("init")
+    reads: list[Path] = []
+    real = pc.read_projects
+    monkeypatch.setattr(pc, "read_projects", lambda p, *a: reads.append(p) or real(p, *a))
+    assert _common.registered(env.vault) == [env.project.resolve()]
+    assert len(reads) == 1
+
+
+@PERMISSIONS
 def test_a_project_without_access_is_not_forgotten(
     env: Env, locked: Callable[[Path, int], None]
 ) -> None:
     env.run("init")
     locked(_local(env).parent, 0o000)
-    assert pc.prune_trust(env.vault) == []
+    assert pc.prune_trust(env.vault)[0] == []
     assert len(pc.trusted_projects(env.vault)) == 1
 
 
@@ -289,6 +329,24 @@ def test_a_read_only_file_is_not_writable_on_windows(
     locked(path, 0o444)
     with pytest.raises(pc.ProjectConfigError, match="cannot write"):
         pc.check_writable(env.vault, env.project)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX owner and mode bits")
+@pytest.mark.parametrize("name", ["config", "registry"])
+def test_an_immutable_file_is_refused_before_anything_is_changed(
+    env: Env, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """``chattr +i`` needs root: its effect is ``os.access`` saying no to a 0600 file we own."""
+    env.run("init")
+    path = {"config": _local(env), "registry": env.vault / ".index" / "trust.json"}[name]
+    before = _local(env).read_bytes()
+    real = os.access
+    monkeypatch.setattr(os, "access", lambda p, mode: False if Path(p) == path else real(p, mode))
+    with pytest.raises(pc.ProjectConfigError, match=f"cannot write {path}: Operation not perm"):
+        pc.check_writable(env.vault, env.project)
+    code, out = env.run("remove", "memory")
+    assert code == 1 and f"cannot write {path}: Operation not permitted." in out
+    assert "Traceback" not in out and _local(env).read_bytes() == before
 
 
 @PERMISSIONS

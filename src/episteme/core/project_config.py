@@ -138,12 +138,13 @@ def _stat_config(root: Path) -> os.stat_result | None:
 
 
 def _has_config(root: Path) -> bool | None:
-    """Whether ``root`` has a ``config.toml`` file; None when it cannot be told."""
+    """Whether ``root`` has a ``config.toml`` entry, usable or not (a link, a folder or a pipe
+    is one: reading it then says what is wrong); None when it cannot be told."""
     try:
         found = _stat_config(root)
     except ProjectConfigError:
         return None
-    return found is not None and stat.S_ISREG(found.st_mode)
+    return found is not None or os.path.lexists(config_path(root))  # a broken link
 
 
 def _is_project(folder: Path, start: Path) -> bool:
@@ -297,10 +298,11 @@ def read_project_bytes(root: Path) -> bytes | None:
     path = config_path(root)
     if _is_link(path):
         raise ProjectConfigError(f"{path} must be a regular file, not a link.")
-    if _stat_config(root) is None:
+    found = _stat_config(root)
+    if found is None:
         return None
-    if not path.is_file():
-        kind = ", not a folder" if path.is_dir() else ""
+    if not stat.S_ISREG(found.st_mode):
+        kind = ", not a folder" if stat.S_ISDIR(found.st_mode) else ""
         raise ProjectConfigError(f"{path} must be a regular file{kind}.")
     data = _read_capped(path)
     if len(data) > MAX_BYTES:

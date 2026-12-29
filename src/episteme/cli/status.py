@@ -50,6 +50,7 @@ def _project_section(root: Path | None, vault: Path) -> Section:
         ProjectConfigError,
         Trust,
         load_project_config,
+        read_project_bytes,
         read_trusted,
     )
 
@@ -57,9 +58,16 @@ def _project_section(root: Path | None, vault: Path) -> Section:
         return "Project: none (no .episteme/config.toml here or above)", []
     title = f"Project: {root}"
     try:
-        state, _ = read_trusted(vault, root)
+        read_project_bytes(root)  # the file itself first: its problem is not the registry's
     except ProjectConfigError as exc:
         return title, [("not applied", str(exc))]
+    try:
+        state, _ = read_trusted(vault, root)
+    except ProjectConfigError as exc:  # only the trust registry is left to fail
+        return title, [
+            ("config", ".episteme/config.toml (trust unknown)"),
+            ("not applied", f"cannot tell if it is trusted: {exc}"),
+        ]
     rows = [("config", f".episteme/config.toml ({state})")]
     if state in (Trust.UNKNOWN, Trust.CHANGED):
         return title, [*rows, ("not applied", "confirm it with `episteme init`")]

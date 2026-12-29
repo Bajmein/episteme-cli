@@ -10,6 +10,7 @@ import os
 import shutil
 import signal
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -245,3 +246,20 @@ def test_the_output_of_git_is_read_as_utf_8_whatever_the_locale() -> None:
     """A byte that is not UTF-8 is replaced, not a crash of the reader (issue #306)."""
     script = "import sys; sys.stdout.buffer.write(bytes([0xe2, 0x9c, 0x94, 0x20, 0xff]))"
     assert update._git_output([sys.executable, "-c", script], 10) == "\u2714 \ufffd"
+
+
+def test_the_output_of_git_is_utf_8_even_when_python_is_not_in_utf_8_mode() -> None:
+    """Without ``encoding="utf-8"`` the reader would use the locale's (ASCII here): a ``✔``
+    from the child must survive. Run in a Python started without UTF-8 mode (issue #306)."""
+    child = "import sys; sys.stdout.buffer.write('\\u2714'.encode())"
+    code = (
+        "from episteme.hooks import update; import sys; "
+        "sys.stdout.buffer.write("
+        f"update._git_output([sys.executable, '-c', {child!r}], 10).encode())"
+    )
+    env = {**os.environ, "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "LC_ALL": "C"}
+    done = subprocess.run(  # nosec B603
+        [sys.executable, "-X", "utf8=0", "-c", code],
+        env=env, capture_output=True, check=False, timeout=60,
+    )
+    assert done.stdout.decode("utf-8").strip() == "\u2714", done.stderr

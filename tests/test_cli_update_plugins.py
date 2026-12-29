@@ -7,6 +7,7 @@ import importlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -394,3 +395,27 @@ def test_a_local_plugin_is_found_whatever_the_spelling_of_the_project_on_windows
     monkeypatch.setattr(claude, "Path", PureWindowsPath)
     root = cast(Path, PureWindowsPath(r"c:\users\b\proj"))
     assert str(claude.plugin_path("memory", root)) == r"C:\cache\memory"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake claude is a POSIX shell script")
+def test_the_output_of_claude_is_utf_8_even_when_python_is_not_in_utf_8_mode(tmp_path) -> None:
+    """Without ``encoding="utf-8"`` the reader would use the locale's (ASCII here): a ``✔``
+    from ``claude`` must survive. Run in a Python started without UTF-8 mode (issue #306)."""
+    fake = tmp_path / "bin" / "claude"
+    fake.parent.mkdir()
+    fake.write_bytes(b"#!/bin/sh\nprintf '\\342\\234\\224'\n")
+    fake.chmod(0o755)
+    code = (
+        "from pathlib import Path; from episteme.clients import claude; "
+        "import sys; sys.stdout.buffer.write("
+        f"claude.run(['plugin'], Path({str(tmp_path)!r})).encode())"
+    )
+    env = {
+        **os.environ, "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "LC_ALL": "C",
+        "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}",
+    }
+    done = subprocess.run(  # nosec B603
+        [sys.executable, "-X", "utf8=0", "-c", code],
+        env=env, capture_output=True, check=False, timeout=60,
+    )
+    assert done.stdout.decode("utf-8").strip() == "\u2714", done.stderr

@@ -777,7 +777,8 @@ def test_uninstall_says_the_path_of_a_config_that_cannot_be_read_once(
     other = other_project(env, tmp_path, "memory")
     project_config.config_path(other).write_bytes(b"#" * (project_config.MAX_BYTES + 1))
     out = env.run("remove", "memory", "--uninstall")[1]
-    assert out.count(str(other)) == 1
+    registered = os.path.normcase(str(other.resolve()))  # how the registry keeps it
+    assert os.path.normcase(out).count(registered) == 1
 
 
 @pytest.mark.parametrize("key", ["", "relative", "/a\0b"])

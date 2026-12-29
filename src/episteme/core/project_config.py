@@ -50,7 +50,13 @@ _ALLOWED = (
 
 
 class ProjectConfigError(Exception):
-    """The project config is invalid, or a change to it is not allowed."""
+    """The project config is invalid, or a change to it is not allowed.
+
+    ``path`` is the file the message names, when it does (``None`` otherwise)."""
+
+    def __init__(self, message: str, path: Path | None = None) -> None:
+        super().__init__(message)
+        self.path = path
 
 
 class UntrustedProjectError(ProjectConfigError):
@@ -135,7 +141,7 @@ def _stat_config(root: Path) -> os.stat_result | None:
     except (FileNotFoundError, NotADirectoryError):
         return None
     except OSError as exc:
-        raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.") from exc
+        raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.", path) from exc
 
 
 def _has_config(root: Path) -> bool | None:
@@ -287,7 +293,7 @@ def _read_capped(path: Path) -> bytes:
         with path.open("rb") as fh:
             return fh.read(MAX_BYTES + 1)
     except OSError as exc:
-        raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.") from exc
+        raise ProjectConfigError(f"cannot read {path}: {exc.strerror or exc}.", path) from exc
 
 
 def read_project_bytes(root: Path) -> bytes | None:
@@ -298,16 +304,16 @@ def read_project_bytes(root: Path) -> bytes | None:
     """
     path = config_path(root)
     if _is_link(path):
-        raise ProjectConfigError(f"{path} must be a regular file, not a link.")
+        raise ProjectConfigError(f"{path} must be a regular file, not a link.", path)
     found = _stat_config(root)
     if found is None:
         return None
     if not stat.S_ISREG(found.st_mode):
         kind = ", not a folder" if stat.S_ISDIR(found.st_mode) else ""
-        raise ProjectConfigError(f"{path} must be a regular file{kind}.")
+        raise ProjectConfigError(f"{path} must be a regular file{kind}.", path)
     data = _read_capped(path)
     if len(data) > MAX_BYTES:
-        raise ProjectConfigError(f"{path} is larger than {MAX_BYTES} bytes.")
+        raise ProjectConfigError(f"{path} is larger than {MAX_BYTES} bytes.", path)
     return data
 
 
@@ -315,7 +321,8 @@ def _load_toml(root: Path, data: bytes) -> dict:
     try:
         return tomllib.loads(data.decode("utf-8"))
     except (ValueError, RecursionError) as exc:  # not UTF-8, not TOML or beyond a parser limit
-        raise ProjectConfigError(f"cannot read {config_path(root)}: {exc}.") from exc
+        path = config_path(root)
+        raise ProjectConfigError(f"cannot read {path}: {exc}.", path) from exc
 
 
 def parse_project_config(root: Path, data: bytes, component: str | None = None) -> ProjectConfig:

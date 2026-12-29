@@ -75,7 +75,7 @@ def _why_keep(vault: Path, project: Path, component: str) -> str | None:
         config = load_project_config(project)
     except ProjectConfigError as exc:
         reason = str(exc).rstrip(".")
-        return reason if str(config_path(project)) in reason else f"{project}: {reason}"
+        return reason if exc.path == config_path(project) else f"{project}: {reason}"
     if config and component in config.components:
         return f"still active in {project}"
     applied = Applied(vault, project)  # a damaged applied.json raises: it may hold the answer

@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.15] - 2026-12-29
+
 ### Corregido
 
 - `episteme update` en Windows: la salida de `claude` y de `git` se lee como UTF-8 y no con la página de códigos del sistema, que cortaba la lectura (`UnicodeDecodeError`) o dañaba los mensajes (#306).
@@ -898,7 +900,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.14...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.15...HEAD
+[0.43.15]: https://github.com/Bajmein/episteme-cli/compare/v0.43.14...v0.43.15
 [0.43.14]: https://github.com/Bajmein/episteme-cli/compare/v0.43.13...v0.43.14
 [0.43.13]: https://github.com/Bajmein/episteme-cli/compare/v0.43.12...v0.43.13
 [0.43.12]: https://github.com/Bajmein/episteme-cli/compare/v0.43.11...v0.43.12

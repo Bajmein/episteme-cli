@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from episteme.core.errors import EpistemeError
 from episteme.core.index import Index, locate, query_terms
 from episteme.core.index.schema import fts_schema
 from episteme.core.vault import Vault
@@ -407,3 +408,19 @@ def test_reindex_skips_a_cached_symlink_repointed_outside_the_vault(
 
     rows = ix.conn.execute("select path from notes where search_text like '%zorbleflux%'")
     assert rows.fetchall() == []
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="POSIX permissions, not as root"
+)
+def test_an_index_folder_closed_by_the_person_fails_naming_the_path_and_the_mode(
+    vault: Path, locked
+) -> None:
+    folder = vault / ".index"
+    folder.mkdir(exist_ok=True)
+    locked(folder, 0o500)
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    text = str(err.value)
+    assert str(folder / "index.db") in text and "0500" in text and "\n" not in text
+    assert err.value.code == "index_unavailable"

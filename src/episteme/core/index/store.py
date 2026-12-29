@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from episteme.core.errors import EpistemeError
+from episteme.core.errors import INDEX_UNAVAILABLE, EpistemeError
 from episteme.core.index.ingest import build_resolver, insert_note, relink
 from episteme.core.index.query import Built, build_where, extra_filters
 from episteme.core.index.schema import (
@@ -125,6 +125,19 @@ class Index:
 
     def _connect(self) -> sqlite3.Connection:
         make_private_dir(self.dir)
+        try:
+            return self._connect_open()
+        except sqlite3.OperationalError as exc:
+            if os.access(self.dir, os.W_OK):
+                raise
+            raise EpistemeError(
+                INDEX_UNAVAILABLE,
+                f"cannot open {self.db_path}: {exc} ({self.dir} is not writable, "
+                f"mode {self.dir.stat().st_mode & 0o777:04o}). "
+                f"Make it writable by its owner (chmod u+w {self.dir}).",
+            ) from exc
+
+    def _connect_open(self) -> sqlite3.Connection:
         conn = sqlite3.connect(
             self.db_path, timeout=5.0, isolation_level=None, check_same_thread=False
         )

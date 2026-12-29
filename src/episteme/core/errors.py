@@ -12,6 +12,7 @@ READ_ONLY_ZONE = "read_only_zone"
 OUTSIDE_VAULT = "outside_vault"
 INVALID_SCHEMA = "invalid_schema"
 INVALID_ARGUMENT = "invalid_argument"
+INDEX_UNAVAILABLE = "index_unavailable"
 
 
 class EpistemeError(ToolError):

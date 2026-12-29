@@ -31,7 +31,11 @@ def _ensure_vault(vault: str | None) -> Path:
     root = vault_path(vault)
     if os.path.lexists(root) and not root.is_dir():  # a broken link too
         fail(f'"{root}" exists and is not a directory.')
-    if ensure_vault(root):
+    try:
+        created = ensure_vault(root)
+    except OSError as exc:  # a folder the person closed (say 0500) is not reopened
+        fail(f"cannot write {exc.filename or root}: {exc.strerror or exc}.")
+    if created:
         output.success(f"Vault created: {root}")
     else:
         output.info(f"Vault already set up: {root}")

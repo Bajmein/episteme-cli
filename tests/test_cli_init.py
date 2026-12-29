@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from cli_env import Env, make_env
+from cli_env import PERMISSIONS, Env, make_env
 
 from episteme.cli import _common
 from episteme.core import components
@@ -35,6 +35,19 @@ def test_init_creates_the_default_vault(env: Env) -> None:
     assert f"Vault created: {env.vault}" in out
     assert (env.vault / "episteme.toml").read_text(encoding="utf-8") == DEFAULT_TOML
     assert load_config(env.vault).zones
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+@PERMISSIONS
+def test_init_in_a_vault_folder_the_person_closed_says_it_in_one_line(env: Env) -> None:
+    env.vault.mkdir()
+    env.vault.chmod(0o500)
+    try:
+        code, out = env.run("init")
+    finally:
+        env.vault.chmod(0o700)
+    assert code == 1 and "Traceback" not in out
+    assert f"cannot write {env.vault / 'episteme.toml'}: Permission denied." in out
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")

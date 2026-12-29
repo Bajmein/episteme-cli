@@ -218,3 +218,24 @@ def test_the_threads_of_an_interrupted_batch_stay_stopped_when_a_new_one_starts(
     time.sleep(1)
     asked = log.read_text(encoding="utf-8")
     assert asked.count("/a") == 1 and asked.count("/b") == 1
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the git stand-in is a shell script")
+def test_a_timeout_does_not_wait_for_a_child_that_holds_the_pipes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On Windows only git itself is killed: its child keeps the pipes open, and reading them
+    to the end would last as long as the child."""
+    child_file = tmp_path / "childpid"
+    script = fake_git(tmp_path, f"sleep 10 &\necho $! > {child_file}\nwait")
+    monkeypatch.setattr(update, "GIT_SAFE", (str(script),))
+    started = time.monotonic()
+    try:
+        with monkeypatch.context() as windows:
+            windows.setattr(update.sys, "platform", "win32")  # kill git alone, no session
+            with pytest.raises(update.GitTimeoutError):
+                update.read_tags("https://example.invalid/x", timeout=1)
+        assert time.monotonic() - started < 3
+    finally:
+        wait_for_text(child_file)
+        os.kill(int(child_file.read_text(encoding="utf-8")), signal.SIGKILL)

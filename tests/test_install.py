@@ -146,7 +146,13 @@ class FakeGit:
 
     def __init__(self, command: list[str], **options: Any) -> None:
         self.command, self.env = command, options["env"]
-        self.returncode = 0
+        self.returncode = 0  # "reaped": _signal leaves it alone (a fake pid must never be killed)
+
+    def __enter__(self) -> FakeGit:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        pass
 
     def communicate(self, timeout: float | None = None) -> tuple[str, str]:
         ssh = self.env["GIT_SSH_COMMAND"].split()
@@ -297,9 +303,6 @@ def test_a_failed_read_says_why(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
             if timeout is not None:
                 raise subprocess.TimeoutExpired(self.command, timeout)
             return "", ""
-
-        def kill(self) -> None:
-            pass
 
     monkeypatch.setattr(update.subprocess, "Popen", Hung)
     with pytest.raises(update.GitTimeoutError, match="no answer in 60 s"):

@@ -54,14 +54,16 @@ def environment(path: Path, current: Path) -> dict[str, str] | None:
 
 
 def _use(path: Path, pid: str, entry: dict) -> tuple[Path, str, str] | None:
-    """``(project, component, scope)`` of one install, None when its project is gone. A
-    user-scope one has no project: ``claude`` runs from the account folder."""
+    """``(project, component, scope)`` of one install, None when its project is gone or cannot
+    be entered (``claude`` runs from it). A user-scope one has no project: ``claude`` runs from
+    the account folder."""
     scope = entry["scope"]
     component = pid.partition("@")[0].removeprefix("episteme-")
     if scope == "user":
         return path, component, scope
     raw = entry.get("projectPath")
-    return (Path(raw), component, scope) if raw and Path(raw).is_dir() else None
+    usable = raw and Path(raw).is_dir() and os.access(raw, os.X_OK)
+    return (Path(raw), component, scope) if usable else None
 
 
 def _installed(file: Path) -> dict:

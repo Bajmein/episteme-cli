@@ -261,7 +261,10 @@ def test_a_registry_folder_the_person_closed_is_not_opened_again(
 
 
 @PERMISSIONS
-@pytest.mark.parametrize(("before", "after"), [(0o755, 0o700), (0o750, 0o700), (0o500, 0o500)])
+@pytest.mark.parametrize(("before", "after"), [
+        (0o644, 0o700), (0o600, 0o700), (0o500, 0o500),
+        (0o400, 0o500), (0o070, 0o500), (0o777, 0o700),
+    ])
 def test_an_existing_private_dir_only_loses_bits(
     tmp_path: Path, locked: Callable[[Path, int], None], before: int, after: int
 ) -> None:

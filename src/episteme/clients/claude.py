@@ -43,21 +43,36 @@ SAID_LIMIT = 300  # characters of what ``claude`` said that are shown
 
 
 def _joins(char: str) -> bool:
-    """Whether ``char`` belongs to the character before it: a combining mark, a variation selector
-    or an emoji skin tone. (A ZWJ never gets here: ``said`` drops it with the other format
-    characters.)"""
-    return unicodedata.category(char) in ("Mn", "Mc", "Me", "Sk")
+    """Whether ``char`` belongs to the character before it: a combining mark, a variation
+    selector, an emoji skin tone or a Hangul vowel or final jamo. (A ZWJ never gets here: ``said``
+    drops it with the other format characters.)"""
+    code = ord(char)
+    jamo = 0x1160 <= code <= 0x11FF or 0xD7B0 <= code <= 0xD7FF
+    return jamo or unicodedata.category(char) in ("Mn", "Mc", "Me", "Sk")
+
+
+def _splits_flag(words: str, end: int) -> bool:
+    """Whether cutting at ``end`` leaves half of a pair of regional indicators (a flag)."""
+    def indicator(char: str) -> bool:
+        return 0x1F1E6 <= ord(char) <= 0x1F1FF
+
+    if not indicator(words[end]):
+        return False
+    before = end
+    while before > 0 and indicator(words[before - 1]):
+        before -= 1
+    return (end - before) % 2 == 1
 
 
 def said(text: str) -> str:
     """``text`` on one line, without control characters (an ESC would drive the terminal) and cut
-    at ``SAID_LIMIT`` without splitting a character from its marks."""
+    at ``SAID_LIMIT`` without splitting a character from its marks or a flag."""
     clean = "".join(c for c in text if c.isspace() or c.isprintable())
     words = " ".join(clean.split())
     if len(words) <= SAID_LIMIT:
         return words
     end = SAID_LIMIT - 1
-    while end > 0 and _joins(words[end]):
+    while end > 0 and (_joins(words[end]) or _splits_flag(words, end)):
         end -= 1
     return words[:end] + "\u2026"
 
@@ -91,7 +106,7 @@ def run(
     except OSError as exc:
         raise ClaudeError(f"cannot run claude: {exc}") from exc
     if done.returncode != 0:
-        why = said(done.stderr or done.stdout)
+        why = said(done.stderr) or said(done.stdout)
         raise ClaudeError(f"`claude {' '.join(args)}` failed: {why}")
     return "\n".join(filter(None, (done.stdout, done.stderr))) if both else done.stdout
 

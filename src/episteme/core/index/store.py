@@ -141,7 +141,7 @@ class Index:
         except FileExistsError as exc:  # ``.index`` is a file: no folder fits there
             raise EpistemeError(
                 READ_ONLY_ZONE,
-                f"cannot create {self.dir}: it is a file, not a folder. Move or delete it.",
+                f"cannot create {self.dir}: it is not a folder. Move or delete it.",
             ) from exc
         try:
             return self._connect_open()

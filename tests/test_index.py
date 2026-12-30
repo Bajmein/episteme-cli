@@ -497,3 +497,11 @@ def test_a_read_only_disk_does_not_suggest_chmod(vault: Path, locked, monkeypatc
     text = str(err.value)
     assert str(folder) in text and "chmod" not in text and "read-only" in text
     assert "\n" not in text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlinks")
+def test_an_index_that_is_a_broken_link_also_fails_in_one_line(vault: Path) -> None:
+    (vault / ".index").symlink_to(vault / "missing")
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    assert str(vault / ".index") in str(err.value) and "not a folder" in str(err.value)

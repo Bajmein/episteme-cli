@@ -53,5 +53,5 @@ def test_a_blank_stderr_does_not_hide_stdout(
     monkeypatch.setattr(
         claude.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 1, out, err)
     )
-    with pytest.raises(claude.ClaudeError, match="failed: real message$"):
+    with pytest.raises(claude.ClaudeError, match=r"failed: real message$"):
         claude.run(["plugin", "x"], tmp_path)

@@ -155,10 +155,10 @@ class Index:
 
     def _fail_if_closed(self, exc: Exception) -> None:
         """When the person closed the ``.index`` folder, say so in one line."""
+        if _read_only_disk(self.dir, exc):  # a read-only file in a folder that looks writable too
+            raise self._read_only_error(exc) from exc
         if os.access(self.dir, os.W_OK):
             return
-        if _read_only_disk(self.dir, exc):
-            raise self._read_only_error(exc) from exc
         raise EpistemeError(
             READ_ONLY_ZONE,
             f"cannot open {self.db_path}: {exc} ({self.dir} is not writable, "
@@ -171,11 +171,12 @@ class Index:
         the ``chmod`` that opens it (which alone would not help)."""
         text = f"cannot open {self.db_path}: {exc} (the disk of {self.dir} is read-only). "
         text += "Mount it read-write."
-        if self.dir.exists() and not self.dir.stat().st_mode & 0o200:
-            text += (
-                f" The folder is also closed (mode {self.dir.stat().st_mode & 0o777:04o}): "
-                f"chmod u+w {self.dir}."
-            )
+        try:
+            mode = self.dir.stat().st_mode
+        except OSError:  # no folder yet
+            mode = None
+        if mode is not None and not mode & 0o200:
+            text += f" The folder is also closed (mode {mode & 0o777:04o}): chmod u+w {self.dir}."
         return EpistemeError(READ_ONLY_ZONE, text)
 
     def _connect_open(self) -> sqlite3.Connection:

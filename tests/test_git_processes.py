@@ -301,6 +301,7 @@ def test_on_windows_stopping_many_gits_runs_one_taskkill_for_all(monkeypatch) ->
 
     def fake_run(argv, **kwargs):
         calls.append(argv)
+        assert kwargs["timeout"] == update.TASKKILL_TIMEOUT
         return subprocess.CompletedProcess(argv, 0)
 
     class Numbered(_Child):
@@ -315,7 +316,10 @@ def test_on_windows_stopping_many_gits_runs_one_taskkill_for_all(monkeypatch) ->
     monkeypatch.setattr(update, "_running", set(children))
     update.stop_running()
     assert len(calls) == 1  # not one taskkill (up to TASKKILL_TIMEOUT s) after another
-    assert sorted(calls[0][1:]) == sorted(["/T", "/F", "/PID", "11", "/PID", "12", "/PID", "13"])
+    taskkill = os.path.join(r"C:\Win", "System32", "taskkill.exe")
+    assert calls[0][:3] == [taskkill, "/T", "/F"]
+    pairs = calls[0][3:]  # each pid is announced by its own /PID
+    assert pairs[0::2] == ["/PID"] * 3 and sorted(pairs[1::2]) == ["11", "12", "13"]
     assert not any(c.killed for c in children)
 
 

@@ -522,3 +522,25 @@ def test_a_read_only_disk_without_an_index_yet_fails_in_one_line(vault: Path, mo
     text = str(err.value)
     assert "read-only" in text and str(vault / ".index") in text and "\n" not in text
     assert "chmod" not in text and err.value.code == "read_only_zone"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX: statvfs and modes")
+@pytest.mark.parametrize("access", [False, True])
+def test_a_read_only_disk_with_a_writable_folder_does_not_suggest_chmod(
+    vault: Path, monkeypatch, access: bool
+) -> None:
+    folder = vault / ".index"
+    folder.mkdir(exist_ok=True)
+    folder.chmod(0o700)
+    monkeypatch.setattr(os, "access", lambda *_: access)
+    monkeypatch.setattr(os, "statvfs", lambda p: SimpleNamespace(f_flag=os.ST_RDONLY))
+
+    def refuse(self) -> sqlite3.Connection:
+        raise sqlite3.OperationalError("attempt to write a readonly database")
+
+    monkeypatch.setattr(Index, "_connect_open", refuse)
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    text = str(err.value)
+    assert "read-only" in text and "Mount it read-write" in text and "chmod" not in text
+    assert str(folder) in text and "\n" not in text

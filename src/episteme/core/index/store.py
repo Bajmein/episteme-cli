@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import json
 import logging
 import os
 import sqlite3
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-from episteme.core.errors import READ_ONLY_ZONE, EpistemeError
+from episteme.core.errors import READ_ONLY_ZONE, EpistemeError, invalid
 from episteme.core.index.ingest import build_resolver, insert_note, relink
 from episteme.core.index.query import Built, build_where, extra_filters
 from episteme.core.index.schema import (
@@ -99,6 +101,16 @@ def serves(zones: str, mode: str) -> bool:
     return (mode == DOCS) == (zones == ONLY_DOCS)
 
 
+def _read_only_disk(folder: Path, exc: Exception) -> bool:
+    """Whether ``exc`` comes from a read-only mount (EROFS), not from the folder's mode."""
+    if getattr(exc, "errno", None) == errno.EROFS:
+        return True
+    try:
+        return bool(os.statvfs(folder).f_flag & os.ST_RDONLY)
+    except (AttributeError, OSError):  # Windows has no statvfs
+        return False
+
+
 class Index:
     """The index of one vault. It is a cache: the ``.md`` files are the truth.
 
@@ -124,7 +136,16 @@ class Index:
     # -- connection --------------------------------------------------------
 
     def _connect(self) -> sqlite3.Connection:
-        make_private_dir(self.dir)
+        try:
+            make_private_dir(self.dir)
+        except FileExistsError as exc:  # ``.index`` is a file or a broken link: no folder fits
+            raise invalid(
+                f"cannot create {self.dir}: it is not a folder. Move or delete it."
+            ) from exc
+        except OSError as exc:
+            if exc.errno == errno.EROFS:
+                raise self._read_only_error(exc) from exc
+            raise
         try:
             return self._connect_open()
         except sqlite3.OperationalError as exc:
@@ -134,6 +155,8 @@ class Index:
 
     def _fail_if_closed(self, exc: Exception) -> None:
         """When the person closed the ``.index`` folder, say so in one line."""
+        if _read_only_disk(self.dir, exc):  # a read-only file in a folder that looks writable too
+            raise self._read_only_error(exc) from exc
         if os.access(self.dir, os.W_OK):
             return
         raise EpistemeError(
@@ -142,6 +165,19 @@ class Index:
             f"mode {self.dir.stat().st_mode & 0o777:04o}). "
             f"Make it writable by its owner (chmod u+w {self.dir}).",
         ) from exc
+
+    def _read_only_error(self, exc: Exception) -> EpistemeError:
+        """The one-line error for a read-only disk; a closed folder on it also gets its mode and
+        the ``chmod`` that opens it (which alone would not help)."""
+        text = f"cannot open {self.db_path}: {exc} (the disk of {self.dir} is read-only). "
+        text += "Mount it read-write."
+        try:
+            mode = self.dir.stat().st_mode
+        except OSError:  # no folder yet
+            mode = None
+        if mode is not None and not mode & 0o200:
+            text += f" The folder is also closed (mode {mode & 0o777:04o}): chmod u+w {self.dir}."
+        return EpistemeError(READ_ONLY_ZONE, text)
 
     def _connect_open(self) -> sqlite3.Connection:
         conn = sqlite3.connect(

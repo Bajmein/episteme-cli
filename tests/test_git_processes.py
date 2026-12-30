@@ -296,6 +296,33 @@ def test_on_windows_a_stopped_git_takes_its_whole_tree_with_taskkill(monkeypatch
     assert calls == [[taskkill, "/T", "/F", "/PID", "4242"]] and not child.killed
 
 
+def test_on_windows_stopping_many_gits_runs_one_taskkill_for_all(monkeypatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        assert kwargs["timeout"] == update.TASKKILL_TIMEOUT
+        return subprocess.CompletedProcess(argv, 0)
+
+    class Numbered(_Child):
+        def __init__(self, pid: int) -> None:
+            super().__init__()
+            self.pid = pid
+
+    children = [Numbered(pid) for pid in (11, 12, 13)]
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Win")
+    monkeypatch.setattr(update.subprocess, "run", fake_run)
+    monkeypatch.setattr(update, "_running", set(children))
+    update.stop_running()
+    assert len(calls) == 1  # not one taskkill (up to TASKKILL_TIMEOUT s) after another
+    taskkill = os.path.join(r"C:\Win", "System32", "taskkill.exe")
+    assert calls[0][:3] == [taskkill, "/T", "/F"]
+    pairs = calls[0][3:]  # each pid is announced by its own /PID
+    assert pairs[0::2] == ["/PID"] * 3 and sorted(pairs[1::2]) == ["11", "12", "13"]
+    assert not any(c.killed for c in children)
+
+
 @pytest.mark.parametrize("failure", ["timeout", "missing", "refused"])
 def test_on_windows_a_failing_taskkill_falls_back_to_killing_git(monkeypatch, failure) -> None:
     def fake_run(argv, **kwargs):

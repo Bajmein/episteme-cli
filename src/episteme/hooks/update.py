@@ -135,32 +135,39 @@ def _signal(child: subprocess.Popen[str], hard: bool) -> None:
         return
     with contextlib.suppress(OSError):  # already gone
         if sys.platform == "win32":
-            _kill_tree(child)
+            _kill_tree([child])
         else:
             os.killpg(child.pid, signal.SIGKILL if hard else signal.SIGTERM)
 
 
-def _kill_tree(child: subprocess.Popen[str]) -> None:
-    """``taskkill /T /F`` on ``child``; just ``child.kill()`` when taskkill is not there, fails or
-    hangs."""
+def _kill_tree(children: list[subprocess.Popen[str]]) -> None:
+    """``taskkill /T /F`` on ``children`` at once (one wait of up to ``TASKKILL_TIMEOUT``, not one
+    per git); just ``child.kill()`` on each when taskkill is not there, fails or hangs."""
     # By its full path (a bare name would be looked up in the working folder first), without a
-    # shell and with an integer pid
+    # shell and with integer pids
     taskkill = os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
+    pids = [arg for child in children for arg in ("/PID", str(child.pid))]
     try:
         done = subprocess.run(  # nosec B603
-            [taskkill, "/T", "/F", "/PID", str(child.pid)],
+            [taskkill, "/T", "/F", *pids],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             check=False,
             timeout=TASKKILL_TIMEOUT,
         )
     except (OSError, subprocess.TimeoutExpired):
-        child.kill()
+        _kill_each(children)
     except BaseException:  # a second Ctrl-C while taskkill runs: git still has to go
-        child.kill()
+        _kill_each(children)
         raise
     else:
         if done.returncode != 0:
+            _kill_each(children)
+
+
+def _kill_each(children: list[subprocess.Popen[str]]) -> None:
+    for child in children:
+        with contextlib.suppress(OSError):  # already gone
             child.kill()
 
 
@@ -173,6 +180,11 @@ def stop_running() -> None:
     with _running_lock:
         _generation += 1
         children = list(_running)
+    if sys.platform == "win32":
+        alive = [child for child in children if child.returncode is None]
+        if alive:
+            _kill_tree(alive)
+        return
     for child in children:
         _signal(child, hard=False)
 

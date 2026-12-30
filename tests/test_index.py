@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import sqlite3
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -457,3 +459,88 @@ def test_a_busy_index_in_a_closed_folder_is_waited_for(vault: Path, monkeypatch)
     monkeypatch.setattr(os, "access", lambda *_: False)
     ix._open().close()
     assert len(tries) == 2
+
+
+def test_an_index_that_is_a_file_fails_in_one_line_naming_the_path(vault: Path) -> None:
+    (vault / ".index").write_text("x", encoding="utf-8")
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    text = str(err.value)
+    assert str(vault / ".index") in text and "\n" not in text and "chmod" not in text
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="POSIX permissions, not as root"
+)
+@pytest.mark.parametrize("how", ["statvfs", "errno"])
+def test_a_read_only_disk_keeps_the_chmod_hint_of_a_closed_folder(
+    vault: Path, locked, monkeypatch, how
+) -> None:
+    folder = vault / ".index"
+    folder.mkdir(exist_ok=True)
+    if how == "errno":
+        (folder / "index.db").write_bytes(b"not a database" * 250)  # corrupt: unlink fails
+    locked(folder, 0o500)
+    if how == "statvfs":
+        monkeypatch.setattr(os, "statvfs", lambda p: SimpleNamespace(f_flag=os.ST_RDONLY))
+    else:
+
+        real = os.unlink
+
+        def read_only(path, *args, **kwargs):
+            if str(path).endswith("index.db"):
+                raise OSError(errno.EROFS, "Read-only file system", str(path))
+            real(path, *args, **kwargs)
+
+        monkeypatch.setattr(os, "unlink", read_only)
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    text = str(err.value)
+    # the disk is read-only, and the closed folder keeps its chmod hint beside that
+    assert str(folder) in text and "read-only" in text and "Mount it read-write" in text
+    assert "0500" in text and f"chmod u+w {folder}" in text and "\n" not in text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlinks")
+def test_an_index_that_is_a_broken_link_also_fails_in_one_line(vault: Path) -> None:
+    (vault / ".index").symlink_to(vault / "missing")
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    assert str(vault / ".index") in str(err.value) and "not a folder" in str(err.value)
+    assert err.value.code == "invalid_argument"
+
+
+def test_a_read_only_disk_without_an_index_yet_fails_in_one_line(vault: Path, monkeypatch) -> None:
+    from episteme.core.index import store
+
+    def refuse(path: Path) -> None:
+        raise OSError(errno.EROFS, "Read-only file system", str(path))
+
+    monkeypatch.setattr(store, "make_private_dir", refuse)
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    text = str(err.value)
+    assert "read-only" in text and str(vault / ".index") in text and "\n" not in text
+    assert "chmod" not in text and err.value.code == "read_only_zone"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX: statvfs and modes")
+@pytest.mark.parametrize("access", [False, True])
+def test_a_read_only_disk_with_a_writable_folder_does_not_suggest_chmod(
+    vault: Path, monkeypatch, access: bool
+) -> None:
+    folder = vault / ".index"
+    folder.mkdir(exist_ok=True)
+    folder.chmod(0o700)
+    monkeypatch.setattr(os, "access", lambda *_: access)
+    monkeypatch.setattr(os, "statvfs", lambda p: SimpleNamespace(f_flag=os.ST_RDONLY))
+
+    def refuse(self) -> sqlite3.Connection:
+        raise sqlite3.OperationalError("attempt to write a readonly database")
+
+    monkeypatch.setattr(Index, "_connect_open", refuse)
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    text = str(err.value)
+    assert "read-only" in text and "Mount it read-write" in text and "chmod" not in text
+    assert str(folder) in text and "\n" not in text

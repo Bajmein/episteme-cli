@@ -4,6 +4,13 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+### Corregido
+
+- `episteme update` en Windows: con varios `git ls-remote` colgados, Ctrl-C los termina con un solo `taskkill` y espera como mucho 5 s en total, no 5 s por cada uno.
+- Los errores de `claude` en `add`, `remove` y `update` (p. ej. al actualizar un plugin) salen en una línea, se muestran sin caracteres de control y recortados a 300 caracteres, y el recorte no parte una letra de su acento ni un emoji de su tono.
+- Con `.index` como archivo en vez de carpeta, el servidor responde con un error de una línea que nombra la ruta, en vez de `FileExistsError`.
+- En un disco de solo lectura, el error de `.index` ya no sugiere `chmod u+w` (no sirve): dice que el disco es de solo lectura.
+
 ## [0.43.16] - 2026-12-29
 
 ### Corregido

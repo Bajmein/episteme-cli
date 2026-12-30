@@ -4,6 +4,8 @@ Cambios de cada versión de `episteme`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.43.17] - 2026-12-29
+
 ### Corregido
 
 - `episteme update` en Windows: con varios `git ls-remote` colgados, Ctrl-C los termina con un solo `taskkill` y espera como mucho 5 s en total, no 5 s por cada uno.
@@ -916,7 +918,8 @@ Sin tag propio: salió dentro de `v0.3.3`.
 - Tools `search`, `read` y `links`; `remember` y `revise` con validación del esquema; `review` y `context`; los tools para hooks.
 - `scripts/migrate_omega.py` para migrar un export de OMEGA.
 
-[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.16...HEAD
+[Sin publicar]: https://github.com/Bajmein/episteme-cli/compare/v0.43.17...HEAD
+[0.43.17]: https://github.com/Bajmein/episteme-cli/compare/v0.43.16...v0.43.17
 [0.43.16]: https://github.com/Bajmein/episteme-cli/compare/v0.43.15...v0.43.16
 [0.43.15]: https://github.com/Bajmein/episteme-cli/compare/v0.43.14...v0.43.15
 [0.43.14]: https://github.com/Bajmein/episteme-cli/compare/v0.43.13...v0.43.14

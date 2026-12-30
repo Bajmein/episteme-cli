@@ -461,7 +461,6 @@ def test_a_busy_index_in_a_closed_folder_is_waited_for(vault: Path, monkeypatch)
     assert len(tries) == 2
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX: a folder where a file is")
 def test_an_index_that_is_a_file_fails_in_one_line_naming_the_path(vault: Path) -> None:
     (vault / ".index").write_text("x", encoding="utf-8")
     with pytest.raises(EpistemeError) as err:
@@ -474,7 +473,9 @@ def test_an_index_that_is_a_file_fails_in_one_line_naming_the_path(vault: Path) 
     sys.platform == "win32" or os.geteuid() == 0, reason="POSIX permissions, not as root"
 )
 @pytest.mark.parametrize("how", ["statvfs", "errno"])
-def test_a_read_only_disk_does_not_suggest_chmod(vault: Path, locked, monkeypatch, how) -> None:
+def test_a_read_only_disk_keeps_the_chmod_hint_of_a_closed_folder(
+    vault: Path, locked, monkeypatch, how
+) -> None:
     folder = vault / ".index"
     folder.mkdir(exist_ok=True)
     if how == "errno":
@@ -495,8 +496,9 @@ def test_a_read_only_disk_does_not_suggest_chmod(vault: Path, locked, monkeypatc
     with pytest.raises(EpistemeError) as err:
         Index(Vault(vault))
     text = str(err.value)
-    assert str(folder) in text and "chmod" not in text and "read-only" in text
-    assert "\n" not in text
+    # the disk is read-only, and the closed folder keeps its chmod hint beside that
+    assert str(folder) in text and "read-only" in text and "Mount it read-write" in text
+    assert "0500" in text and f"chmod u+w {folder}" in text and "\n" not in text
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlinks")
@@ -505,3 +507,18 @@ def test_an_index_that_is_a_broken_link_also_fails_in_one_line(vault: Path) -> N
     with pytest.raises(EpistemeError) as err:
         Index(Vault(vault))
     assert str(vault / ".index") in str(err.value) and "not a folder" in str(err.value)
+    assert err.value.code == "invalid_argument"
+
+
+def test_a_read_only_disk_without_an_index_yet_fails_in_one_line(vault: Path, monkeypatch) -> None:
+    from episteme.core.index import store
+
+    def refuse(path: Path) -> None:
+        raise OSError(errno.EROFS, "Read-only file system", str(path))
+
+    monkeypatch.setattr(store, "make_private_dir", refuse)
+    with pytest.raises(EpistemeError) as err:
+        Index(Vault(vault))
+    text = str(err.value)
+    assert "read-only" in text and str(vault / ".index") in text and "\n" not in text
+    assert "chmod" not in text and err.value.code == "read_only_zone"

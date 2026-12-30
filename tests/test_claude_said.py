@@ -35,15 +35,19 @@ def test_a_failed_claude_error_has_no_control_characters_and_is_cut(
         "\u1112\u1161\u11ab",  # a Hangul syllable as three jamo
     ],
 )
-@pytest.mark.parametrize("pad", range(1, 8))
+@pytest.mark.parametrize("pad", range(8))
 def test_the_cut_never_splits_a_grapheme(cluster: str, pad: int) -> None:
-    text = "a" * (claude.SAID_LIMIT - 1 - pad) + cluster + "b" * 50
-    cut = claude.said(text)
-    assert cut.endswith("\u2026") and len(cut) <= claude.SAID_LIMIT
-    body = cut.removesuffix("\u2026")
-    assert body in {text[:i] for i in range(len(text))}
-    # what is kept never ends inside the cluster: it has all of it or none of it
-    assert not (0 < len(body) - (claude.SAID_LIMIT - 1 - pad) < len(cluster))
+    start = claude.SAID_LIMIT - 1 - pad
+    text = "a" * start + cluster + "b" * 50
+    kept = claude.SAID_LIMIT - 1 if len(cluster) <= pad else start
+    assert claude.said(text) == text[:kept] + "\u2026"
+
+
+@pytest.mark.parametrize("char", ["^", "`"])
+def test_a_run_of_modifier_symbols_is_cut_at_the_limit(char: str) -> None:
+    assert claude.said(char * 350) == char * (claude.SAID_LIMIT - 1) + "\u2026"
+    text = "syntax error: " + char * 300
+    assert claude.said(text) == text[: claude.SAID_LIMIT - 1] + "\u2026"
 
 
 @pytest.mark.parametrize(("out", "err"), [("real message\n", "\n"), ("real message", "  ")])

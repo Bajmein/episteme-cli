@@ -52,9 +52,9 @@ _ALLOWED = (
 class ProjectConfigError(Exception):
     """The project config is invalid, or a change to it is not allowed.
 
-    ``path`` is the project's ``config.toml`` the message names, set only where that file is read
-    or checked (``None`` otherwise: ``read_projects``, ``record_trust``, ``_writing``,
-    ``write_project_setting`` and key validation leave it unset)."""
+    ``path`` is the project's ``config.toml``, filled in only by ``_stat_config``,
+    ``_read_capped``, ``read_project_bytes`` and ``_load_toml``; every other raise leaves it
+    ``None``."""
 
     def __init__(self, message: str, path: Path | None = None) -> None:
         super().__init__(message)

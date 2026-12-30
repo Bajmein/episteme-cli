@@ -45,10 +45,10 @@ SAID_LIMIT = 300  # characters of what ``claude`` said that are shown
 def _joins(char: str) -> bool:
     """Whether ``char`` belongs to the character before it: a combining mark, a variation
     selector, an emoji skin tone or a Hangul vowel or final jamo. (A ZWJ never gets here: ``said``
-    drops it with the other format characters.)"""
+    drops it with the other format characters.) Not the whole ``Sk`` category: it holds ``^``."""
     code = ord(char)
-    jamo = 0x1160 <= code <= 0x11FF or 0xD7B0 <= code <= 0xD7FF
-    return jamo or unicodedata.category(char) in ("Mn", "Mc", "Me", "Sk")
+    extender = 0x1160 <= code <= 0x11FF or 0xD7B0 <= code <= 0xD7FF or 0x1F3FB <= code <= 0x1F3FF
+    return extender or unicodedata.category(char) in ("Mn", "Mc", "Me")
 
 
 def _splits_flag(words: str, end: int) -> bool:

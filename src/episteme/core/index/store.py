@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from episteme.core.errors import READ_ONLY_ZONE, EpistemeError
+from episteme.core.errors import READ_ONLY_ZONE, EpistemeError, invalid
 from episteme.core.index.ingest import build_resolver, insert_note, relink
 from episteme.core.index.query import Built, build_where, extra_filters
 from episteme.core.index.schema import (
@@ -138,11 +138,14 @@ class Index:
     def _connect(self) -> sqlite3.Connection:
         try:
             make_private_dir(self.dir)
-        except FileExistsError as exc:  # ``.index`` is a file: no folder fits there
-            raise EpistemeError(
-                READ_ONLY_ZONE,
-                f"cannot create {self.dir}: it is not a folder. Move or delete it.",
+        except FileExistsError as exc:  # ``.index`` is a file or a broken link: no folder fits
+            raise invalid(
+                f"cannot create {self.dir}: it is not a folder. Move or delete it."
             ) from exc
+        except OSError as exc:
+            if exc.errno == errno.EROFS:
+                raise self._read_only_error(exc) from exc
+            raise
         try:
             return self._connect_open()
         except sqlite3.OperationalError as exc:
@@ -154,18 +157,26 @@ class Index:
         """When the person closed the ``.index`` folder, say so in one line."""
         if os.access(self.dir, os.W_OK):
             return
-        if _read_only_disk(self.dir, exc):  # chmod cannot help on a read-only mount
-            raise EpistemeError(
-                READ_ONLY_ZONE,
-                f"cannot open {self.db_path}: {exc} (the disk of {self.dir} is read-only). "
-                "Mount it read-write.",
-            ) from exc
+        if _read_only_disk(self.dir, exc):
+            raise self._read_only_error(exc) from exc
         raise EpistemeError(
             READ_ONLY_ZONE,
             f"cannot open {self.db_path}: {exc} ({self.dir} is not writable, "
             f"mode {self.dir.stat().st_mode & 0o777:04o}). "
             f"Make it writable by its owner (chmod u+w {self.dir}).",
         ) from exc
+
+    def _read_only_error(self, exc: Exception) -> EpistemeError:
+        """The one-line error for a read-only disk; a closed folder on it also gets its mode and
+        the ``chmod`` that opens it (which alone would not help)."""
+        text = f"cannot open {self.db_path}: {exc} (the disk of {self.dir} is read-only). "
+        text += "Mount it read-write."
+        if self.dir.exists() and not self.dir.stat().st_mode & 0o200:
+            text += (
+                f" The folder is also closed (mode {self.dir.stat().st_mode & 0o777:04o}): "
+                f"chmod u+w {self.dir}."
+            )
+        return EpistemeError(READ_ONLY_ZONE, text)
 
     def _connect_open(self) -> sqlite3.Connection:
         conn = sqlite3.connect(

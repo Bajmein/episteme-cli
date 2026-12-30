@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import json
 import logging
 import os
 import sqlite3
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from episteme.core.errors import READ_ONLY_ZONE, EpistemeError
@@ -99,6 +101,16 @@ def serves(zones: str, mode: str) -> bool:
     return (mode == DOCS) == (zones == ONLY_DOCS)
 
 
+def _read_only_disk(folder: Path, exc: Exception) -> bool:
+    """Whether ``exc`` comes from a read-only mount (EROFS), not from the folder's mode."""
+    if getattr(exc, "errno", None) == errno.EROFS:
+        return True
+    try:
+        return bool(os.statvfs(folder).f_flag & os.ST_RDONLY)
+    except (AttributeError, OSError):  # Windows has no statvfs
+        return False
+
+
 class Index:
     """The index of one vault. It is a cache: the ``.md`` files are the truth.
 
@@ -124,7 +136,13 @@ class Index:
     # -- connection --------------------------------------------------------
 
     def _connect(self) -> sqlite3.Connection:
-        make_private_dir(self.dir)
+        try:
+            make_private_dir(self.dir)
+        except FileExistsError as exc:  # ``.index`` is a file: no folder fits there
+            raise EpistemeError(
+                READ_ONLY_ZONE,
+                f"cannot create {self.dir}: it is a file, not a folder. Move or delete it.",
+            ) from exc
         try:
             return self._connect_open()
         except sqlite3.OperationalError as exc:
@@ -136,6 +154,12 @@ class Index:
         """When the person closed the ``.index`` folder, say so in one line."""
         if os.access(self.dir, os.W_OK):
             return
+        if _read_only_disk(self.dir, exc):  # chmod cannot help on a read-only mount
+            raise EpistemeError(
+                READ_ONLY_ZONE,
+                f"cannot open {self.db_path}: {exc} (the disk of {self.dir} is read-only). "
+                "Mount it read-write.",
+            ) from exc
         raise EpistemeError(
             READ_ONLY_ZONE,
             f"cannot open {self.db_path}: {exc} ({self.dir} is not writable, "

@@ -445,4 +445,4 @@ def test_what_claude_said_is_shown_without_control_characters_and_cut(world) -> 
     assert "\x1b" not in out and "\x07" not in out
     said = out.partition("claude said: ")[2].splitlines()[0]
     assert said.startswith("[2Jbad x") and said.endswith("\u2026")
-    assert len(said) == update_cli.SAID_LIMIT
+    assert len(said) == claude.SAID_LIMIT

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess  # nosec B404
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -36,6 +37,29 @@ BASE = {
         "ask": ["Bash(episteme config *)", "Bash(episteme index *)"],
     }
 }
+
+
+SAID_LIMIT = 300  # characters of what ``claude`` said that are shown
+
+
+def _joins(char: str) -> bool:
+    """Whether ``char`` belongs to the character before it: a combining mark, a variation selector
+    or an emoji skin tone. (A ZWJ never gets here: ``said`` drops it with the other format
+    characters.)"""
+    return unicodedata.category(char) in ("Mn", "Mc", "Me", "Sk")
+
+
+def said(text: str) -> str:
+    """``text`` on one line, without control characters (an ESC would drive the terminal) and cut
+    at ``SAID_LIMIT`` without splitting a character from its marks."""
+    clean = "".join(c for c in text if c.isspace() or c.isprintable())
+    words = " ".join(clean.split())
+    if len(words) <= SAID_LIMIT:
+        return words
+    end = SAID_LIMIT - 1
+    while end > 0 and _joins(words[end]):
+        end -= 1
+    return words[:end] + "\u2026"
 
 
 class ClaudeError(Exception):
@@ -67,7 +91,7 @@ def run(
     except OSError as exc:
         raise ClaudeError(f"cannot run claude: {exc}") from exc
     if done.returncode != 0:
-        why = done.stderr.strip() or done.stdout.strip()
+        why = said(done.stderr or done.stdout)
         raise ClaudeError(f"`claude {' '.join(args)}` failed: {why}")
     return "\n".join(filter(None, (done.stdout, done.stderr))) if both else done.stdout
 
